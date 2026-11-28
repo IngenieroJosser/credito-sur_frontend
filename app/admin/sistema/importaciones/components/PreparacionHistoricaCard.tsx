@@ -220,7 +220,7 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
               )}
 
               {/* Qué le va a pasar a la caja y al inventario al confirmar */}
-              {impacto && <ImpactoCajaPreview impacto={impacto} />}
+              {impacto && <ImpactoCajaPreview impacto={impacto} articulosIniciales={vista.conteos.inventario} />}
 
               {!vista.cuadre && (
                 <p role="alert" className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm font-medium text-amber-800">

@@ -18,22 +18,33 @@ const pesos = (valor: number) =>
  */
 export default function ImpactoCajaPreview({
   impacto,
+  articulosIniciales = 0,
 }: {
   impacto: ImpactoCaja
+  articulosIniciales?: number
 }) {
   if (!impacto.hayMovimientos) {
+    const registraInventarioInicial = articulosIniciales > 0
     return (
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
         <div className="flex items-start gap-3">
           <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
           <div>
             <p className="font-bold text-slate-800">
-              Esta importación no mueve caja ni inventario
+              {registraInventarioInicial
+                ? 'No mueve caja; registra existencias iniciales de inventario'
+                : 'Esta importación no mueve caja ni inventario'}
             </p>
             <p className="mt-1 text-sm text-slate-600">
+              {registraInventarioInicial
+                ? `Se registrarán ${articulosIniciales} artículo(s) con sus existencias iniciales.`
+                : ''}
+              {registraInventarioInicial && impacto.creditosHistoricos > 0 ? ' ' : ''}
               {impacto.creditosHistoricos > 0
-                ? `Los ${impacto.creditosHistoricos} crédito(s) del archivo son históricos: ya venían cobrándose, así que solo se registran con sus cuotas. Ese dinero se entregó antes de usar el sistema.`
-                : 'No hay créditos que se entreguen al confirmar.'}
+                ? `Los ${impacto.creditosHistoricos} crédito(s) del archivo son históricos: ya venían cobrándose, así que solo se registran con sus cuotas sin movimientos de caja${registraInventarioInicial ? ' ni nuevos descuentos de inventario por ventas anteriores' : ''}.`
+                : !registraInventarioInicial
+                  ? 'No hay créditos que se entreguen al confirmar.'
+                  : ''}
             </p>
           </div>
         </div>
