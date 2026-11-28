@@ -2,16 +2,17 @@
 
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, Download, FileCheck2, FolderOpen, Loader2, UploadCloud, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle, ChevronRight, Download, FileCheck2, FileSpreadsheet, FolderOpen, Loader2, UploadCloud } from 'lucide-react';
 import type { DecisionesHistoricas, ExpedienteHistorico, RevisionHistoricaResultado, ValidacionLibroIntegral } from '@/types/importaciones-historicas';
 import { archivoDecisiones } from '@/types/importaciones-historicas';
 import { RevisionHistorica } from './RevisionHistorica';
 import { SimularAbonoHistorico } from './SimularAbonoHistorico';
 import { ArchivoValidadorCard } from './ArchivoValidadorCard';
+import ImpactoCajaPreview from './ImpactoCajaPreview';
+import { TablaAvisosValidacion } from './ValidationResult';
 import { Selector } from '@/components/ui/Selector';
 import { importacionesService } from '@/services/importaciones-service';
 import { mensajeDeError } from '@/lib/mensaje-de-error';
-import { formatCurrency } from '@/lib/utils';
 import { useModalDialog } from '@/hooks/use-modal-dialog';
 
 /**
@@ -163,58 +164,62 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
         ref={contenedorRef}
         {...propsDialogo}
         aria-labelledby="titulo-importacion-integral"
-        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-6 py-5">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="rounded-xl bg-teal-50 p-3 text-teal-700">
-              <UploadCloud className="h-6 w-6" />
-            </div>
-            <div className="min-w-0">
-              <p id="titulo-importacion-integral" className="text-xs font-bold uppercase tracking-wider text-slate-500">Vista previa de la importación</p>
-              <h2 className="truncate text-xl font-bold text-slate-900">Libro integral</h2>
-            </div>
+        <div className="bg-slate-900 px-6 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 text-white min-w-0">
+            <FileSpreadsheet className="h-5 w-5 shrink-0 text-blue-400" />
+            <h2 id="titulo-importacion-integral" className="truncate font-bold text-lg">
+              Resultado de Validación · Libro integral
+            </h2>
           </div>
           <button
             type="button"
             aria-label="Cerrar"
             onClick={cerrarModal}
             disabled={procesando}
-            className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg px-2 py-1 text-xl leading-none text-slate-400 hover:text-white transition-colors disabled:opacity-50"
           >
-            <XCircle className="h-6 w-6" />
+            &times;
           </button>
         </div>
 
-        <div className="overflow-y-auto p-6 space-y-5">
+        <div className="overflow-y-auto p-6 space-y-6">
           {vista ? (
             <>
-              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {/* Resumen Global */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                 {([
                   ['Artículos', vista.conteos.inventario],
                   ['Clientes', vista.conteos.clientes],
-                  ['Créditos de dinero', vista.conteos.dinero],
-                  ['Créditos de artículo', vista.conteos.articulos],
+                  ['Créd. dinero', vista.conteos.dinero],
+                  ['Créd. artículo', vista.conteos.articulos],
                 ] as const).map(([nombre, total]) => (
-                  <div key={nombre} className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-center">
-                    <dd className="text-3xl font-black text-slate-700 tabular-nums">{total}</dd>
-                    <dt className="mt-1 text-xs font-bold uppercase tracking-wider text-slate-500">{nombre}</dt>
+                  <div key={nombre} className="bg-slate-50 rounded-xl p-4 border border-slate-100 flex flex-col items-center justify-center text-center">
+                    <span className="text-3xl font-black text-slate-700 tabular-nums">{total}</span>
+                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-1">{nombre}</span>
                   </div>
                 ))}
-              </dl>
+                <div className="bg-red-50 rounded-xl p-4 border border-red-100 flex flex-col items-center justify-center text-center">
+                  <span className="text-3xl font-black text-red-600 tabular-nums">{vista.totalErrores}</span>
+                  <span className="text-xs font-bold text-red-600 uppercase tracking-wider mt-1">Con Error</span>
+                </div>
+                <div className="bg-yellow-50 rounded-xl p-4 border border-yellow-100 flex flex-col items-center justify-center text-center">
+                  <span className="text-3xl font-black text-yellow-600 tabular-nums">{vista.totalAdvertencias}</span>
+                  <span className="text-xs font-bold text-yellow-600 uppercase tracking-wider mt-1">Advertencias</span>
+                </div>
+              </div>
 
-              <p className="text-sm text-slate-700">
-                {vista.totalErrores} errores · {vista.totalAdvertencias} advertencias{!cargaOperativa && ` · ${vista.filasPorResolver} filas por resolver`}
-              </p>
-
-              {impacto?.hayMovimientos && (
-                <dl className="flex flex-wrap gap-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
-                  {impacto.totalSalida > 0 && <div><dt>Desembolsos de caja</dt><dd className="font-bold">{formatCurrency(impacto.totalSalida)}</dd></div>}
-                  {impacto.totalEntrada > 0 && <div><dt>Cuotas iniciales</dt><dd className="font-bold">{formatCurrency(impacto.totalEntrada)}</dd></div>}
-                  {impacto.unidadesInventario > 0 && <div><dt>Unidades por entregar</dt><dd className="font-bold">{impacto.unidadesInventario}</dd></div>}
-                </dl>
+              {!cargaOperativa && vista.filasPorResolver > 0 && (
+                <p className="text-sm font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                  Quedan {vista.filasPorResolver} filas por resolver en revisión histórica.
+                </p>
               )}
+
+              {/* Qué le va a pasar a la caja y al inventario al confirmar */}
+              {impacto && <ImpactoCajaPreview impacto={impacto} />}
+
               {!vista.cuadre && (
                 <p role="alert" className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm font-medium text-amber-800">
                   Lo que se leyó del libro y lo que se validó no coinciden en número de filas. No se puede confirmar así.
@@ -222,16 +227,34 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
               )}
 
               {hayErrores ? (
-                <div className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm font-medium text-red-700">
-                  Corrige los errores del archivo y vuelve a subirlo. Con errores no se habilita la confirmación.
+                <div className="rounded-xl border border-red-200 bg-red-50 p-4 flex items-start gap-3">
+                  <AlertCircle className="h-5 w-5 shrink-0 text-red-500 mt-0.5" />
+                  <div className="text-sm text-red-800">
+                    <p className="font-bold">Se encontraron {vista.totalErrores} error(es) en el archivo</p>
+                    <p className="mt-0.5 text-red-700">Corrige los errores detallados abajo y vuelve a subir el archivo. Con errores no se habilita la confirmación.</p>
+                  </div>
                 </div>
               ) : puedeConfirmar ? (
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
-                  <p className="text-sm font-bold text-emerald-900">Listo para confirmar</p>
-                  <p className="text-sm font-medium text-emerald-700">
-                    {cargaOperativa ? 'Al confirmar se aplican los cambios del archivo.' : 'Los créditos históricos quedarán en borrador, sin cobranza.'}
-                  </p>
-                </div>
+                vista.totalAdvertencias === 0 ? (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6 flex flex-col items-center justify-center text-center">
+                    <CheckCircle className="h-10 w-10 text-emerald-500 mb-3" />
+                    <h4 className="text-lg font-bold text-emerald-800">¡Archivo Válido!</h4>
+                    <p className="text-emerald-600 text-sm mt-1 font-medium">
+                      {cargaOperativa
+                        ? 'No se encontraron errores ni advertencias. Al confirmar se aplican los cambios del archivo.'
+                        : 'Los créditos históricos quedarán en borrador, sin cobranza.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                    <p className="text-sm font-bold text-emerald-900">Listo para confirmar</p>
+                    <p className="text-sm font-medium text-emerald-700">
+                      {cargaOperativa
+                        ? 'No hay errores bloqueantes, pero revisa las advertencias antes de confirmar.'
+                        : 'Los créditos históricos quedarán en borrador, sin cobranza.'}
+                    </p>
+                  </div>
+                )
               ) : (
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm font-medium text-slate-700">
                   El libro quedó validado, pero este entorno no habilita la carga de prueba (requiere Super Administrador
@@ -239,22 +262,9 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
                 </div>
               )}
 
-              {([
-                ['Errores', vista.errores],
-                ['Advertencias', vista.advertencias],
-              ] as const).map(([titulo, avisos]) => avisos.length > 0 && (
-                <details key={titulo} className="group rounded-xl border border-slate-100 bg-white">
-                  <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-bold text-slate-800">
-                    <ChevronRight aria-hidden="true" size={16} className="transition-transform group-open:rotate-90" />
-                    {titulo} (primeros {avisos.length})
-                  </summary>
-                  <ul className="space-y-1 border-t border-slate-100 px-4 py-3 text-sm text-slate-700">
-                    {avisos.map(({ hoja, fila, campo, mensaje }, i) => (
-                      <li key={i}>{hoja} · Fila {fila} · {campo}: {mensaje}</li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
+              {/* Tablas paginadas con todos los errores y advertencias */}
+              <TablaAvisosValidacion tipo="error" avisos={vista.errores} total={vista.totalErrores} />
+              <TablaAvisosValidacion tipo="advertencia" avisos={vista.advertencias} total={vista.totalAdvertencias} />
             </>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm font-medium text-slate-700">

@@ -1,3 +1,5 @@
+import type { ImpactoCaja } from './importaciones';
+
 export const FRECUENCIAS = ['DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL'] as const;
 type Frecuencia = (typeof FRECUENCIAS)[number];
 export type Interpretacion = 'PRECIO_TOTAL' | 'FINANCIADO';
@@ -73,11 +75,11 @@ export interface VistaIntegral {
 export type ValidacionLibroIntegral = RevisionHistoricaResultado | {
   operativa: VistaIntegral & {
     confirmable: boolean;
-    impactoCaja?: { hayMovimientos: boolean; totalSalida: number; totalEntrada: number; unidadesInventario: number };
+    impactoCaja?: ImpactoCaja;
   };
 };
 
-interface AvisoIntegral { hoja: string; fila: number; campo: string; mensaje: string }
+export interface AvisoIntegral { hoja: string; fila: number; campo: string; mensaje: string; valor?: unknown }
 export interface SeleccionHistorica { inventario: string[]; clientes: string[]; referencias: string[] }
 
 export interface CreditoHistoricoDePrueba {

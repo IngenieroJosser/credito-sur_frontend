@@ -167,46 +167,103 @@ const getPreviewSections = (resultado: ResultadoValidacion): PreviewSection[] =>
   ];
 };
 
-export const ValidationResult: React.FC<ValidationResultProps> = ({ resultado, onClose }) => {
-  const [errorPage, setErrorPage] = useState(1);
-  const [warningPage, setWarningPage] = useState(1);
-  const itemsPerPage = 10;
+export interface FilaAvisoValidacion {
+  hoja: string;
+  fila: number;
+  campo: string;
+  mensaje: string;
+  valor?: unknown;
+}
 
+export const TablaAvisosValidacion: React.FC<{
+  tipo: 'error' | 'advertencia';
+  avisos: FilaAvisoValidacion[];
+  total?: number;
+}> = ({ tipo, avisos, total }) => {
+  const [page, setPage] = useState(1);
+  const itemsPerPage = 10;
+  const totalItems = avisos.length;
+  const totalMostrado = total ?? totalItems;
+  if (totalItems === 0) return null;
+
+  const totalPages = Math.ceil(totalItems / itemsPerPage);
+  const safePage = Math.min(page, totalPages);
+  const paginated = avisos.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
+  const esError = tipo === 'error';
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-3">
+        {esError ? (
+          <AlertCircle className="h-5 w-5 text-red-500" />
+        ) : (
+          <AlertTriangle className="h-5 w-5 text-yellow-500" />
+        )}
+        <h4 className="text-lg font-bold text-slate-800">
+          {esError ? 'Errores' : 'Advertencias'} ({totalMostrado})
+        </h4>
+      </div>
+      <div className={`border ${esError ? 'border-red-100' : 'border-yellow-100'} rounded-xl overflow-hidden`}>
+        <div className="max-h-[420px] overflow-auto">
+          <table className="w-full text-left text-sm">
+            <thead className={`${esError ? 'bg-red-50 text-red-800' : 'bg-yellow-50 text-yellow-800'} font-bold sticky top-0 shadow-sm z-10`}>
+              <tr>
+                <th className="px-4 py-3">Hoja</th>
+                <th className="px-4 py-3">Fila</th>
+                <th className="px-4 py-3">Campo</th>
+                <th className="px-4 py-3">Mensaje</th>
+                <th className="px-4 py-3">Valor</th>
+              </tr>
+            </thead>
+            <tbody className={`divide-y ${esError ? 'divide-red-50' : 'divide-yellow-50'} bg-white`}>
+              {paginated.map((item, idx) => (
+                <tr key={idx} className={`${esError ? 'hover:bg-red-50/50' : 'hover:bg-yellow-50/50'} transition-colors`}>
+                  <td className="px-4 py-3 font-medium text-slate-700">{item.hoja}</td>
+                  <td className="px-4 py-3 font-bold text-slate-900">{item.fila > 0 ? item.fila : '-'}</td>
+                  <td className={`px-4 py-3 font-medium ${esError ? 'text-red-600' : 'text-yellow-600'}`}>{humanizarCampo(item.campo)}</td>
+                  <td className="px-4 py-3 text-slate-600">{item.mensaje}</td>
+                  <td className="px-4 py-3 text-slate-500 font-mono text-xs">{formatValor(item.valor)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between bg-slate-50 px-4 py-2 border-t border-slate-200">
+            <span className="text-sm text-slate-500 font-medium">
+              Mostrando {(safePage - 1) * itemsPerPage + 1} a {Math.min(safePage * itemsPerPage, totalItems)} de {totalItems}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                aria-label="Página anterior"
+                onClick={() => setPage(Math.max(1, safePage - 1))}
+                disabled={safePage === 1}
+                className="shrink-0 p-1 rounded-md hover:bg-slate-200 disabled:opacity-50 transition-colors"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Página siguiente"
+                onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+                disabled={safePage === totalPages}
+                className="shrink-0 p-1 rounded-md hover:bg-slate-200 disabled:opacity-50 transition-colors"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const ValidationResult: React.FC<ValidationResultProps> = ({ resultado, onClose }) => {
   const totalErrores = resultado.errores.length;
   const totalWarnings = resultado.advertencias.length;
   const previewSections = getPreviewSections(resultado).filter((section) => section.rows.length > 0);
-
-  const paginatedErrores = resultado.errores.slice((errorPage - 1) * itemsPerPage, errorPage * itemsPerPage);
-  const paginatedWarnings = resultado.advertencias.slice((warningPage - 1) * itemsPerPage, warningPage * itemsPerPage);
-
-  const renderPagination = (currentPage: number, totalItems: number, setPage: (p: number) => void) => {
-    const totalPages = Math.ceil(totalItems / itemsPerPage);
-    if (totalPages <= 1) return null;
-
-    return (
-      <div className="flex items-center justify-between mt-4 bg-slate-50 px-4 py-2 rounded-lg border border-slate-200">
-        <span className="text-sm text-slate-500 font-medium">
-          Mostrando {((currentPage - 1) * itemsPerPage) + 1} a {Math.min(currentPage * itemsPerPage, totalItems)} de {totalItems}
-        </span>
-        <div className="flex gap-2">
-          <button aria-label="Página anterior"
-            onClick={() => setPage(Math.max(1, currentPage - 1))}
-            disabled={currentPage === 1}
-            className="shrink-0 p-1 rounded-md hover:bg-slate-200 disabled:opacity-50 transition-colors"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <button aria-label="Página siguiente"
-            onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
-            disabled={currentPage === totalPages}
-            className="shrink-0 p-1 rounded-md hover:bg-slate-200 disabled:opacity-50 transition-colors"
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
-        </div>
-      </div>
-    );
-  };
 
   const renderPreviewSection = (section: PreviewSection) => {
     const rows = section.rows.slice(0, 5);
@@ -335,78 +392,10 @@ export const ValidationResult: React.FC<ValidationResultProps> = ({ resultado, o
         )}
 
         {/* Errores */}
-        {totalErrores > 0 && (
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <AlertCircle className="h-5 w-5 text-red-500" />
-              <h4 className="text-lg font-bold text-slate-800">Errores ({totalErrores})</h4>
-            </div>
-            <div className="border border-red-100 rounded-xl overflow-hidden">
-              <div className="max-h-[420px] overflow-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-red-50 text-red-800 font-bold sticky top-0 shadow-sm z-10">
-                    <tr>
-                      <th className="px-4 py-3">Hoja</th>
-                      <th className="px-4 py-3">Fila</th>
-                      <th className="px-4 py-3">Campo</th>
-                      <th className="px-4 py-3">Mensaje</th>
-                      <th className="px-4 py-3">Valor</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-red-50 bg-white">
-                    {paginatedErrores.map((err, idx) => (
-                      <tr key={idx} className="hover:bg-red-50/50 transition-colors">
-                        <td className="px-4 py-3 font-medium text-slate-700">{err.hoja}</td>
-                        <td className="px-4 py-3 font-bold text-slate-900">{err.fila > 0 ? err.fila : '-'}</td>
-                        <td className="px-4 py-3 font-medium text-red-600">{humanizarCampo(err.campo)}</td>
-                        <td className="px-4 py-3 text-slate-600">{err.mensaje}</td>
-                        <td className="px-4 py-3 text-slate-500 font-mono text-xs">{formatValor(err.valor)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {renderPagination(errorPage, totalErrores, setErrorPage)}
-            </div>
-          </div>
-        )}
+        <TablaAvisosValidacion tipo="error" avisos={resultado.errores} />
 
         {/* Advertencias */}
-        {totalWarnings > 0 && (
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <AlertTriangle className="h-5 w-5 text-yellow-500" />
-              <h4 className="text-lg font-bold text-slate-800">Advertencias ({totalWarnings})</h4>
-            </div>
-            <div className="border border-yellow-100 rounded-xl overflow-hidden">
-              <div className="max-h-[420px] overflow-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-yellow-50 text-yellow-800 font-bold sticky top-0 shadow-sm z-10">
-                    <tr>
-                      <th className="px-4 py-3">Hoja</th>
-                      <th className="px-4 py-3">Fila</th>
-                      <th className="px-4 py-3">Campo</th>
-                      <th className="px-4 py-3">Mensaje</th>
-                      <th className="px-4 py-3">Valor</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-yellow-50 bg-white">
-                    {paginatedWarnings.map((warn, idx) => (
-                      <tr key={idx} className="hover:bg-yellow-50/50 transition-colors">
-                        <td className="px-4 py-3 font-medium text-slate-700">{warn.hoja}</td>
-                        <td className="px-4 py-3 font-bold text-slate-900">{warn.fila > 0 ? warn.fila : '-'}</td>
-                        <td className="px-4 py-3 font-medium text-yellow-600">{humanizarCampo(warn.campo)}</td>
-                        <td className="px-4 py-3 text-slate-600">{warn.mensaje}</td>
-                        <td className="px-4 py-3 text-slate-500 font-mono text-xs">{formatValor(warn.valor)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {renderPagination(warningPage, totalWarnings, setWarningPage)}
-            </div>
-          </div>
-        )}
+        <TablaAvisosValidacion tipo="advertencia" avisos={resultado.advertencias} />
       </div>
     </div>
   );
