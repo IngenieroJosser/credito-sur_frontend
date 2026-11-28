@@ -167,10 +167,12 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
         className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="bg-slate-900 px-6 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 text-white min-w-0">
-            <FileSpreadsheet className="h-5 w-5 shrink-0 text-blue-400" />
-            <h2 id="titulo-importacion-integral" className="truncate font-bold text-lg">
+        <div className="border-b border-slate-100 bg-slate-50/70 px-6 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
+              <FileSpreadsheet className="h-5 w-5" />
+            </div>
+            <h2 id="titulo-importacion-integral" className="truncate font-bold text-lg text-slate-900">
               Resultado de Validación · Libro integral
             </h2>
           </div>
@@ -179,7 +181,7 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
             aria-label="Cerrar"
             onClick={cerrarModal}
             disabled={procesando}
-            className="rounded-lg px-2 py-1 text-xl leading-none text-slate-400 hover:text-white transition-colors disabled:opacity-50"
+            className="rounded-lg px-2 py-1 text-xl leading-none text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 transition-colors disabled:opacity-50"
           >
             &times;
           </button>

@@ -314,12 +314,14 @@ export const ValidationResult: React.FC<ValidationResultProps> = ({ resultado, o
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-300">
-      <div className="bg-slate-900 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3 text-white">
-          <FileSpreadsheet className="h-5 w-5 text-blue-400" />
-          <h3 className="font-bold text-lg">Resultado de Validación</h3>
+      <div className="border-b border-slate-100 bg-slate-50/70 px-6 py-4 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
+            <FileSpreadsheet className="h-5 w-5" />
+          </div>
+          <h3 className="font-bold text-lg text-slate-900">Resultado de Validación</h3>
         </div>
-        <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
+        <button onClick={onClose} className="rounded-lg px-2 py-1 text-xl leading-none text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 transition-colors">
           <span className="sr-only">Cerrar</span>
           &times;
         </button>

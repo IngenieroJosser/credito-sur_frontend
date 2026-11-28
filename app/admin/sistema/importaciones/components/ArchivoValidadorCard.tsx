@@ -1,4 +1,4 @@
-import React, { useRef, useState, ChangeEvent, DragEvent } from 'react';
+import React, { useEffect, useRef, useState, ChangeEvent, DragEvent } from 'react';
 import { UploadCloud, CheckCircle2, FileSpreadsheet, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import Tooltip from '@/components/ui/Tooltip'
@@ -32,7 +32,32 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
 }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [progreso, setProgreso] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const loadingPrevioRef = useRef(false);
+
+  useEffect(() => {
+    if (loading) {
+      loadingPrevioRef.current = true;
+      setProgreso((actual) => (actual === null || actual === 100 ? 6 : actual));
+      const timer = setInterval(() => {
+        setProgreso((actual) => {
+          const base = actual ?? 6;
+          if (base >= 92) return 92;
+          const incremento = Math.max(1, Math.round((92 - base) * 0.14));
+          return Math.min(92, base + incremento);
+        });
+      }, 220);
+      return () => clearInterval(timer);
+    }
+
+    if (loadingPrevioRef.current) {
+      loadingPrevioRef.current = false;
+      setProgreso(100);
+      const resetTimer = setTimeout(() => setProgreso(null), 500);
+      return () => clearTimeout(resetTimer);
+    }
+  }, [loading]);
 
   const clearSelectedFile = () => {
     setSelectedFile(null);
@@ -164,6 +189,38 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
           </div>
         )}
 
+        {progreso !== null && (
+          <div className="space-y-1.5 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span className="text-slate-700">
+                {progreso < 25
+                  ? 'Subiendo archivo…'
+                  : progreso < 70
+                    ? 'Leyendo hojas del libro…'
+                    : progreso < 100
+                      ? 'Validando registros y saldos…'
+                      : '¡Validación completada!'}
+              </span>
+              <span className="tabular-nums text-blue-700">{progreso}%</span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Progreso de validación"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progreso}
+              className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-300 ease-out ${
+                  progreso === 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                }`}
+                style={{ width: `${progreso}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         <button 
           type="button"
           onClick={handleValidateClick}
@@ -175,7 +232,7 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
           ) : (
              <CheckCircle2 className="h-4 w-4" />
           )}
-          {loading ? 'Validando...' : 'Validar archivo'}
+          {loading ? `Validando… ${progreso ?? 0}%` : 'Validar archivo'}
         </button>
       </div>
     </section>
