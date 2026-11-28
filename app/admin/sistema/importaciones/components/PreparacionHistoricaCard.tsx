@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, CheckCircle, ChevronRight, Download, FileCheck2, FileSpreadsheet, FolderOpen, Loader2, UploadCloud } from 'lucide-react';
+import { AlertCircle, CheckCircle, ChevronRight, Download, FileCheck2, FileSpreadsheet, FolderOpen, UploadCloud } from 'lucide-react';
 import type { DecisionesHistoricas, ExpedienteHistorico, RevisionHistoricaResultado, ValidacionLibroIntegral } from '@/types/importaciones-historicas';
 import { archivoDecisiones } from '@/types/importaciones-historicas';
 import { RevisionHistorica } from './RevisionHistorica';
@@ -31,6 +31,32 @@ import { useModalDialog } from '@/hooks/use-modal-dialog';
  */
 export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => void }) {
   const [procesando, setProcesando] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [progresoConfirmacion, setProgresoConfirmacion] = useState<number | null>(null);
+  const confirmandoPrevioRef = useRef(false);
+
+  useEffect(() => {
+    if (confirmando) {
+      confirmandoPrevioRef.current = true;
+      setProgresoConfirmacion((actual) => (actual === null || actual === 100 ? 8 : actual));
+      const timer = setInterval(() => {
+        setProgresoConfirmacion((actual) => {
+          const base = actual ?? 8;
+          if (base >= 94) return 94;
+          const incremento = Math.max(1, Math.round((94 - base) * 0.12));
+          return Math.min(94, base + incremento);
+        });
+      }, 250);
+      return () => clearInterval(timer);
+    }
+
+    if (confirmandoPrevioRef.current) {
+      confirmandoPrevioRef.current = false;
+      setProgresoConfirmacion(100);
+      const resetTimer = setTimeout(() => setProgresoConfirmacion(null), 500);
+      return () => clearTimeout(resetTimer);
+    }
+  }, [confirmando]);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState<RevisionHistoricaResultado | null>(null);
   const [cargaOperativa, setCargaOperativa] = useState<{
@@ -131,6 +157,7 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
     if (procesando) return;
     setError('');
     setProcesando(true);
+    setConfirmando(true);
     try {
       if (cargaOperativa?.vista.confirmable) {
         await importacionesService.confirmarLibroOperativo(cargaOperativa.archivo);
@@ -145,6 +172,7 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
     } catch (e) {
       setError(mensajeDeError(e, 'No se pudo confirmar la carga.'));
     } finally {
+      setConfirmando(false);
       setProcesando(false);
     }
   };
@@ -275,6 +303,40 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
           )}
 
           {error && <p role="alert" className="text-sm font-medium text-rose-700">{error}</p>}
+
+          {progresoConfirmacion !== null && (
+            <div className="space-y-1.5 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+              <div className="flex items-center justify-between text-xs font-semibold">
+                <span className="text-slate-700">
+                  {progresoConfirmacion < 20
+                    ? 'Enviando datos para confirmación…'
+                    : progresoConfirmacion < 50
+                      ? 'Registrando inventario inicial…'
+                      : progresoConfirmacion < 80
+                        ? 'Guardando clientes, créditos y cuotas…'
+                        : progresoConfirmacion < 100
+                          ? 'Finalizando transacción…'
+                          : '¡Carga confirmada!'}
+                </span>
+                <span className="tabular-nums text-teal-700">{progresoConfirmacion}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Progreso de confirmación"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progresoConfirmacion}
+                className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
+              >
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ease-out ${
+                    progresoConfirmacion === 100 ? 'bg-emerald-500' : 'bg-teal-700'
+                  }`}
+                  style={{ width: `${progresoConfirmacion}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
@@ -296,8 +358,8 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
                 disabled={procesando || (!cargaOperativa && evidencia.trim().length < 5)}
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-teal-800 px-4 text-sm font-bold text-white disabled:opacity-50"
               >
-                {procesando ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <FileCheck2 size={16} aria-hidden="true" />}
-                {procesando ? 'Confirmando…' : 'Confirmar carga'}
+                {!procesando && <FileCheck2 size={16} aria-hidden="true" />}
+                {procesando ? `Confirmando… ${progresoConfirmacion ?? 0}%` : 'Confirmar carga'}
               </button>
             </>
           )}
