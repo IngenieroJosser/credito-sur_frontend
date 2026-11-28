@@ -46,7 +46,15 @@ async function mensajeDesdeBlob(blob: Blob): Promise<string | null> {
  * «.xlsx»: un Excel corrupto en vez de un error. Por eso, además, se comprueba
  * el tipo y la firma del archivo antes de descargar nada.
  */
-async function descargarArchivo(endpoint: string, nombreFallback: string, archivos?: FormData): Promise<void> {
+const TIMEOUT_IMPORTACION_MS = 180_000;
+const TIMEOUT_CONFIRMACION_MS = 300_000;
+
+async function descargarArchivo(
+  endpoint: string,
+  nombreFallback: string,
+  archivos?: FormData,
+  timeout = TIMEOUT_IMPORTACION_MS,
+): Promise<void> {
   const url = endpoint.startsWith('/') ? endpoint.substring(1) : endpoint;
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
 
@@ -57,6 +65,7 @@ async function descargarArchivo(endpoint: string, nombreFallback: string, archiv
       url,
       data: archivos,
       responseType: 'blob',
+      timeout,
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -151,13 +160,17 @@ export const importacionesService = {
   validarLibroIntegral(archivo: File): Promise<ValidacionLibroIntegral> {
     const datos = new FormData();
     datos.append('integral', archivo);
-    return apiRequest<ValidacionLibroIntegral>('POST', '/importaciones/integral/validar', datos);
+    return apiRequest<ValidacionLibroIntegral>('POST', '/importaciones/integral/validar', datos, {
+      timeout: TIMEOUT_IMPORTACION_MS,
+    });
   },
 
   confirmarLibroOperativo(archivo: File) {
     const datos = new FormData();
     datos.append('integral', archivo);
-    return apiRequest('POST', '/importaciones/integral/confirmar', datos);
+    return apiRequest('POST', '/importaciones/integral/confirmar', datos, {
+      timeout: TIMEOUT_CONFIRMACION_MS,
+    });
   },
 
   listarExpedientesHistoricos() {
@@ -227,6 +240,7 @@ export const importacionesService = {
       'POST',
       '/importaciones/clientes-creditos/validar',
       formData,
+      { timeout: TIMEOUT_IMPORTACION_MS },
     );
   },
 
@@ -240,6 +254,7 @@ export const importacionesService = {
       'POST',
       '/importaciones/inventario/validar',
       formData,
+      { timeout: TIMEOUT_IMPORTACION_MS },
     );
   },
 
@@ -253,6 +268,7 @@ export const importacionesService = {
       'POST',
       '/importaciones/clientes-creditos/confirmar',
       formData,
+      { timeout: TIMEOUT_CONFIRMACION_MS },
     );
   },
 
@@ -266,6 +282,7 @@ export const importacionesService = {
       'POST',
       '/importaciones/inventario/confirmar',
       formData,
+      { timeout: TIMEOUT_CONFIRMACION_MS },
     );
   },
 };
