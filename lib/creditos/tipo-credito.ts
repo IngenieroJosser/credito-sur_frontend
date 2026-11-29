@@ -9,6 +9,11 @@ export interface FuenteTipoCredito {
   articuloNombre?: unknown
   producto?: unknown
   numeroPrestamo?: unknown
+  /**
+   * La carga histórica vincula un crédito de artículo sin producto comercial
+   * por esta referencia. Su sola presencia ya demuestra que es de artículo.
+   */
+  articuloHistoricoId?: unknown
 }
 
 const normalizarTexto = (valor: unknown) =>
@@ -63,6 +68,7 @@ export const resolverTipoCreditoDeEntidad = (
   if (
     fuente.esArticulo === true ||
     Boolean(fuente.productoId) ||
+    Boolean(fuente.articuloHistoricoId) ||
     Boolean(fuente.producto) ||
     (Boolean(articuloNombre) && articuloNombre !== 'PRESTAMO') ||
     /^ART-/i.test(String(fuente.numeroPrestamo ?? '').trim())

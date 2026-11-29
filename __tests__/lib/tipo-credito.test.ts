@@ -27,6 +27,12 @@ describe('tipo de credito compartido', () => {
     expect(resolverTipoCreditoDeEntidad({ productoId: 'producto-1' })).toBe('ARTICULO')
   })
 
+  it('detecta un crédito de artículo histórico aunque no tenga producto', () => {
+    expect(
+      resolverTipoCreditoDeEntidad({ articuloHistoricoId: 'articulo-historico-1' }),
+    ).toBe('ARTICULO')
+  })
+
   it('no confunde el respaldo visual Préstamo con un artículo', () => {
     expect(resolverTipoCreditoDeEntidad({ articuloNombre: 'Préstamo' })).toBe('EFECTIVO')
   })
