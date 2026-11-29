@@ -605,10 +605,17 @@ export const syncManager = {
         }
       }
 
-      logger.log('[Offline Sync] Iniciando descarga de clientes...')
+      // Sincronización incremental: solo descargar lo que cambió desde la
+      // última vez. Igual que préstamos: primera vez completo, después delta.
+      const metaClientes = await offlineStore.getSyncMeta('clientes')
+      const desde = metaClientes?.lastSyncAt || null
+      const incremental = Boolean(desde)
+      const sufijo = desde ? `?desde=${encodeURIComponent(desde)}` : ''
+
+      logger.log(`[Offline Sync] Iniciando descarga de clientes${incremental ? ' (incremental)' : ''}...`)
       const data = await apiRequest<Cliente[] | { clientes: Cliente[] }>(
         'GET',
-        '/clients',
+        `/clients${sufijo}`,
         undefined,
         {
           timeout: 30000,
@@ -616,7 +623,13 @@ export const syncManager = {
         },
       )
 
-      const clientes: OfflineCliente[] = (Array.isArray(data) ? data : data.clientes || []).map(
+      const filas = (Array.isArray(data) ? data : (data as { clientes?: Cliente[] }).clientes || [])
+
+      // Separar eliminados: si el backend devuelve eliminadoEn, quitarlos de IndexedDB
+      const { vivos, borradosIds } = separarBorrados(
+        filas.map(c => ({ ...c, eliminadoEn: (c as unknown as { eliminadoEn?: string | null }).eliminadoEn }))
+      )
+      const clientes: OfflineCliente[] = vivos.map(
         (c) => ({
           id: c.id,
           codigo: c.codigo || '',
@@ -634,7 +647,13 @@ export const syncManager = {
         }),
       )
 
-      await offlineStore.saveMany('clientes', clientes, true)
+      // overwrite solo en descarga completa; en incremental fusiona para no
+      // borrar los que no cambiaron (igual que préstamos).
+      // Vivos y borrados en una sola transacción IndexedDB.
+      await offlineStore.saveManyConBorrados('clientes', clientes, borradosIds, !incremental)
+      if (borradosIds.length > 0) {
+        logger.log(`[Offline Sync] ${borradosIds.length} clientes eliminados se quitaron de la copia local.`)
+      }
       await trackOfflineEvent('download', { storeName: 'clientes', recordCount: clientes.length })
       logger.log(`[Offline Sync] Descarga de clientes completada: ${clientes.length} registros`)
       return clientes.length
@@ -760,13 +779,14 @@ export const syncManager = {
        * `overwrite` solo en la bajada COMPLETA. En la incremental hay que
        * fusionar: lo que no cambio no viene en la respuesta y borrarlo
        * dejaria la copia con solo lo de los ultimos minutos.
+       *
+       * Vivos y borrados se escriben en una sola transacción IndexedDB para
+       * evitar que un fallo entre saveMany y deleteMany deje el store
+       * inconsistente con créditos fantasma.
        */
-      await offlineStore.saveMany('prestamos', prestamosFiltrados, !incremental)
+      await offlineStore.saveManyConBorrados('prestamos', prestamosFiltrados, borradosIds, !incremental)
       if (borradosIds.length > 0) {
-        await offlineStore.deleteMany('prestamos', borradosIds)
-        logger.log(
-          `[Offline Sync] ${borradosIds.length} creditos borrados se quitaron de la copia local.`,
-        )
+        logger.log(`[Offline Sync] ${borradosIds.length} creditos borrados se quitaron de la copia local.`)
       }
       await trackOfflineEvent('download', { storeName: 'prestamos', recordCount: prestamos.length })
 

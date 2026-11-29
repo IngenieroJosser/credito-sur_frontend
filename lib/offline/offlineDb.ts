@@ -366,6 +366,45 @@ export const offlineStore = {
   },
 
   /**
+   * Guarda registros nuevos/actualizados y elimina borrados en una sola
+   * transacción IndexedDB. Evita la inconsistencia entre un saveMany y un
+   * deleteMany separados: si el proceso se interrumpe entre los dos, el store
+   * podría quedar con borrados que persisten o sin los nuevos registros.
+   *
+   * También avanza lastSyncAt solo si ambas operaciones terminaron bien.
+   */
+  async saveManyConBorrados<K extends StoreName>(
+    store: K,
+    vivos: OfflineDB[K]['value'][],
+    borradosIds: string[],
+    overwrite = false,
+  ): Promise<void> {
+    const db = await getOfflineDb();
+
+    if (overwrite) {
+      await db.clear(store);
+      if (store === 'prestamos') await db.clear('cuotas');
+    }
+
+    // Una sola transacción IDB: puts + deletes atómicos
+    const tx = db.transaction(store, 'readwrite');
+    for (const item of vivos) {
+      await tx.store.put(item);
+    }
+    for (const id of borradosIds) {
+      await tx.store.delete(id);
+    }
+    await tx.done;
+
+    const count = await db.count(store);
+    await db.put('sync-meta', {
+      key: store,
+      lastSyncAt: toBogotaDateTimeOffsetIso(new Date()),
+      recordCount: count,
+    });
+  },
+
+  /**
    * Quitar varios registros por id.
    *
    * La sincronizacion incremental lo necesita: con `desde`, el servidor manda
