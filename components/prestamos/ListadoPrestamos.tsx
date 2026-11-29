@@ -51,7 +51,8 @@ import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { usePageFocusRefresh } from '@/hooks/usePageFocusRefresh'
 import type { EstadoPrestamo } from '@/types/enums'
 import type { PrestamoDelListado } from '@/types/domain'
-import { idDelPrestamoCreado } from '@/lib/creditos/prestamo-creado'
+import { idDelPrestamoCreado } from '@/lib/creditos/prestamo-creado'
+
 import Tooltip from '@/components/ui/Tooltip'
 
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
@@ -263,13 +264,17 @@ const ListadoPrestamosElegante = () => {
       // usan el mismo mapeo.
       offlineStore
         .saveMany('prestamos', nextPrestamos.map(mapearPrestamoDescargado))
-        .catch(() => {})
     } catch (err) {
       // Fallback offline
       try {
         const offData = await offlineStore.getAll<PrestamoDelListado>('prestamos')
         if (offData.length > 0) {
-          setPrestamos(offData)
+          // Paginar manualmente los datos offline: el backend ya no pagina en este path.
+          // Sin esto se muestran todos los registros del store de una vez, superando
+          // el límite de prestamosPorPagina y rompiendo la UI de paginación.
+          const inicio = (paginaActual - 1) * prestamosPorPagina
+          const pagina = offData.slice(inicio, inicio + prestamosPorPagina)
+          setPrestamos(pagina)
           setTotalPrestamos(offData.length)
           setDataSource('offline')
           setError(null)
@@ -281,6 +286,7 @@ const ListadoPrestamosElegante = () => {
       setError(formatErrorForComponent(err))
       setPrestamos([])
       setTotalPrestamos(0)
+    } finally {restamos(0)
     } finally {
       setCargando(false)
       setRefreshing(false)
