@@ -165,12 +165,16 @@ export const importacionesService = {
     });
   },
 
-  confirmarLibroOperativo(archivo: File) {
+  async confirmarLibroOperativo(archivo: File) {
     const datos = new FormData();
     datos.append('integral', archivo);
-    return apiRequest('POST', '/importaciones/integral/confirmar', datos, {
+    const resultado = await apiRequest('POST', '/importaciones/integral/confirmar', datos, {
       timeout: TIMEOUT_CONFIRMACION_MS,
     });
+    void import('@/lib/offline/syncManager').then(({ syncManager }) => {
+      syncManager.downloadAll().catch(() => void 0);
+    });
+    return resultado;
   },
 
   listarExpedientesHistoricos() {
@@ -264,12 +268,23 @@ export const importacionesService = {
   async confirmarClientesCreditos(file: File): Promise<ResultadoConfirmacionClientesCreditos> {
     const formData = new FormData();
     formData.append('file', file);
-    return await apiRequest<ResultadoConfirmacionClientesCreditos>(
+    const resultado = await apiRequest<ResultadoConfirmacionClientesCreditos>(
       'POST',
       '/importaciones/clientes-creditos/confirmar',
       formData,
       { timeout: TIMEOUT_CONFIRMACION_MS },
     );
+
+    // Una importación masiva añade clientes, créditos y cuotas que no están en la
+    // copia offline. Se dispara downloadAll en background para que IndexedDB quede
+    // actualizado sin bloquear la respuesta al usuario.
+    // El error se silencia: si falla la sincronización offline, la importación
+    // ya se confirmó en el servidor y los datos llegan en la siguiente visita.
+    void import('@/lib/offline/syncManager').then(({ syncManager }) => {
+      syncManager.downloadAll().catch(() => void 0);
+    });
+
+    return resultado;
   },
 
   /**
@@ -278,11 +293,18 @@ export const importacionesService = {
   async confirmarInventario(file: File): Promise<ResultadoConfirmacionInventario> {
     const formData = new FormData();
     formData.append('file', file);
-    return await apiRequest<ResultadoConfirmacionInventario>(
+    const resultado = await apiRequest<ResultadoConfirmacionInventario>(
       'POST',
       '/importaciones/inventario/confirmar',
       formData,
       { timeout: TIMEOUT_CONFIRMACION_MS },
     );
+
+    // Mismo razonamiento: el inventario importado debe reflejarse en la copia offline.
+    void import('@/lib/offline/syncManager').then(({ syncManager }) => {
+      syncManager.downloadAll().catch(() => void 0);
+    });
+
+    return resultado;
   },
 };
