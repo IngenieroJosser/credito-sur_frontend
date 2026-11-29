@@ -23,7 +23,10 @@ export default function MoneyAmount({
   meaning = 'signed',
   showBadge = true,
 }: Props) {
-  const n = Number(value || 0)
+  // `null` o `undefined` significan dato no disponible: mostrar un guión en
+  // lugar de $0 para no confundir "sin datos" con "sin movimiento".
+  const desconocido = value === null || value === undefined
+  const n = desconocido ? 0 : Number(value || 0)
   const abs = Math.abs(n)
 
   const amountBoxRef = useRef<HTMLSpanElement | null>(null)
@@ -71,13 +74,15 @@ export default function MoneyAmount({
     <span
       className={cn(
         'flex items-center gap-1.5 font-black transition-colors min-w-0 max-w-full',
-        textColor,
-        showBadge ? `px-2.5 py-1 rounded-xl border ${bgBadge}` : '',
+        desconocido ? 'text-slate-400' : textColor,
+        showBadge ? `px-2.5 py-1 rounded-xl border ${desconocido ? 'bg-slate-50 border-slate-200' : bgBadge}` : '',
         className,
         badgeClassName
       )}
     >
-      {!isNeutro ? (
+      {desconocido ? (
+        <Minus className="h-3.5 w-3.5 shrink-0 stroke-[3]" />
+      ) : !isNeutro ? (
         isPerdida ? <TrendingDown className="h-3.5 w-3.5 shrink-0 stroke-[3]" /> : <TrendingUp className="h-3.5 w-3.5 shrink-0 stroke-[3]" />
       ) : (
         <Minus className="h-3.5 w-3.5 shrink-0 stroke-[3]" />
@@ -89,7 +94,7 @@ export default function MoneyAmount({
           className="tabular-nums tracking-tight whitespace-nowrap inline-block will-change-transform"
           style={{ transform: `scale(${textScale})`, transformOrigin: 'left center' }}
         >
-          {!isNeutro && (isPerdida ? '- ' : '+ ')}{formatCurrency(abs)}
+          {desconocido ? '—' : (!isNeutro && (isPerdida ? '- ' : '+ '))+formatCurrency(abs)}
         </span>
       </span>
     </span>

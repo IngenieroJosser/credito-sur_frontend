@@ -712,26 +712,31 @@ const ModuloContableContent = () => {
     }
   }
 
-  // Resumen financiero global
-  const [resumenData, setResumenData] = useState<ResumenFinanciero>({
-    ingresosHoy: 0,
-    egresosHoy: 0,
-    cuotaInicialHoy: 0,
-    utilidadNeta: 0,
-    margenArticulosHoy: 0,
-    capitalEnCalle: 0,
-    cajaActual: 0,
-    porcentajeIngresosVsAyer: null,
-    porcentajeEgresosVsAyer: null,
+  // Resumen financiero global.
+  // `resumenCargado` es false hasta la primera carga exitosa.
+  // Si una recarga posterior falla, se conserva el último valor confirmado en
+  // `resumenData` y se activa `errorResumen` para que la UI lo señale.
+  const RESUMEN_VACIO: ResumenFinanciero = {
+    ingresosHoy: 0, egresosHoy: 0, cuotaInicialHoy: 0, utilidadNeta: 0,
+    margenArticulosHoy: 0, capitalEnCalle: 0, cajaActual: 0,
+    porcentajeIngresosVsAyer: null, porcentajeEgresosVsAyer: null,
     porcentajeCuotaInicialVsAyer: null,
-    esIngresoPositivo: true,
-    esEgresoPositivo: true,
-    rutasTotales: 0,
-    rutasAbiertas: 0,
-    rutasPendientesConsolidacion: 0,
-    consolidacionesHoy: 0,
-    porcentajeCierre: 0
-  })
+    esIngresoPositivo: true, esEgresoPositivo: true,
+    rutasTotales: 0, rutasAbiertas: 0, rutasPendientesConsolidacion: 0,
+    consolidacionesHoy: 0, porcentajeCierre: 0,
+  }
+  const [resumenData, setResumenData] = useState<ResumenFinanciero>(RESUMEN_VACIO)
+  const [resumenCargado, setResumenCargado] = useState(false)
+  const [errorResumen, setErrorResumen] = useState<string | null>(null)
+
+  /**
+   * Cuando el resumen aún no se cargó correctamente, los KPIs no deben mostrar
+   * cero: cero se lee como "no hay dinero" y puede ser correcto o puede ser un
+   * fallo de comunicación. `kpiValue` devuelve null cuando el dato es desconocido
+   * para que MoneyAmount reciba null en lugar de 0.
+   */
+  const kpiValue = (valor: number): number | null =>
+    resumenCargado ? valor : null
 
   const [movimientos, setMovimientos] = useState<MovimientoContable[]>([])
   const [movimientosDetalle, setMovimientosDetalle] = useState<MovimientoContable[]>([])
@@ -793,7 +798,7 @@ const ModuloContableContent = () => {
             .reduce((sum, m) => sum + Number(m.monto || 0), 0)
         : Number(resumen?.ingresosHoy || 0)
       if (resumen) {
-        setResumenData({
+        const nuevoResumen: ResumenFinanciero = {
           ingresosHoy: ingresosPanelContable,
           egresosHoy: resumen.egresosHoy,
           cuotaInicialHoy: Number(resumen.cuotaInicialHoy || 0),
@@ -812,7 +817,10 @@ const ModuloContableContent = () => {
           rutasPendientesConsolidacion: resumen.rutasPendientesConsolidacion || 0,
           consolidacionesHoy: resumen.consolidacionesHoy || 0,
           porcentajeCierre: resumen.porcentajeCierre || 0
-        });
+        }
+        setResumenData(nuevoResumen)
+        setResumenCargado(true)
+        setErrorResumen(null)
       }
 
       // 4. Traemos la lista de movimientos recientes
@@ -842,6 +850,10 @@ const ModuloContableContent = () => {
     } catch (error) {
       console.error('Error cargando datos contables:', error);
       toast.error(mensajeDeError(error, 'Hubo un problema cargando la información financiera.'));
+      // Si ya había una carga exitosa previa, conservar esos datos y marcar el error.
+      // Si nunca cargó (resumenCargado = false), el resumenData queda en RESUMEN_VACIO
+      // y errorResumen indica que los indicadores no están disponibles aún.
+      setErrorResumen(mensajeDeError(error, 'No se pudo actualizar la información financiera.'))
     } finally {
       setIsLoading(false);
     }
@@ -1288,6 +1300,19 @@ const ModuloContableContent = () => {
         {/* Tarjetas de Resumen — Fila financiera + Fila operativa */}
         <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
 
+          {/* Aviso cuando los indicadores no están disponibles o son desconocidos */}
+          {(errorResumen || (!resumenCargado && isLoading === false)) && (
+            <div className="col-span-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800 flex items-center gap-2">
+              <span className="shrink-0">⚠</span>
+              <span>
+                {errorResumen
+                  ? `Los indicadores financieros no pudieron actualizarse: ${errorResumen}`
+                  : 'Los indicadores financieros no están disponibles en este momento.'}
+                {resumenCargado && ' Se muestra el último valor confirmado.'}
+              </span>
+            </div>
+          )}
+
           {/* 1 · Total Ingresos */}
           <div
             onClick={() => {
@@ -1313,7 +1338,7 @@ const ModuloContableContent = () => {
             </div>
             <div className="min-w-0 w-full">
               <MoneyAmount
-                value={resumenData.ingresosHoy}
+                value={kpiValue(resumenData.ingresosHoy)}
                 amountClassName="text-[clamp(1rem,2vw,1.5rem)] font-black text-slate-900 leading-none"
               />
             </div>
@@ -1353,7 +1378,7 @@ const ModuloContableContent = () => {
             </div>
             <div className="min-w-0 w-full">
               <MoneyAmount
-                value={resumenData.egresosHoy}
+                value={kpiValue(resumenData.egresosHoy)}
                 meaning="expense"
                 amountClassName="text-[clamp(1rem,2vw,1.5rem)] font-black text-slate-900 leading-none"
               />
@@ -1394,7 +1419,7 @@ const ModuloContableContent = () => {
             </div>
             <div className="min-w-0 w-full">
               <MoneyAmount
-                value={resumenData.cuotaInicialHoy || 0}
+                value={kpiValue(resumenData.cuotaInicialHoy || 0)}
                 amountClassName="text-[clamp(1rem,2vw,1.5rem)] font-black text-slate-900 leading-none"
               />
             </div>
@@ -1411,7 +1436,7 @@ const ModuloContableContent = () => {
             </div>
             <div className="min-w-0 w-full">
               <MoneyAmount
-                value={resumenData.capitalEnCalle}
+                value={kpiValue(resumenData.capitalEnCalle)}
                 amountClassName="text-[clamp(1rem,2vw,1.5rem)] font-black text-slate-900 leading-none"
               />
             </div>
