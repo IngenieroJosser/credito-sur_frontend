@@ -283,6 +283,10 @@ export interface FiltrosClientes {
    * creación de crédito.
    */
   forCredit?: boolean
+  /** Página (1-based). Default: 1. */
+  page?: number
+  /** Registros por página. Default: 100. Máximo: 200. */
+  limit?: number
 }
 
 export const clientesService = {
@@ -296,6 +300,8 @@ export const clientesService = {
     if (filtros?.ruta) params.append('ruta', filtros.ruta)
     if (filtros?.search) params.append('search', filtros.search)
     if (filtros?.forCredit) params.append('forCredit', 'true')
+    params.append('limit', String(filtros?.limit ?? 100))
+    if (filtros?.page && filtros.page > 1) params.append('page', String(filtros.page))
 
     const query = params.toString()
     const endpoint = query ? `/clients?${query}` : '/clients'
