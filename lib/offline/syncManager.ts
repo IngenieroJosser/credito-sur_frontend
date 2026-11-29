@@ -253,6 +253,14 @@ export function separarBorrados<T extends { id?: string; eliminadoEn?: string | 
 async function descargarCuotasDePrestamos(ids: string[]): Promise<OfflineCuota[]> {
   const cuotas: OfflineCuota[] = []
 
+  // Sin token no hay autenticación: retornar vacío en lugar de generar 401s
+  if (typeof window === 'undefined') return cuotas
+  const token = localStorage.getItem('token')
+  if (!token) {
+    logger.warn('[Offline Sync] Sin token al descargar cuotas, omitiendo.')
+    return cuotas
+  }
+
   for (let i = 0; i < ids.length; i += CUOTAS_POR_LOTE) {
     const lote = ids.slice(i, i + CUOTAS_POR_LOTE)
 
