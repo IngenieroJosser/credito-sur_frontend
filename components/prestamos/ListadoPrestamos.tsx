@@ -286,7 +286,6 @@ const ListadoPrestamosElegante = () => {
       setError(formatErrorForComponent(err))
       setPrestamos([])
       setTotalPrestamos(0)
-    } finally {restamos(0)
     } finally {
       setCargando(false)
       setRefreshing(false)
