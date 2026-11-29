@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, ChangeEvent, DragEvent } from 'react';
 import { UploadCloud, CheckCircle2, FileSpreadsheet, XCircle } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from 'sonner';
+
 import Tooltip from '@/components/ui/Tooltip'
 
 interface ArchivoValidadorCardProps {
