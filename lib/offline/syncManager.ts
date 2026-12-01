@@ -624,25 +624,63 @@ export const syncManager = {
       const metaClientes = await offlineStore.getSyncMeta('clientes')
       const desde = metaClientes?.lastSyncAt || null
       const incremental = Boolean(desde)
-      const sufijo = desde ? `?desde=${encodeURIComponent(desde)}` : ''
 
       logger.log(`[Offline Sync] Iniciando descarga de clientes${incremental ? ' (incremental)' : ''}...`)
-      const data = await apiRequest<Cliente[] | { clientes: Cliente[] }>(
-        'GET',
-        `/clients${sufijo}`,
-        undefined,
-        {
-          timeout: 30000,
-          cacheTTL: 0,
-        },
-      )
 
-      const filas = (Array.isArray(data) ? data : (data as { clientes?: Cliente[] }).clientes || [])
+      /*
+       * Descarga completa: recorre TODAS las páginas del backend para que
+       * IndexedDB contenga el conjunto completo de clientes autorizados.
+       *
+       * El backend devuelve hasta 100 registros por página (máximo 200).
+       * Con una sola petición se guardaban solo los primeros 100 y el
+       * offline mostraba «Total clientes: 100» cuando había 143.
+       *
+       * La lógica es igual a la de préstamos:
+       *   - incremental (desde=...): una sola página con los delta (igual
+       *     que antes, el delta suele ser pequeño y el backend ya lo limita).
+       *   - completa (sin desde): itera páginas hasta que llega menos que
+       *     el límite, acumulando todas las filas.
+       */
+      const LIMITE = 100
+      let todasLasFilas: (Cliente & { eliminadoEn?: string | null })[] = []
+
+      if (incremental) {
+        // Incremental: una sola petición con ?desde=
+        const sufijo = `?desde=${encodeURIComponent(desde!)}&limit=${LIMITE}`
+        const data = await apiRequest<Cliente[] | { clientes: Cliente[] }>(
+          'GET',
+          `/clients${sufijo}`,
+          undefined,
+          { timeout: 30000, cacheTTL: 0 },
+        )
+        const filas = Array.isArray(data) ? data : (data as { clientes?: Cliente[] }).clientes ?? []
+        todasLasFilas = filas as (Cliente & { eliminadoEn?: string | null })[]
+      } else {
+        // Completa: pagina hasta agotar
+        let pagina = 1
+        while (true) {
+          const data = await apiRequest<Cliente[] | { clientes: Cliente[]; paginacion?: { totalPaginas?: number } }>(
+            'GET',
+            `/clients?limit=${LIMITE}&page=${pagina}`,
+            undefined,
+            { timeout: 30000, cacheTTL: 0 },
+          )
+          const filas = Array.isArray(data) ? data : (data as { clientes?: Cliente[] }).clientes ?? []
+          todasLasFilas = todasLasFilas.concat(filas as (Cliente & { eliminadoEn?: string | null })[])
+
+          // Si la respuesta tiene menos que el límite, no hay más páginas
+          if (filas.length < LIMITE) break
+          pagina++
+          // Salvaguarda: nunca más de 20 páginas (2.000 clientes) en un sync
+          if (pagina > 20) {
+            logger.warn(`[Offline Sync] Detenido en página ${pagina} (límite de seguridad)`)
+            break
+          }
+        }
+      }
 
       // Separar eliminados: si el backend devuelve eliminadoEn, quitarlos de IndexedDB
-      const { vivos, borradosIds } = separarBorrados(
-        filas.map(c => ({ ...c, eliminadoEn: (c as unknown as { eliminadoEn?: string | null }).eliminadoEn }))
-      )
+      const { vivos, borradosIds } = separarBorrados(todasLasFilas)
       const clientes: OfflineCliente[] = vivos.map(
         (c) => ({
           id: c.id,

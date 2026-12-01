@@ -304,6 +304,19 @@ export interface RespuestaClientes {
     /** Clientes con nivelRiesgo ROJO o LISTA_NEGRA. */
     enRiesgo: number
     scorePromedio: number
+    /**
+     * Clientes sin cuota vencida (días de mora ≤ 0), sobre el scope completo.
+     * Calculado en SQL en el backend; no depende del tamaño de página.
+     */
+    sinMora?: number
+    /**
+     * Clientes con 1-4 días de mora, sobre el scope completo.
+     */
+    riesgoMedio?: number
+    /**
+     * Clientes con ≥ 5 días de mora, sobre el scope completo.
+     */
+    altoRiesgo?: number
   }
   paginacion: {
     total: number

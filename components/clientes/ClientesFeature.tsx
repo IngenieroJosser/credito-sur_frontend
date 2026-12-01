@@ -409,25 +409,35 @@ export default function ClientesFeature({
     const getDias = (c: (typeof base)[number]) =>
       Number(diasMoraByClientId[String(c?.id || '')] ?? c?.diasMora ?? 0)
 
-    const buenEstado = base.filter((c) => getDias(c) <= 0).length
-    const riesgoMedio = base.filter((c) => {
-      const d = getDias(c)
-      return d >= 1 && d <= 4
-    }).length
-    const altoRiesgo = base.filter((c) => getDias(c) >= 5).length
-
     /*
-     * `total` usa el recuento real del backend.
+     * Los indicadores vienen del backend cuando están disponibles.
      *
-     * `filteredClientes` es solo la página cargada (hasta 100 registros), así
-     * que `base.length` siempre queda corto cuando hay más clientes que el
-     * límite de página. El backend devuelve `estadisticas.total` calculado
-     * sobre el universo completo del scope del usuario.
+     * El backend calcula buenEstado/riesgoMedio/altoRiesgo sobre el scope
+     * COMPLETO del usuario (no solo la página), con el mismo SQL que usa
+     * para todos los demás conteos de estadísticas. Si el backend no los
+     * manda (respuesta legada o modo offline), se calcula sobre la página
+     * local como fallback, dejando claro que son parciales.
      *
-     * `buenEstado`, `riesgoMedio` y `altoRiesgo` se siguen calculando desde
-     * la página local: el backend no provee un desglose por mora, solo por
-     * nivelRiesgo y puntaje, que son criterios distintos.
+     * `total` siempre usa el recuento real del backend: 143, no base.length.
      */
+    const buenEstado =
+      estadisticasBackend?.sinMora != null
+        ? estadisticasBackend.sinMora
+        : base.filter((c) => getDias(c) <= 0).length
+
+    const riesgoMedio =
+      estadisticasBackend?.riesgoMedio != null
+        ? estadisticasBackend.riesgoMedio
+        : base.filter((c) => {
+            const d = getDias(c)
+            return d >= 1 && d <= 4
+          }).length
+
+    const altoRiesgo =
+      estadisticasBackend?.altoRiesgo != null
+        ? estadisticasBackend.altoRiesgo
+        : base.filter((c) => getDias(c) >= 5).length
+
     return {
       total: estadisticasBackend?.total ?? base.length,
       buenEstado,
