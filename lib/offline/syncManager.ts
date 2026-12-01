@@ -365,6 +365,12 @@ export function mapearPrestamoDescargado(p: FilaPrestamoDescargable): OfflinePre
 
 // ─── Procesar cola de operaciones pendientes ─────────────────────
 
+// Mutex de módulo para downloadAll: una sola descarga activa por sesión.
+// Varias partes de la app pueden pedir downloadAll simultáneamente (login,
+// ServiceWorkerRegister, importaciones × 3). Sin este guard se lanzaban 12+
+// peticiones paralelas escribiendo IndexedDB al mismo tiempo.
+let descargaEnCurso: Promise<{ clientes: number; prestamos: number; rutas: number; productos: number; cajas: number; usuarios: number }> | null = null
+
 export const syncManager = {
   /**
    * Sube al servidor todo lo que se hizo sin conexion.
@@ -1017,7 +1023,28 @@ export const syncManager = {
   },
 
   // Descargar todos los datos para uso offline
+  // Guard de concurrencia: si ya hay una descarga en curso, retorna la misma
+  // promesa en lugar de lanzar una segunda descarga paralela. Sin esto,
+  // confirmar una importación mientras el SW Register descarga generaba 12+
+  // peticiones duplicadas escribiendo IndexedDB simultáneamente.
   async downloadAll(): Promise<{
+    clientes: number
+    prestamos: number
+    rutas: number
+    productos: number
+    cajas: number
+    usuarios: number
+  }> {
+    if (descargaEnCurso) {
+      logger.log('[Offline Sync] downloadAll ya en curso — esperando la descarga activa')
+      return descargaEnCurso
+    }
+    descargaEnCurso = this._ejecutarDownloadAll()
+      .finally(() => { descargaEnCurso = null })
+    return descargaEnCurso
+  },
+
+  async _ejecutarDownloadAll(): Promise<{
     clientes: number
     prestamos: number
     rutas: number

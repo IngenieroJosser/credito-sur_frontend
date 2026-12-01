@@ -1910,16 +1910,14 @@ const VistaCobrador = () => {
   ])
 
   useRealtimeData(
-    ['pagos_actualizados', 'prestamos_actualizados', 'jornadas_actualizadas'],
+    // Eventos unificados: se eliminaron los solapamientos de jornadas_actualizadas
+    // y rutas_actualizadas que antes estaban en dos suscripciones distintas y
+    // disparaban handlerFull dos veces por evento (recarga completa duplicada).
+    ['pagos_actualizados', 'prestamos_actualizados', 'jornadas_actualizadas', 'rutas_actualizadas', 'dashboards_actualizados'],
     handlerFull,
   )
 
-  useRealtimeData(
-    ['rutas_actualizadas', 'dashboards_actualizados', 'jornadas_actualizadas'],
-    handlerFull,
-  )
-
-  useRealtimeData(['rutas_actualizadas', 'jornadas_actualizadas'], refreshActivacionHoy)
+  useRealtimeData(['jornadas_actualizadas', 'rutas_actualizadas'], refreshActivacionHoy)
 
   useEffect(() => {
     const cargarClientesSelector = async () => {

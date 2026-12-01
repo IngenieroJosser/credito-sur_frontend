@@ -47,7 +47,11 @@ export function NotificacionesProvider({ children }: { children: React.ReactNode
   const fetchNotificaciones = async () => {
     try {
       const data = await notificacionesService.obtenerTodas()
-      setNotificaciones(data)
+      // Validar que la respuesta sea un array antes de llamar a setNotificaciones.
+      // Sin esta guarda, si el backend devuelve un objeto paginado (o cualquier
+      // no-array), el render que llama a notificaciones.filter() lanza
+      // TypeError: notificaciones.filter is not a function.
+      setNotificaciones(Array.isArray(data) ? data : [])
     } catch (e) {
       // Lo que sale de un `catch` es `unknown`; de el se leen dos campos para el log.
       const err = (e || {}) as { message?: string; error?: string }

@@ -171,6 +171,13 @@ const ListadoPrestamosElegante = () => {
       let moraMap = new Map<string, { diasMora: number; cuotasVencidas: number; estado?: string }>()
       let moraReportCount: number | null = null
       try {
+      // El reporte de mora se pide solo cuando el filtro activo lo necesita:
+      // EN_MORA, ACTIVO (para distinguir activos con cuotas vencidas) o todos.
+      // No se pide cuando el filtro es PAGADO, INCUMPLIDO, PERDIDA, etc., porque
+      // en esos casos no se usa el cruce de mora. Antes se pedía siempre,
+      // generando 2 peticiones en cada carga aunque el filtro fuera irrelevante.
+      const necesitaReporteMora = wantsClientSideMoraFilter || wantsClientSideActivoFilter || filtros.estado === 'todos'
+      if (necesitaReporteMora) {
         // Espejo de `PrestamosMoraFiltrosDto` (prestamo-mora.dto.ts:99).
         const params: { pagina: number; limite: number; busqueda?: string; rutaId?: string } = {
           pagina: 1,
@@ -190,9 +197,6 @@ const ListadoPrestamosElegante = () => {
           params.rutaId = filtros.ruta
         }
 
-        // El endpoint devuelve SIEMPRE `{ prestamos, totales, total, pagina, limite }`
-        // (PrestamosMoraResponseDto, responses.dto.ts:9). Aqui habia una cadena de tres
-        // formas -arreglo suelto, `.prestamos`, `.data`- y dos de las tres no existen.
         const moraResp = await apiRequest<RespuestaPrestamosMora>(
           'GET',
           '/reports/prestamos-mora',
@@ -214,6 +218,7 @@ const ListadoPrestamosElegante = () => {
               },
             ]),
         )
+      } // fin if necesitaReporteMora
       } catch {
         moraMap = new Map()
       }
@@ -292,11 +297,14 @@ const ListadoPrestamosElegante = () => {
     }
   }, [filtros, paginaActual, prestamosPorPagina, refreshing])
 
-  // Initial mount - solo se ejecuta una vez al cargar el componente
+  // Initial mount: setMounted dispara el segundo useEffect. Para evitar la
+  // doble carga (el timer llama loadPrestamos Y el efecto de mounted también
+  // la llama al detectar mounted=true), solo se llama loadPrestamos desde el
+  // efecto de mounted, no desde el timer.
   useEffect(() => {
     const timer = setTimeout(() => {
       setMounted(true)
-      loadPrestamos()
+      // No llamar loadPrestamos aquí: el useEffect [mounted] lo hará.
     }, 500)
 
     return () => clearTimeout(timer)

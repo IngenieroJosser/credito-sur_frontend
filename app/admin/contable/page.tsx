@@ -27,7 +27,7 @@ import { BARRA_DE_ARRASTRE, CUERPO_HOJA_MODAL, FONDO_HOJA_MODAL, PANEL_HOJA_MODA
  * - Categorización: Movimientos tipificados para facilitar reportes P&L (Ganancias y Pérdidas).
  */
 
-import React, { useState, Suspense, useEffect, useCallback, useMemo } from 'react'
+import React, { useState, Suspense, useEffect, useCallback, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useNotification } from '@/components/providers/NotificationProvider'
 import { Rol } from '@/lib/permissions'
@@ -863,8 +863,18 @@ const ModuloContableContent = () => {
     fetchData();
   }, []);
 
-  // Tiempo real: refrescar módulo contable cuando cambien pagos, créditos, cajas o rutas
-  useRealtimeData(['pagos_actualizados', 'prestamos_actualizados', 'dashboards_actualizados', 'rutas_actualizadas'], fetchData)
+  // Tiempo real: refrescar módulo contable cuando cambien pagos, créditos, cajas o rutas.
+  // Con debounce de 600 ms para absorber ráfagas de eventos (pagos_actualizados +
+  // dashboards_actualizados llegan juntos tras un pago → sin debounce fetchData corría 2 veces).
+  const fetchDataDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fetchDataDebounced = useCallback(() => {
+    if (fetchDataDebounceRef.current) clearTimeout(fetchDataDebounceRef.current)
+    fetchDataDebounceRef.current = setTimeout(() => { void fetchData() }, 600)
+  }, [fetchData])
+  useRealtimeData(
+    ['pagos_actualizados', 'prestamos_actualizados', 'dashboards_actualizados', 'rutas_actualizadas'],
+    fetchDataDebounced,
+  )
 
   // Cargar movimientos globales por tipo cuando se abre el modal de historial
   useEffect(() => {
