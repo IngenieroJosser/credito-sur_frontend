@@ -9,7 +9,7 @@ import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 
 import Paginador from '@/components/ui/Paginador'
 import PanelDeError from '@/components/ui/PanelDeError'
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNotification } from '@/components/providers/NotificationProvider'
 import { clientesService, Cliente, RespuestaClientes } from '@/services/clientes-service'
 import { ClienteAdmin } from '@/lib/clientes-data'
@@ -222,7 +222,18 @@ export default function ClientesFeature({
     }
   }, [initialClientes, aplicarStatsGuardadas])
 
-  const refetch = useCallback(async () => {
+  /**
+   * Refetch con filtros remotos.
+   *
+   * `search`, `ruta` y `LISTA_NEGRA` se evalúan en el backend sobre el
+   * conjunto completo autorizado — la página local de 100 no contiene a
+   * los clientes 101+ y un filtro local nunca los encontraría.
+   *
+   * Las bandas de mora (AL_DIA, LEVE, PRECAUCION...) no tienen equivalente
+   * en el backend (filtran por diasMora de cada fila) y siguen aplicándose
+   * en local sobre lo que el backend devolvió.
+   */
+  const refetch = useCallback(async (filtrosRemotos?: { search?: string; ruta?: string | null; nivelRiesgo?: string }) => {
     // Solo se muestra el esqueleto si no hay nada en pantalla; en un refresco de
     // fondo con datos ya visibles haria parpadear la tabla.
     setClientes((actuales) => {
@@ -230,7 +241,11 @@ export default function ClientesFeature({
       return actuales
     })
     try {
-      const fresh = await clientesService.obtenerConEstadisticas()
+      const fresh = await clientesService.obtenerConEstadisticas({
+        search: filtrosRemotos?.search || undefined,
+        ruta: filtrosRemotos?.ruta || undefined,
+        nivelRiesgo: filtrosRemotos?.nivelRiesgo || undefined,
+      })
       // Una respuesta vacia es una respuesta valida: puede que de verdad no haya
       // clientes. Antes se exigia length > 0 y al borrarlos todos se caia al
       // cache, mostrando "datos guardados localmente" con la conexion intacta y
@@ -333,6 +348,34 @@ export default function ClientesFeature({
   const [filterRuta, setFilterRuta] = useState<string | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
+
+  /**
+   * Filtros remotos: search, ruta y LISTA_NEGRA se evalúan en el backend
+   * sobre el conjunto completo autorizado.
+   *
+   * La página local (100) no contiene a los clientes 101+: un filtro local
+   * jamás los encontraría. Al cambiar cualquiera de los tres, se vuelve a
+   * pedir la lista con los parámetros al backend (debounce 300ms).
+   *
+   * Las bandas de mora (AL_DIA, LEVE...) no viajan: el backend no tiene ese
+   * criterio y siguen aplicándose en local sobre lo que devolvió la consulta.
+   */
+  const filtroRemotoActivo = useRef(false)
+  const riesgoRemoto = filterRiesgo === 'LISTA_NEGRA' ? 'LISTA_NEGRA' : ''
+  useEffect(() => {
+    if (!filtroRemotoActivo.current) {
+      filtroRemotoActivo.current = true
+      return // el montaje ya dispara el refetch inicial
+    }
+    const timer = setTimeout(() => {
+      void refetch({
+        search: searchTerm.trim() || undefined,
+        ruta: filterRuta || undefined,
+        nivelRiesgo: riesgoRemoto || undefined,
+      })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchTerm, filterRuta, riesgoRemoto, refetch])
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [clientToDelete, setClientToDelete] = useState<Cliente | null>(null)
