@@ -289,11 +289,50 @@ export interface FiltrosClientes {
   limit?: number
 }
 
+/**
+ * Respuesta completa de `GET /clients`, incluyendo las estadísticas calculadas
+ * en el backend sobre el universo completo de clientes del scope del usuario
+ * (no solo la página devuelta).
+ */
+export interface RespuestaClientes {
+  clientes: Cliente[]
+  estadisticas: {
+    /** Total de clientes no eliminados en el scope del usuario. */
+    total: number
+    /** Clientes con nivelRiesgo VERDE y puntaje >= 80. */
+    buenComportamiento: number
+    /** Clientes con nivelRiesgo ROJO o LISTA_NEGRA. */
+    enRiesgo: number
+    scorePromedio: number
+  }
+  paginacion: {
+    total: number
+    pagina: number
+    limite: number
+    totalPaginas: number
+  }
+}
+
 export const clientesService = {
   /**
-   * Obtener todos los clientes
+   * Obtener todos los clientes (solo el array).
+   *
+   * Los consumidores que necesitan las estadísticas del backend (total real,
+   * buenComportamiento, enRiesgo) deben usar `obtenerConEstadisticas()`.
    */
   async obtenerTodos(filtros?: FiltrosClientes): Promise<Cliente[]> {
+    const r = await this.obtenerConEstadisticas(filtros)
+    return r.clientes
+  },
+
+  /**
+   * Obtener todos los clientes junto con las estadísticas calculadas en el
+   * backend sobre el universo completo del scope del usuario.
+   *
+   * `estadisticas.total` es el recuento real de clientes, independiente del
+   * tamaño de página. Usar este método en listados que muestran totales.
+   */
+  async obtenerConEstadisticas(filtros?: FiltrosClientes): Promise<RespuestaClientes> {
     const params = new URLSearchParams()
 
     if (filtros?.nivelRiesgo) params.append('nivelRiesgo', filtros.nivelRiesgo)
@@ -306,14 +345,34 @@ export const clientesService = {
     const query = params.toString()
     const endpoint = query ? `/clients?${query}` : '/clients'
 
-    // El backend puede devolver un array directo o un objeto { clientes: [] }
-    const response = await apiRequest<Cliente[] | { clientes: Cliente[] }>(
-      'GET',
-      endpoint,
-      undefined,
-      { cacheTTL: 0 },
-    )
-    return Array.isArray(response) ? response : response.clientes || []
+    const response = await apiRequest<
+      Cliente[] | { clientes: Cliente[]; estadisticas?: RespuestaClientes['estadisticas']; paginacion?: RespuestaClientes['paginacion'] }
+    >('GET', endpoint, undefined, { cacheTTL: 0 })
+
+    if (Array.isArray(response)) {
+      // Respuesta legada (array directo): sin estadísticas del backend.
+      return {
+        clientes: response,
+        estadisticas: { total: response.length, buenComportamiento: 0, enRiesgo: 0, scorePromedio: 0 },
+        paginacion: { total: response.length, pagina: 1, limite: response.length, totalPaginas: 1 },
+      }
+    }
+
+    return {
+      clientes: response.clientes ?? [],
+      estadisticas: response.estadisticas ?? {
+        total: response.clientes?.length ?? 0,
+        buenComportamiento: 0,
+        enRiesgo: 0,
+        scorePromedio: 0,
+      },
+      paginacion: response.paginacion ?? {
+        total: response.clientes?.length ?? 0,
+        pagina: 1,
+        limite: filtros?.limit ?? 100,
+        totalPaginas: 1,
+      },
+    }
   },
 
   /**

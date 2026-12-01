@@ -11,7 +11,7 @@ import Paginador from '@/components/ui/Paginador'
 import PanelDeError from '@/components/ui/PanelDeError'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNotification } from '@/components/providers/NotificationProvider'
-import { clientesService, Cliente } from '@/services/clientes-service'
+import { clientesService, Cliente, RespuestaClientes } from '@/services/clientes-service'
 import { ClienteAdmin } from '@/lib/clientes-data'
 import { usePermission } from '@/hooks/usePermission'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
@@ -86,6 +86,14 @@ export default function ClientesFeature({
   const { showNotification } = useNotification()
 
   const [clientes, setClientes] = useState<ClienteAdmin[]>(initialClientes)
+  /**
+   * Estadísticas calculadas por el backend sobre el universo completo de
+   * clientes del scope del usuario (no solo la página devuelta).
+   *
+   * `total` es el recuento real: 143 clientes aunque la página solo traiga 100.
+   * Se inicializa en null para distinguir "aún no llegaron" de "llegaron en 0".
+   */
+  const [estadisticasBackend, setEstadisticasBackend] = useState<RespuestaClientes['estadisticas'] | null>(null)
   const [dataSource, setDataSource] = useState<'online' | 'offline'>('online')
   /*
    * El fallo cuando NO hay nada guardado en este equipo.
@@ -134,15 +142,16 @@ export default function ClientesFeature({
       return actuales
     })
     try {
-      const fresh = await clientesService.obtenerTodos()
+      const fresh = await clientesService.obtenerConEstadisticas()
       // Una respuesta vacia es una respuesta valida: puede que de verdad no haya
       // clientes. Antes se exigia length > 0 y al borrarlos todos se caia al
       // cache, mostrando "datos guardados localmente" con la conexion intacta y
       // repintando clientes que ya no existen.
-      if (Array.isArray(fresh)) {
-        setClientes(fresh as ClienteAdmin[])
+      if (Array.isArray(fresh.clientes)) {
+        setClientes(fresh.clientes as ClienteAdmin[])
+        setEstadisticasBackend(fresh.estadisticas)
         setErrorSinCache(null)
-        offlineStore.saveMany('clientes', fresh as ClienteAdmin[]).catch(() => {})
+        offlineStore.saveMany('clientes', fresh.clientes as ClienteAdmin[]).catch(() => {})
         setDataSource('online')
         return
       }
@@ -407,15 +416,27 @@ export default function ClientesFeature({
     }).length
     const altoRiesgo = base.filter((c) => getDias(c) >= 5).length
 
+    /*
+     * `total` usa el recuento real del backend.
+     *
+     * `filteredClientes` es solo la página cargada (hasta 100 registros), así
+     * que `base.length` siempre queda corto cuando hay más clientes que el
+     * límite de página. El backend devuelve `estadisticas.total` calculado
+     * sobre el universo completo del scope del usuario.
+     *
+     * `buenEstado`, `riesgoMedio` y `altoRiesgo` se siguen calculando desde
+     * la página local: el backend no provee un desglose por mora, solo por
+     * nivelRiesgo y puntaje, que son criterios distintos.
+     */
     return {
-      total: base.length,
+      total: estadisticasBackend?.total ?? base.length,
       buenEstado,
       riesgoMedio,
       altoRiesgo,
       totalDeuda: base.reduce((sum: number, c) => sum + Number(c?.montoTotal ?? 0), 0),
       totalMora: base.reduce((sum: number, c) => sum + Number(c?.montoMora ?? 0), 0),
     }
-  }, [filteredClientes, diasMoraByClientId])
+  }, [filteredClientes, diasMoraByClientId, estadisticasBackend])
 
   const totalPages = Math.ceil(filteredClientes.length / itemsPerPage)
   const indexOfLastItem = currentPage * itemsPerPage
