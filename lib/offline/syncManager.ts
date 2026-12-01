@@ -635,26 +635,36 @@ export const syncManager = {
        * Con una sola petición se guardaban solo los primeros 100 y el
        * offline mostraba «Total clientes: 100» cuando había 143.
        *
-       * La lógica es igual a la de préstamos:
-       *   - incremental (desde=...): una sola página con los delta (igual
-       *     que antes, el delta suele ser pequeño y el backend ya lo limita).
-       *   - completa (sin desde): itera páginas hasta que llega menos que
-       *     el límite, acumulando todas las filas.
+       * Incremental (desde=): TAMBIÉN pagina. El backend ordena por
+       * actualizadoEn ASC y recorta a 100 por página; con más de 100
+       * modificaciones desde el último sync, una sola petición dejaba el
+       * resto sin descargar y el cursor saltaba por encima de esos
+       * cambios, perdiéndolos para siempre.
        */
       const LIMITE = 100
-      let todasLasFilas: (Cliente & { eliminadoEn?: string | null })[] = []
+      let todasLasFilas: (Cliente & { eliminadoEn?: string | null; actualizadoEn?: string })[] = []
 
       if (incremental) {
-        // Incremental: una sola petición con ?desde=
-        const sufijo = `?desde=${encodeURIComponent(desde!)}&limit=${LIMITE}`
-        const data = await apiRequest<Cliente[] | { clientes: Cliente[] }>(
-          'GET',
-          `/clients${sufijo}`,
-          undefined,
-          { timeout: 30000, cacheTTL: 0 },
-        )
-        const filas = Array.isArray(data) ? data : (data as { clientes?: Cliente[] }).clientes ?? []
-        todasLasFilas = filas as (Cliente & { eliminadoEn?: string | null })[]
+        // Incremental paginado: pedir páginas del delta hasta agotarlo
+        let pagina = 1
+        while (true) {
+          const sufijo = `?desde=${encodeURIComponent(desde!)}&limit=${LIMITE}&page=${pagina}`
+          const data = await apiRequest<Cliente[] | { clientes: Cliente[] }>(
+            'GET',
+            `/clients${sufijo}`,
+            undefined,
+            { timeout: 30000, cacheTTL: 0 },
+          )
+          const filas = Array.isArray(data) ? data : (data as { clientes?: Cliente[] }).clientes ?? []
+          todasLasFilas = todasLasFilas.concat(filas as typeof todasLasFilas)
+
+          if (filas.length < LIMITE) break
+          pagina++
+          if (pagina > 20) {
+            logger.warn(`[Offline Sync] Incremental detenido en página ${pagina} (límite de seguridad)`)
+            break
+          }
+        }
       } else {
         // Completa: pagina hasta agotar
         let pagina = 1
@@ -666,7 +676,7 @@ export const syncManager = {
             { timeout: 30000, cacheTTL: 0 },
           )
           const filas = Array.isArray(data) ? data : (data as { clientes?: Cliente[] }).clientes ?? []
-          todasLasFilas = todasLasFilas.concat(filas as (Cliente & { eliminadoEn?: string | null })[])
+          todasLasFilas = todasLasFilas.concat(filas as typeof todasLasFilas)
 
           // Si la respuesta tiene menos que el límite, no hay más páginas
           if (filas.length < LIMITE) break
@@ -706,6 +716,32 @@ export const syncManager = {
       if (borradosIds.length > 0) {
         logger.log(`[Offline Sync] ${borradosIds.length} clientes eliminados se quitaron de la copia local.`)
       }
+
+      /*
+       * Corregir el cursor del incremental.
+       *
+       * saveManyConBorrados lo deja en "ahora", que salta por encima de
+       * cualquier cambio ocurrido DURANTE la petición. El cursor correcto es
+       * el `actualizadoEn` (o `eliminadoEn`) máximo de lo recibido: así, un
+       * registro modificado después de esa marca sigue pendiente y el próximo
+       * sync lo recoge.
+       *
+       * Solo en incremental: la descarga completa parte de cero y el "ahora"
+       * es suficiente (no había cursor previo que perder).
+       * Sin filas recibidas no se toca: el cursor viejo re-consulta la
+       * misma ventana y no devuelve nada hasta que haya cambios.
+       */
+      if (incremental && todasLasFilas.length > 0) {
+        let maxCambio = 0
+        for (const f of todasLasFilas) {
+          const t = Date.parse(f.actualizadoEn || f.eliminadoEn || '')
+          if (!Number.isNaN(t) && t > maxCambio) maxCambio = t
+        }
+        if (maxCambio > 0) {
+          await offlineStore.setSyncMeta('clientes', new Date(maxCambio).toISOString())
+        }
+      }
+
       await trackOfflineEvent('download', { storeName: 'clientes', recordCount: clientes.length })
       logger.log(`[Offline Sync] Descarga de clientes completada: ${clientes.length} registros`)
       return clientes.length

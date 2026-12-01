@@ -97,6 +97,11 @@ export default function CreacionCreditoArticulo({
   const [listaClientes, setListaClientes] = useState<Cliente[]>([]);
   const [listaArticulos, setListaArticulos] = useState<Articulo[]>([]);
   const [loadingDatos, setLoadingDatos] = useState(true);
+  /**
+   * Indica que se está buscando clientes por texto en el backend.
+   * Separado de loadingDatos para no mostrar el esqueleto completo.
+   */
+  const [buscandoClientes, setBuscandoClientes] = useState(false);
 
   /**
    * El guardado tiene su PROPIO estado, separado de `loadingDatos`.
@@ -131,6 +136,32 @@ export default function CreacionCreditoArticulo({
     };
     cargar();
   }, []);
+
+  /**
+   * Búsqueda remota de clientes cuando hay texto.
+   *
+   * `obtenerTodos()` sin parámetros solo trae la primera página (100 registros).
+   * Con >100 clientes, un cliente de la página 2 no aparece en el selector si
+   * la búsqueda filtra localmente sobre esa lista de 100.
+   *
+   * Cuando el usuario escribe, se busca en el backend con `search=` para que
+   * opere sobre el conjunto completo autorizado.
+   */
+  React.useEffect(() => {
+    if (!busquedaCliente.trim()) return
+    const timer = setTimeout(async () => {
+      setBuscandoClientes(true)
+      try {
+        const resultados = await clientesService.buscarClientes(busquedaCliente, { limit: 50 })
+        setListaClientes(resultados)
+      } catch {
+        // Silencioso: si falla, el usuario sigue viendo la lista anterior
+      } finally {
+        setBuscandoClientes(false)
+      }
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [busquedaCliente]);
 
   // --- Lógica Derivada ---
 

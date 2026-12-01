@@ -462,6 +462,31 @@ export const offlineStore = {
     return db.get('sync-meta', store);
   },
 
+  /**
+   * Fija el cursor de sincronización de un store.
+   *
+   * Lo usa la descarga incremental para avanzar el cursor SOLO hasta el
+   * `actualizadoEn` máximo de los registros realmente recibidos, en vez de
+   * dejar el "ahora" que escribe saveManyConBorrados. Con "ahora", un registro
+   * modificado durante la petición (entre el query del backend y la respuesta)
+   * quedaba por debajo del cursor y se perdía para siempre. Con el máximo
+   * recibido, ese registro sigue estando por encima y se recoge en el sync
+   * siguiente.
+   *
+   * `count` es opcional: si no se pasa, se lee el conteo actual del store.
+   */
+  async setSyncMeta(store: StoreName, lastSyncAt: string): Promise<void> {
+    const db = await getOfflineDb();
+    const prev = await db.get('sync-meta', store);
+    const count = await db.count(store);
+    await db.put('sync-meta', {
+      ...prev,
+      key: store,
+      lastSyncAt,
+      recordCount: count,
+    });
+  },
+
   // Limpiar un store completo
   async clear(store: StoreName): Promise<void> {
     const db = await getOfflineDb();

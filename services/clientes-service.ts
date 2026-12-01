@@ -389,6 +389,47 @@ export const clientesService = {
   },
 
   /**
+   * Buscar clientes por texto, remotamente.
+   *
+   * Usar en selectores y autocompleters: envía `search=` al backend para que
+   * la búsqueda opere sobre el conjunto completo autorizado, no solo la página
+   * local. El backend aplica el filtro en SQL (nombre, apellido, DNI, teléfono,
+   * código) y devuelve hasta `limit` resultados (default 50).
+   *
+   * No usar para el listado principal — ese usa `obtenerConEstadisticas`.
+   */
+  async buscarClientes(texto: string, opciones?: { forCredit?: boolean; limit?: number }): Promise<Cliente[]> {
+    return this.obtenerTodos({
+      search: texto || undefined,
+      forCredit: opciones?.forCredit,
+      limit: opciones?.limit ?? 50,
+    })
+  },
+
+  /**
+   * Obtener TODOS los clientes de una ruta, recorriendo las páginas.
+   *
+   * Caso legítimo de descarga completa: la vista de cobranza del cobrador
+   * construye sus visitas del día a partir del conjunto completo de su
+   * ruta. Con `obtenerTodos({ruta})` solo llegaba la primera página (100)
+   * y una ruta de 120 clientes mostraba 100 visitas.
+   */
+  async obtenerTodosDeRuta(rutaId: string): Promise<Cliente[]> {
+    const LIMITE = 100
+    const todos: Cliente[] = []
+    let page = 1
+    while (true) {
+      const r = await this.obtenerConEstadisticas({ ruta: rutaId, limit: LIMITE, page })
+      todos.push(...r.clientes)
+      if (r.clientes.length < LIMITE) break
+      page++
+      // Salvaguarda: 20 páginas = 2.000 clientes de una ruta
+      if (page > 20) break
+    }
+    return todos
+  },
+
+  /**
    * Obtener un cliente por ID
    */
   async obtenerPorId(id: string): Promise<Cliente> {

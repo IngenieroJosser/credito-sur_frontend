@@ -255,6 +255,25 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
     cargarClientes();
   }, []);
 
+  /**
+   * Búsqueda remota de clientes.
+   *
+   * Con >100 clientes autorizados, la carga inicial solo trae la primera
+   * página y el filtro local no encuentra a los clientes de páginas
+   * posteriores. Al escribir, se busca en el backend sobre el conjunto
+   * completo; al vaciar, se restaura la lista inicial.
+   */
+  useEffect(() => {
+    if (!busquedaCliente.trim()) return
+    const timer = setTimeout(async () => {
+      try {
+        const resultados = await clientesService.buscarClientes(busquedaCliente, { limit: 50 })
+        setClientes(resultados)
+      } catch { /* silencioso: lista anterior */ }
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [busquedaCliente]);
+
   const [form, setForm] = useState<FormularioPrestamo>({
     clienteId: initialClienteId || '',
     montoTotal: 0,

@@ -115,6 +115,91 @@ export default function ClientesFeature({
   // creditos ya usaba este patron.
   const [cargando, setCargando] = useState(initialClientes.length === 0)
 
+  /**
+   * Indicadores parciales: true cuando la copia local está incompleta y los
+   * números de las tarjetas NO representan el conjunto global.
+   *
+   * Solo ocurre en modo offline (o precarga) cuando no hay estadísticas
+   * guardadas del último refresco exitoso, o cuando el número de registros
+   * en caché no coincide con el recordCount de esas estadísticas —señal de
+   * que la copia local quedó a medias (sync incompleto, borrado parcial).
+   */
+  const [indicadoresParciales, setIndicadoresParciales] = useState(false)
+
+  const STATS_KEY = 'credisur:clientes-stats-v1'
+
+  type StatsGuardadas = {
+    total: number
+    sinMora: number
+    riesgoMedio: number
+    altoRiesgo: number
+    fecha: string
+    /** Clientes que tenía la copia local cuando se guardaron. */
+    recordCount: number
+    /** Alcance: id del usuario al que pertenecen (aislamiento por cuenta). */
+    usuarioId: string | null
+  }
+
+  const leerStatsGuardadas = (): StatsGuardadas | null => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(STATS_KEY) : null
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as StatsGuardadas
+      return parsed && typeof parsed.total === 'number' ? parsed : null
+    } catch {
+      return null
+    }
+  }
+
+  const usuarioIdActual = (): string | null => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem('user') : null
+      return raw ? (JSON.parse(raw).id ?? null) : null
+    } catch {
+      return null
+    }
+  }
+
+  const guardarStats = (stats: StatsGuardadas) => {
+    try {
+      window.localStorage.setItem(STATS_KEY, JSON.stringify(stats))
+    } catch { /* almacen lleno o indisponible: no bloquea */ }
+  }
+
+  /**
+   * Lee las estadísticas guardadas y decide si aplican a la copia local:
+   * mismo usuario, y mismo número de registros. Si aplica, alimenta las
+   * tarjetas con los valores globales aunque no haya conexión.
+   */
+  const aplicarStatsGuardadas = useCallback(
+    (cachedCount: number) => {
+      const guardadas = leerStatsGuardadas()
+      if (!guardadas) {
+        setIndicadoresParciales(true)
+        return
+      }
+      const mismoUsuario = guardadas.usuarioId === usuarioIdActual()
+      if (!mismoUsuario || guardadas.recordCount !== cachedCount) {
+        // Copia local incompleta o de otra cuenta: no presentar las
+        // cantidades parciales como globales.
+        setEstadisticasBackend(null)
+        setIndicadoresParciales(true)
+        return
+      }
+      setEstadisticasBackend({
+        total: guardadas.total,
+        buenComportamiento: 0,
+        enRiesgo: 0,
+        scorePromedio: 0,
+        sinMora: guardadas.sinMora,
+        riesgoMedio: guardadas.riesgoMedio,
+        altoRiesgo: guardadas.altoRiesgo,
+      })
+      setIndicadoresParciales(false)
+    },
+    [],
+  )
+
   useEffect(() => {
     if (initialClientes.length === 0) {
       // Precarga desde caché para pintar algo al instante. NO se marca como
@@ -126,13 +211,16 @@ export default function ClientesFeature({
         .then((offlineData) => {
           if (offlineData.length > 0) {
             setClientes(offlineData)
+            // Si las estadísticas guardadas corresponden a esta copia, se
+            // pintan tarjetas globales desde el primer frame.
+            aplicarStatsGuardadas(offlineData.length)
           }
         })
         .catch(() => {})
     } else {
       offlineStore.saveMany('clientes', initialClientes).catch(() => {})
     }
-  }, [initialClientes])
+  }, [initialClientes, aplicarStatsGuardadas])
 
   const refetch = useCallback(async () => {
     // Solo se muestra el esqueleto si no hay nada en pantalla; en un refresco de
@@ -150,15 +238,39 @@ export default function ClientesFeature({
       if (Array.isArray(fresh.clientes)) {
         setClientes(fresh.clientes as ClienteAdmin[])
         setEstadisticasBackend(fresh.estadisticas)
+        setIndicadoresParciales(false)
         setErrorSinCache(null)
         offlineStore.saveMany('clientes', fresh.clientes as ClienteAdmin[]).catch(() => {})
         setDataSource('online')
+        /*
+         * Persistir las estadísticas con su fecha y alcance.
+         *
+         * La copia local de clientes la completa el syncManager (páginas
+         * hasta 143); aquí se guarda la página visible. El recordCount
+         * correcto para validar la completitud NO es el de la página sino
+         * el del sync: se lee el que dejó el último downloadClientes.
+         */
+        offlineStore
+          .count('clientes')
+          .then((n) => {
+            guardarStats({
+              total: fresh.estadisticas.total,
+              sinMora: fresh.estadisticas.sinMora ?? 0,
+              riesgoMedio: fresh.estadisticas.riesgoMedio ?? 0,
+              altoRiesgo: fresh.estadisticas.altoRiesgo ?? 0,
+              fecha: new Date().toISOString(),
+              recordCount: Math.max(n, fresh.clientes.length),
+              usuarioId: usuarioIdActual(),
+            })
+          })
+          .catch(() => {})
         return
       }
       const cached = await offlineStore.getAll<ClienteAdmin>('clientes')
       if (cached.length > 0) {
         setClientes(cached)
         setDataSource('offline')
+        aplicarStatsGuardadas(cached.length)
       }
     } catch (error) {
       try {
@@ -166,6 +278,7 @@ export default function ClientesFeature({
         if (cached.length > 0) {
           setClientes(cached)
           setDataSource('offline')
+          aplicarStatsGuardadas(cached.length)
         } else {
           setErrorSinCache(
             mensajeDeError(error, 'No se pudo cargar la lista de clientes'),
@@ -556,7 +669,7 @@ export default function ClientesFeature({
           <div className="p-5 rounded-2xl border border-slate-200 bg-white sm:bg-white/80 sm:backdrop-blur-sm shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Total Clientes
+                Total Clientes{indicadoresParciales ? ' (parcial)' : ''}
               </span>
               <User className="w-4 h-4 text-primary" />
             </div>
@@ -566,7 +679,7 @@ export default function ClientesFeature({
           <div className="p-5 rounded-2xl border border-slate-200 bg-white sm:bg-white/80 sm:backdrop-blur-sm shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider">
-                Buen Estado
+                Buen Estado{indicadoresParciales ? ' (parcial)' : ''}
               </span>
               <CheckCircle className="w-4 h-4 text-emerald-600" />
             </div>
@@ -576,7 +689,7 @@ export default function ClientesFeature({
           <div className="p-5 rounded-2xl border border-slate-200 bg-white sm:bg-white/80 sm:backdrop-blur-sm shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-bold text-amber-600 uppercase tracking-wider">
-                Riesgo Medio
+                Riesgo Medio{indicadoresParciales ? ' (parcial)' : ''}
               </span>
               <AlertTriangle className="w-4 h-4 text-amber-600" />
             </div>
@@ -586,7 +699,7 @@ export default function ClientesFeature({
           <div className="p-5 rounded-2xl border border-slate-200 bg-white sm:bg-white/80 sm:backdrop-blur-sm shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-bold text-rose-600 uppercase tracking-wider">
-                Alto Riesgo
+                Alto Riesgo{indicadoresParciales ? ' (parcial)' : ''}
               </span>
               <AlertCircle className="w-4 h-4 text-rose-600" />
             </div>

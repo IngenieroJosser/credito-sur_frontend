@@ -12,7 +12,8 @@ import {
   Package,
   Banknote,
   Landmark,
-  Loader2
+  Loader2,
+  Search
 } from 'lucide-react'
 import { formatCOPInputValue, formatCurrency, formatLoanTerm, parseCOPInputToNumber } from '@/lib/utils'
 import { montoEnPalabras } from '@/lib/dinero'
@@ -176,6 +177,16 @@ export default function CrearCreditoModal({
   const [metodoPago, setMetodoPago] = useState<'EFECTIVO' | 'TRANSFERENCIA'>('EFECTIVO')
 
   const [clientes, setClientes] = useState<Cliente[]>([])
+  /**
+   * Búsqueda remota de clientes para el selector.
+   *
+   * Con más de 100 clientes autorizados, cargar `obtenerTodos()` sin filtros
+   * trae solo la primera página y el selector no puede ofrecer los clientes
+   * de páginas siguientes. Al escribir, se busca en el backend con `search=`
+   * sobre el conjunto completo; al vaciar, se restaura la lista inicial.
+   */
+  const [clienteSearch, setClienteSearch] = useState('')
+  const [clientesBase, setClientesBase] = useState<Cliente[]>([])
   const [articulos, setArticulos] = useState<Articulo[]>([])
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
@@ -236,6 +247,7 @@ export default function CrearCreditoModal({
         articulosService.obtenerArticulos()
       ]).then(([c, a]) => {
         setClientes(c)
+        setClientesBase(c)
         setArticulos(a)
         offlineStore.saveMany('clientes', c).catch(() => {})
       }).catch(async () => {
@@ -243,10 +255,39 @@ export default function CrearCreditoModal({
         try {
           const offClientes = await offlineStore.getAll<Cliente>('clientes')
           setClientes(offClientes)
+          // También la base: sin esto, el efecto de restauración de la
+          // búsqueda (al vaciar el campo) la reemplazaría por una lista
+          // vacía y el selector perdería todas las opciones offline.
+          setClientesBase(offClientes)
         } catch { /* ignore */ }
       })
     }
   }, [isOpen, defaultClienteId, defaultCreditType, defaultVentaContado, lockVentaContado])
+
+  /**
+   * Búsqueda remota por texto: reemplaza la lista del selector por los
+   * resultados del backend (conjunto completo autorizado). Al vaciar el
+   * campo se restaura la lista inicial (hasta 100 clientes recientes).
+   *
+   * El cliente ya seleccionado se conserva aunque no esté en los resultados
+   * de la búsqueda: `clienteCreditoId` es independiente de la lista.
+   */
+  useEffect(() => {
+    if (!clienteSearch.trim()) {
+      setClientes(clientesBase)
+      return
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const resultados = await clientesService.buscarClientes(clienteSearch, {
+          forCredit: true,
+          limit: 50,
+        })
+        setClientes(resultados)
+      } catch { /* silencioso: se queda con la lista anterior */ }
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [clienteSearch, clientesBase])
 
   const articuloSeleccionado = articulos.find(a => a.id === articuloSeleccionadoId)
 
@@ -452,6 +493,17 @@ export default function CrearCreditoModal({
             <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-5">
               <div>
                 <FieldLabel htmlFor="crearcreditomodal-cliente" required>Cliente</FieldLabel>
+                <div className="relative mb-2">
+                  <input
+                    id="crearcreditomodal-buscar-cliente"
+                    type="text"
+                    value={clienteSearch}
+                    onChange={(e) => setClienteSearch(e.target.value)}
+                    placeholder="Buscar por nombre, cédula o teléfono para encontrar clientes..."
+                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm font-medium text-primary placeholder:text-slate-400"
+                  />
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+                </div>
                 <Selector
                   id="crearcreditomodal-cliente"
                   value={clienteCreditoId}

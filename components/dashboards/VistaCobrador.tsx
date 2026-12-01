@@ -1937,7 +1937,7 @@ const VistaCobrador = () => {
           return
         }
 
-        const clientes: Cliente[] = await clientesService.obtenerTodos({ ruta: rutaActual.id })
+        const clientes: Cliente[] = await clientesService.obtenerTodosDeRuta(rutaActual.id)
 
         const clientesConPrestamo = clientes.filter((c) => (c.prestamosActivos ?? 0) > 0)
 
