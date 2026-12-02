@@ -33,6 +33,7 @@ import { useNotification } from '@/components/providers/NotificationProvider'
 import { Rol } from '@/lib/permissions'
 import { usuariosService, type Usuario } from '@/services/usuarios-service';
 import { getBogotaDateKey, normalizeDateKey } from '@/lib/rutas-core'
+import { mensajeDeHistorialVacio } from '@/lib/historial-vacio'
 import {
   esCuotaInicialContable,
   esEgresoOperativoContable,
@@ -1199,6 +1200,16 @@ const ModuloContableContent = () => {
   }[detalleTipo] : 'Historial de Movimientos'
   const IconoHistorial = tonoHistorial === 'menta' ? TrendingUp : tonoHistorial === 'rosa' ? TrendingDown
     : detalleTipo === 'CUOTAS_INICIALES' ? CreditCard : History
+
+  /*
+   * Cuántos movimientos trajo el servidor para este rango, ANTES de filtrar.
+   * Es lo que permite que el aviso de «vacío» distinga entre «no hubo» y
+   * «llegaron y la clasificación los descartó», que es el caso que dejaba el
+   * modal de ingresos en blanco sin decir nada.
+   */
+  const movimientosRecibidos = showDetalleModal
+    ? (movimientosDeCaja ? movimientosDetalle : movimientosModalGlobal).length
+    : 0
 
   const movimientosVisibles = showDetalleModal
     ? (movimientosDeCaja ? movimientosDetalle : movimientosModalGlobal).filter((movimiento) => {
@@ -2910,10 +2921,12 @@ const ModuloContableContent = () => {
                          <p role="alert" className="py-4 text-sm text-red-700">No se pudo cargar el historial de movimientos.</p>
                        ) : movimientosVisibles.length === 0 ? (
                          <p className="py-4 text-sm text-slate-600">
-                           {movimientosDeCaja && detalleCajaFocus === 'RECAUDO' ? 'No hay entradas de caja en el rango.'
-                             : movimientosDeCaja && detalleCajaFocus === 'GASTOS' ? 'No hay salidas de caja en el rango.'
-                               : detalleTipo === 'INGRESOS' ? 'No hay ingresos contables en el rango.'
-                                 : 'No hay movimientos en el rango.'}
+                           {mensajeDeHistorialVacio({
+                             recibidos: movimientosRecibidos,
+                             detalleTipo,
+                             movimientosDeCaja,
+                             detalleCajaFocus,
+                           })}
                          </p>
                        ) : (
                          <>
