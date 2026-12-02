@@ -317,21 +317,6 @@ export default function ClientesFeature({
     refetch()
   }, [refetch])
 
-  // Tiempo real: refresca ante cualquier cambio del backend
-  useRealtimeData(
-    [
-      'clientes_actualizados',
-      'prestamos_actualizados',
-      'pagos_actualizados',
-      'rutas_actualizadas',
-      'dashboards_actualizados',
-    ],
-    refetch,
-  )
-
-  // Refresca silenciosamente al volver al foco o al reconectar el socket
-  usePageFocusRefresh(refetch)
-
   const [searchTerm, setSearchTerm] = useState('')
   const [filterRiesgo, setFilterRiesgo] = useState<string>(
     defaultFilterRiesgo === 'VERDE'
@@ -362,6 +347,60 @@ export default function ClientesFeature({
    */
   const filtroRemotoActivo = useRef(false)
   const riesgoRemoto = filterRiesgo === 'LISTA_NEGRA' ? 'LISTA_NEGRA' : ''
+
+  /*
+   * Los refrescos de fondo conservan los filtros que la persona tiene puestos.
+   *
+   * Antes los dos recibian `refetch` directo, y cada uno fallaba a su manera:
+   *
+   *  - `usePageFocusRefresh(refetch)` lo llama SIN argumentos, asi que al
+   *    volver a la pestaña la lista se recargaba sin filtro mientras los
+   *    chips seguian marcados: la pantalla decia «Critico» y enseñaba todo.
+   *  - `useRealtimeData(..., refetch)` lo llama CON el payload del evento,
+   *    asi que ese objeto entraba como `{search, ruta, nivelRiesgo}`. Eso es
+   *    lo que TypeScript estaba rechazando —el frontend no compilaba— y no
+   *    era solo un tipo: un evento del socket podia reescribir el filtro.
+   *
+   * Los filtros van en un `ref` a proposito: si el callback dependiera de
+   * ellos, cada tecla del buscador volveria a suscribir el socket.
+   */
+  const filtrosVigentes = useRef({
+    search: '',
+    ruta: null as string | null,
+    nivelRiesgo: '',
+  })
+
+  useEffect(() => {
+    filtrosVigentes.current = {
+      search: searchTerm.trim(),
+      ruta: filterRuta,
+      nivelRiesgo: riesgoRemoto,
+    }
+  }, [searchTerm, filterRuta, riesgoRemoto])
+
+  const refrescarEnSegundoPlano = useCallback(() => {
+    const f = filtrosVigentes.current
+    void refetch({
+      search: f.search || undefined,
+      ruta: f.ruta || undefined,
+      nivelRiesgo: f.nivelRiesgo || undefined,
+    })
+  }, [refetch])
+
+  // Tiempo real: refresca ante cualquier cambio del backend
+  useRealtimeData(
+    [
+      'clientes_actualizados',
+      'prestamos_actualizados',
+      'pagos_actualizados',
+      'rutas_actualizadas',
+      'dashboards_actualizados',
+    ],
+    refrescarEnSegundoPlano,
+  )
+
+  // Refresca silenciosamente al volver al foco o al reconectar el socket
+  usePageFocusRefresh(refrescarEnSegundoPlano)
   useEffect(() => {
     if (!filtroRemotoActivo.current) {
       filtroRemotoActivo.current = true
