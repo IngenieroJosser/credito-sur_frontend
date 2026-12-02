@@ -123,9 +123,23 @@ const NIVELES_MORA: NivelMoraKey[] = ['VERDE', 'LEVE', 'PRECAUCION', 'ROJO', 'LI
  * al menos moderada, y el comentario lo decía explícitamente. O sea que no
  * era un descuido: era una política distinta escondida en una copia.
  *
- * Ahora la tabla vive una sola vez y la diferencia es una opción con nombre,
- * `escalarMoraMinima`. Esta pantalla mira exclusivamente cartera ya
- * atrasada, así que la pide: un día de atraso aquí no se lee como «leve».
+ * Ahora la tabla vive una sola vez y esta pantalla usa la MISMA que las de
+ * ruta: un día de atraso con una cuota es `LEVE`, que es la regla del
+ * negocio —mora leve, con seguimiento desde el primer día—.
+ *
+ * ── Por qué esta pantalla no pide `escalarMoraMinima` ────────────────────
+ *
+ * La opción sigue existiendo en la función compartida, pero aquí no se usa, y
+ * la razón es comprobable: escalando la mora mínima a `ROJO`, esta función no
+ * podría devolver `LEVE` nunca. Y `LEVE` es uno de los cinco chips de filtro
+ * que esta pantalla pinta (`NIVELES_MORA`, abajo): su contador quedaría
+ * siempre en 0 y pulsarlo mostraría una lista vacía, que se lee como «no hay
+ * cuentas leves» siendo indistinguible de la verdad. Es el mismo defecto que
+ * el chip «Reciente» de la pantalla de cuentas vencidas.
+ *
+ * El motivo que daba la excepción —que nada en mora parezca inofensivo— ya
+ * está cubierto: esta pantalla lista exclusivamente cartera atrasada, así que
+ * aparecer en ella es la señal.
  *
  * `VERDE` —«Mínimo»— es lo que corresponde cuando no hay mora: la función
  * compartida devuelve `null` y aquí eso se traduce.
@@ -134,7 +148,6 @@ function calcularNivelMora(cuenta: CuentaMora): NivelMoraKey {
   const nivel = nivelDePrioridadDeCobranza(
     cuenta.diasMora,
     cuenta.cuotasVencidas,
-    { escalarMoraMinima: true },
   )
   return nivel ?? 'VERDE'
 }

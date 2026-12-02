@@ -18,8 +18,25 @@ import { nivelDePrioridadDeCobranza } from './riesgo-obligacion'
  * Con las etiquetas de esa pantalla —donde `ROJO` se lee «Moderado»— su
  * versión decía que cualquier mora es al menos moderada, y su comentario lo
  * decía explícitamente. No era un descuido: era una política distinta
- * escondida en una copia, y por eso no se resuelve a favor de ninguna: la
- * diferencia pasa a ser una opción con nombre.
+ * escondida en una copia.
+ *
+ * ── La regla del negocio, y la opción que se conserva ───────────────────
+ *
+ * Un día de atraso es MORA LEVE y genera seguimiento desde el primer día.
+ * Esa es la fila que usan todas las pantallas.
+ *
+ * `escalarMoraMinima` sigue existiendo, sin que nadie la pida hoy, para
+ * cuando haya una política operativa deliberada que quiera otra cosa en una
+ * vista concreta. Lo que no vuelve es que esa política esté implícita en una
+ * copia de la tabla.
+ *
+ * Activarla tiene una consecuencia que hay que comprobar antes, y es la razón
+ * de que `CuentasMoraFeature` dejara de pedirla: esa pantalla pinta cinco
+ * chips de filtro, uno por nivel, y `LEVE` es uno de ellos. Con la escalada,
+ * la pantalla no puede devolver `LEVE` nunca: su chip cuenta siempre 0 y
+ * pulsarlo muestra una lista vacía, indistinguible de «no hay cuentas leves».
+ * Es el mismo defecto que el chip «Reciente» de la pantalla de cuentas
+ * vencidas.
  *
  * ── Qué NO es esta escala ────────────────────────────────────────────────
  *
@@ -75,11 +92,24 @@ describe('la prioridad de cobranza', () => {
     expect(nivelDePrioridadDeCobranza(-3, 0)).toBeNull()
   })
 
-  it('`escalarMoraMinima` es la diferencia que estaba escondida', () => {
+  it('la fila que estaba escondida: un dia con una cuota es LEVE', () => {
     /*
-     * La única fila en la que las dos copias no coincidían. Ahora se pide con
-     * un nombre: la pantalla de cuentas en mora mira exclusivamente cartera
-     * ya atrasada, así que un día de atraso no se lee ahí como «leve».
+     * La única fila en la que las dos copias no coincidían. Se resolvió a
+     * favor de `LEVE` porque la otra opción dejaba el chip `LEVE` de
+     * `CuentasMoraFeature` sin poder contar nada nunca.
+     */
+    expect(nivelDePrioridadDeCobranza(1, 1)).toBe('LEVE')
+    expect(nivelDePrioridadDeCobranza(1, 0)).toBe('LEVE')
+    expect(nivelDePrioridadDeCobranza(0, 1)).toBe('LEVE')
+
+    // Y no inventa un nivel donde no había mora.
+    expect(nivelDePrioridadDeCobranza(0, 0)).toBeNull()
+  })
+
+  it('la opcion `escalarMoraMinima` sigue disponible y hace lo que dice', () => {
+    /*
+     * Se conserva por instrucción expresa, para una política operativa
+     * deliberada en una vista concreta. Hoy nadie la pide.
      */
     expect(nivelDePrioridadDeCobranza(1, 1)).toBe('LEVE')
     expect(
@@ -104,6 +134,54 @@ describe('la prioridad de cobranza', () => {
     expect(
       nivelDePrioridadDeCobranza(0, 0, { escalarMoraMinima: true }),
     ).toBeNull()
+  })
+
+  it('activarla hace INALCANZABLE el nivel LEVE: hay que quitarlo de los chips', () => {
+    /*
+     * La consecuencia que hay que comprobar antes de activarla en una
+     * pantalla. Si `LEVE` sigue en su lista de chips, ese chip cuenta siempre
+     * 0 y pulsarlo muestra una lista vacía.
+     *
+     * Esta prueba no prohíbe la opción: documenta su precio, para que quien
+     * la active sepa qué tiene que quitar.
+     */
+    const alcanzados = new Set<string | null>()
+    for (let dias = 0; dias <= 40; dias += 1) {
+      for (let cuotas = 0; cuotas <= 6; cuotas += 1) {
+        alcanzados.add(
+          nivelDePrioridadDeCobranza(dias, cuotas, {
+            escalarMoraMinima: true,
+          }),
+        )
+      }
+    }
+
+    expect(alcanzados.has('LEVE')).toBe(false)
+  })
+
+  it('los CUATRO niveles son alcanzables', () => {
+    /*
+     * El piso de la decisión anterior, y lo que la hace comprobable: cada
+     * nivel que una pantalla ofrece como chip de filtro tiene que poder
+     * salir de esta tabla. Si uno no saliera, su chip contaría siempre 0 y
+     * pulsarlo mostraría una lista vacía, que se lee como «no hay cuentas
+     * así» siendo indistinguible de la verdad.
+     *
+     * Es el defecto que tenía el chip «Reciente» de la pantalla de cuentas
+     * vencidas, y el que habría tenido `LEVE` escalando la mora mínima.
+     */
+    const alcanzados = new Set<string | null>()
+    for (let dias = 0; dias <= 40; dias += 1) {
+      for (let cuotas = 0; cuotas <= 6; cuotas += 1) {
+        alcanzados.add(nivelDePrioridadDeCobranza(dias, cuotas))
+      }
+    }
+
+    for (const nivel of ['LEVE', 'PRECAUCION', 'ROJO', 'LISTA_NEGRA']) {
+      expect(alcanzados.has(nivel)).toBe(true)
+    }
+    // Y el «sin mora», que las pantallas traducen a su propio nombre.
+    expect(alcanzados.has(null)).toBe(true)
   })
 
   it('la escala es monotona en dias y en cuotas', () => {

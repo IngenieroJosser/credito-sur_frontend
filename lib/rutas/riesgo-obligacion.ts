@@ -250,7 +250,7 @@ export const resolveRiesgoObligacion = (params: {
  *     días ≥ 15  o  cuotas ≥ 5   →  LISTA_NEGRA
  *     días ≥  8  o  cuotas ≥ 3   →  ROJO
  *     días ≥  4  o  cuotas ≥ 2   →  PRECAUCION
- *     días ≥  1  o  cuotas ≥ 1   →  LEVE  (ver la opción de abajo)
+ *     días ≥  1  o  cuotas ≥ 1   →  LEVE
  *     sin mora                   →  null
  *
  * ── Por qué está aquí y no escrita dos veces ──────────────────────────────
@@ -262,16 +262,35 @@ export const resolveRiesgoObligacion = (params: {
  * comentario lo decía explícitamente, así que no era un descuido: era una
  * política distinta escondida en una copia.
  *
- * ── La opción `escalarMoraMinima` ─────────────────────────────────────────
+ * ── La regla del negocio, ya decidida ─────────────────────────────────────
  *
- * Esa diferencia NO se resuelve aquí, porque es una decisión del negocio:
- * ¿un día de atraso con una cuota es «leve» o ya merece atención? Lo que sí
- * se arregla es que estuviera implícita. Cada pantalla dice cuál quiere, con
- * un nombre, y la tabla vive una sola vez.
+ * Un día de atraso es MORA LEVE, y genera seguimiento desde el primer día.
+ * Esa es la fila de arriba y es la que usan todas las pantallas.
  *
- * `false` (por omisión) es lo que hacía este archivo, y es lo que ven las
- * pantallas de ruta del cobrador. `true` es lo que hacía la pantalla de
- * cuentas en mora, que mira exclusivamente cartera ya atrasada.
+ * ── La opción `escalarMoraMinima` se conserva ─────────────────────────────
+ *
+ * Sigue aquí, sin que nadie la pida hoy, por instrucción expresa: para cuando
+ * exista una política operativa deliberada que quiera tratar la mora mínima
+ * de otra forma en una vista concreta. Lo que NO vuelve es que esa política
+ * esté implícita en una copia de la tabla.
+ *
+ * Quien la active tiene que comprobar antes una cosa, porque es lo que hizo
+ * que `CuentasMoraFeature` dejara de usarla: esa pantalla ofrece cinco chips
+ * de filtro, uno por nivel, y `LEVE` es uno de ellos (`NIVELES_MORA`).
+ * Escalando la mora mínima a `ROJO`, la pantalla NO PUEDE DEVOLVER `LEVE`
+ * nunca: su chip cuenta siempre 0 y, al pulsarlo, muestra una lista vacía
+ * —indistinguible de «no hay cuentas leves»—. Es el mismo defecto que el chip
+ * «Reciente» de la pantalla de cuentas vencidas.
+ *
+ * Así que activarla obliga a quitar de los chips el nivel que deja de ser
+ * alcanzable. Lo vigila `prioridad-de-cobranza.test.ts`.
+ *
+ * ── Y que no se confunda con la gravedad de la mora ──────────────────────
+ *
+ * Esto es PRIORIDAD DE COBRANZA: a quién ir a ver primero, y combina los días
+ * CON el número de cuotas impagas. La gravedad de la mora son solo días y
+ * vive en `lib/clasificacion-de-mora.ts`. Tres cuotas de dos días atrasadas
+ * son más urgentes que una de ocho, aunque su mora en días sea menor.
  */
 export function nivelDePrioridadDeCobranza(
   diasMora: number | null | undefined,
