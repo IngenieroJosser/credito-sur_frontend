@@ -374,4 +374,143 @@ describe('la descarga por lotes', () => {
       expect(r.parcial).toBe(false)
     })
   })
+  describe('modo paginas: la descarga completa, que no tiene cursor', () => {
+    /*
+     * La descarga COMPLETA de clientes no puede paginar por cursor: el
+     * backend la ordena por `creadoEn desc` y solo acepta `page`. Antes se
+     * acumulaba todo en memoria y se cortaba a las 20 paginas -2.000
+     * clientes-, asi que con 5.000 la copia local quedaba incompleta.
+     *
+     * En este modo el cursor no decide que llega: solo se guarda para que la
+     * sincronizacion siguiente pida el delta.
+     */
+
+    /** El mismo almacen de mentira que arriba, que vive en otro describe. */
+    function almacen() {
+      const filas = new Map<string, unknown>()
+      const cursores: Array<string | null> = []
+      return {
+        filas,
+        cursores,
+        guardar: async (
+          lote: Array<FilaSincronizable & { id?: string }>,
+          cursor: string | null,
+        ) => {
+          for (const f of lote) {
+            // Sin `id` en estas filas: la marca sirve de clave.
+            filas.set(String(f.actualizadoEn ?? f.eliminadoEn ?? ''), f)
+          }
+          cursores.push(cursor)
+        },
+      }
+    }
+
+    /** Un servidor que pagina por numero de pagina, ignorando el cursor. */
+    function servidorPorPaginas(todas: FilaSincronizable[]) {
+      let pagina = 0
+      return {
+        get paginasPedidas() {
+          return pagina
+        },
+        pedir: async (_cursor: string | null, limite: number) => {
+          const trozo = todas.slice(pagina * limite, (pagina + 1) * limite)
+          pagina += 1
+          return trozo
+        },
+      }
+    }
+
+    it('trae 5.000 clientes sin cortar a las 20 paginas', async () => {
+      const todas = Array.from({ length: 5000 }, (_, i) =>
+        fila(new Date(Date.UTC(2026, 10, 1, 0, 0, i)).toISOString()),
+      )
+      const srv = servidorPorPaginas(todas)
+      const alm = almacen()
+
+      const r = await descargarPorLotes({
+        pedirPagina: srv.pedir,
+        guardarLote: alm.guardar,
+        cursorInicial: null,
+        limite: 100,
+        modo: 'paginas',
+      })
+
+      expect(r.recibidas).toBe(5000)
+      expect(alm.filas.size).toBe(5000)
+      expect(r.parcial).toBe(false)
+      // 50 lotes de 100, mas la pagina corta final que cierra el bucle.
+      expect(r.lotes).toBeGreaterThanOrEqual(50)
+    })
+
+    it('una pagina entera con la misma marca NO marca la copia como parcial', async () => {
+      /*
+       * La diferencia con el modo cursor, y el motivo de que el modo exista.
+       * Paginando por `skip` ese grupo no pierde nada; tratarlo como «no
+       * cabe» marcaria parcial una copia completa.
+       */
+      const todas = [
+        ...grupo('2026-11-01T00:00:00.000Z', 100),
+        ...grupo('2026-11-02T00:00:00.000Z', 30),
+      ]
+      const alm = almacen()
+
+      const r = await descargarPorLotes({
+        pedirPagina: servidorPorPaginas(todas).pedir,
+        guardarLote: alm.guardar,
+        cursorInicial: null,
+        limite: 100,
+        modo: 'paginas',
+      })
+
+      expect(r.parcial).toBe(false)
+      expect(r.motivo).toBeUndefined()
+      expect(r.recibidas).toBe(130)
+      expect(r.cursor).toBe('2026-11-02T00:00:00.000Z')
+    })
+
+    it('AL REVES: ese mismo caso en modo cursor SI es parcial', async () => {
+      /*
+       * El contraste que prueba que el modo hace algo. Con el mismo juego de
+       * datos y el modo por omision, el grupo de 100 marcas iguales no cabe y
+       * la copia queda marcada como parcial. Si las dos ramas dieran lo
+       * mismo, el `modo` seria decorativo.
+       */
+      const alm = almacen()
+      const r = await descargarPorLotes({
+        pedirPagina: async (_c, limite) => grupo('2026-11-01T00:00:00.000Z', limite),
+        guardarLote: alm.guardar,
+        cursorInicial: null,
+        limite: 100,
+        limiteMaximo: 200,
+      })
+
+      expect(r.parcial).toBe(true)
+      expect(r.motivo).toBe('grupo-no-cabe')
+    })
+
+    it('guarda lote a lote, asi que una interrupcion conserva lo traido', async () => {
+      /*
+       * Lo que hace reanudable la descarga completa: cada pagina se guarda
+       * con su cursor. Antes se acumulaba todo y se guardaba una vez al
+       * final, asi que un corte a mitad no dejaba nada.
+       */
+      const todas = Array.from({ length: 450 }, (_, i) =>
+        fila(new Date(Date.UTC(2026, 10, 1, 0, 0, i)).toISOString()),
+      )
+      const alm = almacen()
+
+      await descargarPorLotes({
+        pedirPagina: servidorPorPaginas(todas).pedir,
+        guardarLote: alm.guardar,
+        cursorInicial: null,
+        limite: 100,
+        modo: 'paginas',
+      })
+
+      // Cinco guardados: 4 paginas llenas + la corta final.
+      expect(alm.cursores.length).toBe(5)
+      expect(alm.cursores.every((c) => c !== null)).toBe(true)
+    })
+  })
+
 })

@@ -127,6 +127,29 @@ export function siguientePaso(
   };
 }
 
+/**
+ * El paso cuando el servidor pagina con `page`/`skip` en vez de con el cursor.
+ *
+ * Aparte de `siguientePaso` porque la regla es distinta, no una variante: aquí
+ * el cursor no decide qué llega, solo se guarda para el delta siguiente. Por
+ * eso puede ser la marca más alta y por eso nunca hay «grupo que no cabe».
+ */
+export function pasoPorPaginas(
+  filas: FilaSincronizable[],
+  limite: number,
+  cursorActual: string | null,
+): PasoDeLote {
+  const marcas = marcasDe(filas);
+  return {
+    cursor:
+      marcas.length > 0
+        ? new Date(Math.max(...marcas)).toISOString()
+        : cursorActual,
+    continuar: filas.length >= limite,
+    grupoNoCabe: false,
+  };
+}
+
 /** Lo que el motor informa al terminar. */
 export type ResultadoDeLaDescarga = {
   /** Filas recibidas en total (puede repetir el grupo de borde). */
@@ -172,6 +195,24 @@ export type OpcionesDeDescarga<T extends FilaSincronizable> = {
     recibidas: number;
     cursor: string | null;
   }) => void;
+  /**
+   * Cómo avanza el servidor de una página a la siguiente.
+   *
+   * `cursor` (por omisión): el servidor filtra por `> cursor`, así que una
+   * página entera con la misma marca de tiempo NO puede avanzar sin
+   * descartar filas. De ahí el doblado del límite y el `grupo-no-cabe`.
+   *
+   * `paginas`: el servidor avanza con `page`/`skip` y devuelve filas nuevas
+   * pase lo que pase con las marcas. Es el caso de la descarga COMPLETA de
+   * clientes, que el backend ordena por `creadoEn desc` y no acepta cursor.
+   * Ahí el grupo de marcas iguales no pierde nada, así que tratarlo como
+   * «no cabe» marcaría la copia como parcial sin que falte nada: por eso el
+   * modo existe en vez de aplicarse la misma regla a los dos.
+   *
+   * El cursor se sigue calculando y guardando en los dos modos, porque es lo
+   * que necesita la sincronización SIGUIENTE para pedir solo el delta.
+   */
+  modo?: 'cursor' | 'paginas';
 };
 
 export async function descargarPorLotes<T extends FilaSincronizable>(
@@ -179,6 +220,7 @@ export async function descargarPorLotes<T extends FilaSincronizable>(
 ): Promise<ResultadoDeLaDescarga> {
   const limiteMaximo = opciones.limiteMaximo ?? opciones.limite * 8;
   const lotesMaximos = opciones.lotesMaximos ?? 500;
+  const porPaginas = opciones.modo === 'paginas';
 
   let cursor = opciones.cursorInicial;
   let limite = opciones.limite;
@@ -200,7 +242,17 @@ export async function descargarPorLotes<T extends FilaSincronizable>(
     lotes += 1;
     recibidas += filas.length;
 
-    const paso = siguientePaso(filas, limite, cursor);
+    /*
+     * Por páginas la regla es otra, y más simple: el servidor avanza con
+     * `skip`, no con la marca, así que ningún grupo de marcas iguales pierde
+     * filas. Se sigue mientras la página venga llena, y el cursor es la marca
+     * MÁS ALTA vista —no la anterior al último grupo—, porque aquí no hay que
+     * dejar fuera ningún borde: nadie va a volver a pedir por `> cursor`
+     * dentro de esta misma descarga.
+     */
+    const paso = porPaginas
+      ? pasoPorPaginas(filas, limite, cursor)
+      : siguientePaso(filas, limite, cursor);
 
     /*
      * Un grupo que no cabe: se dobla la página y se reintenta ANTES de

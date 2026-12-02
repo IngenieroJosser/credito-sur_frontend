@@ -412,7 +412,17 @@ export const offlineStore = {
    */
   async saveManyConBorrados<K extends StoreName>(
     store: K,
-    vivos: OfflineDB[K]['value'][],
+    /*
+     * Parcial A PROPOSITO, y solo cuando `overwrite` es `false`.
+     *
+     * Un delta no trae todos los campos, asi que el registro que llega es un
+     * trozo que se fusiona con lo guardado. En `overwrite = true` el almacen
+     * se vacia antes, asi que ahi el que llama TIENE que pasar registros
+     * completos: no hay nada con lo que fusionar y lo que falte queda sin
+     * guardar. Las descargas completas cumplen eso porque su endpoint si trae
+     * todos los campos.
+     */
+    vivos: Array<Partial<OfflineDB[K]['value']> & { id: string }>,
     borradosIds: string[],
     overwrite = false,
     cursor?: string | null,
@@ -434,8 +444,42 @@ export const offlineStore = {
      */
     const tx = db.transaction([store, 'sync-meta'], 'readwrite');
     const almacen = tx.objectStore(store);
+    /*
+     * El unico `as` de este metodo, y el motivo.
+     *
+     * `put` pide el registro COMPLETO y aqui el tipo es parcial. Lo que se
+     * omite son siempre claves OPCIONALES del registro —los importes y el
+     * recuento, que el delta no manda—: las obligatorias las pone siempre
+     * quien mapea. TypeScript no puede distinguir «le faltan opcionales» de
+     * «le falta lo obligatorio», asi que la garantia la da el mapeador y lo
+     * vigila `mapear-cliente-descargado.test.ts`.
+     */
+    const guardar = (registro: Partial<OfflineDB[K]['value']>) =>
+      almacen.put(registro as OfflineDB[K]['value']);
     for (const item of vivos) {
-      await almacen.put(item);
+      if (overwrite) {
+        await guardar(item);
+        continue;
+      }
+      /*
+       * Incremental: FUSIONAR, no reemplazar.
+       *
+       * `put` escribe el registro entero, y un delta no trae todos los
+       * campos: el `select` del servidor es escueto para no reventar su
+       * memoria. Reemplazando, cada cliente tocado por un delta perdía
+       * `montoTotal`, `montoMora` y `rutaId` —el último lo sacaba de la
+       * jornada del cobrador sin conexión, porque esa pantalla filtra su
+       * copia por `rutaId`—.
+       *
+       * Quien construye el registro ya omite lo que el servidor no mandó
+       * (ver `mapearClienteDescargado`), así que esparcirlo encima del previo
+       * conserva lo bueno y aplica lo nuevo.
+       */
+      const clave = (item as { id?: string }).id;
+      const previo = clave
+        ? ((await almacen.get(clave)) as typeof item | undefined)
+        : undefined;
+      await guardar(previo ? { ...previo, ...item } : item);
     }
     for (const id of borradosIds) {
       await almacen.delete(id);

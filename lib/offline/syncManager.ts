@@ -6,7 +6,6 @@ import { restoreOfflineSession } from '@/lib/auth/offlineAuth'
 import { offlineQueue } from './offlineQueue'
 import {
   offlineStore,
-  OfflineCliente,
   OfflinePrestamo,
   OfflineCuota,
   OfflineRuta,
@@ -27,6 +26,8 @@ import {
   limpiarMapeos,
   contieneTempIdSinResolver,
 } from './idRemap'
+import { descargarPorLotes } from './descarga-por-lotes'
+import { mapearClienteDescargado } from './mapear-cliente-descargado'
 
 /**
  * Lo que se puede sacar de un fallo de red para el registro de diagnostico.
@@ -703,137 +704,151 @@ export const syncManager = {
       const desde = metaClientes?.lastSyncAt || null
       const incremental = Boolean(desde)
 
-      logger.log(`[Offline Sync] Iniciando descarga de clientes${incremental ? ' (incremental)' : ''}...`)
+      /*
+       * ── Un solo camino: el delta, también la primera vez ─────────────────
+       *
+       * La descarga completa usaba el listado normal (`?page=`), y eso costaba
+       * caro por una razón medida: ese endpoint calcula en CADA página las
+       * estadísticas globales y la lista de IDs del scope, que la
+       * sincronización no mira. Medido contra 5.000 clientes:
+       *
+       *     listado completo, 100 filas .......  751 ms
+       *     listado completo,   1 fila  .......  412 ms   ← coste fijo
+       *     delta,            100 filas .......   14 ms
+       *
+       * O sea unos 400 ms por página de trabajo tirado, 51 páginas seguidas:
+       * la primera sincronización tardaba 117 s contra este mismo servidor.
+       *
+       * Con `desde` en la época se usa el camino del delta, que trae las
+       * mismas filas con un `select` escueto y pagina por CURSOR en vez de
+       * por `skip` -sin saltos si algo se modifica mientras se descarga-.
+       *
+       * Y el estado final es el mismo: en cuanto hay una segunda
+       * sincronización, todas van por aquí de todos modos.
+       */
+      const EPOCA = '1970-01-01T00:00:00.000Z'
+      const cursorDeArranque = desde || EPOCA
+
+      logger.log(`[Offline Sync] Iniciando descarga de clientes${incremental ? ' (incremental)' : ' (completa)'}...`)
 
       /*
-       * Descarga completa: recorre TODAS las páginas del backend para que
-       * IndexedDB contenga el conjunto completo de clientes autorizados.
+       * ── Descarga por lotes, reanudable ───────────────────────────────────
        *
-       * El backend devuelve hasta 100 registros por página (máximo 200).
-       * Con una sola petición se guardaban solo los primeros 100 y el
-       * offline mostraba «Total clientes: 100» cuando había 143.
+       * Antes esto acumulaba TODAS las filas en memoria y guardaba una sola
+       * vez al final, con un tope de 20 páginas. Dos consecuencias medidas:
        *
-       * Incremental (desde=): TAMBIÉN pagina. El backend ordena por
-       * actualizadoEn ASC y recorta a 100 por página; con más de 100
-       * modificaciones desde el último sync, una sola petición dejaba el
-       * resto sin descargar y el cursor saltaba por encima de esos
-       * cambios, perdiéndolos para siempre.
+       *   - con más de 2.000 clientes la copia quedaba incompleta a
+       *     propósito (la base de pruebas tiene 5.000);
+       *   - un corte a mitad -red, pestaña cerrada, batería- no dejaba nada
+       *     guardado, porque el único `put` venía al final.
+       *
+       * Ahora cada lote se guarda con su cursor en la misma transacción, así
+       * que lo traído se queda y la siguiente sincronización continúa donde
+       * se cortó. El motor está en `descarga-por-lotes.ts` y el porqué de
+       * cada decisión, ahí.
+       *
+       * Los dos caminos usan modos distintos porque el backend pagina
+       * distinto: el delta filtra por `desde` (cursor) y la descarga completa
+       * ordena por `creadoEn desc` y solo acepta `page`.
        */
       const LIMITE = 100
-      let todasLasFilas: (Cliente & { eliminadoEn?: string | null; actualizadoEn?: string })[] = []
-      /*
-       * Si la descarga se corta en la salvaguarda de paginas, la copia queda
-       * PARCIAL y el cursor no puede avanzar: la siguiente sincronizacion
-       * preguntaria por lo cambiado despues de este momento y los clientes
-       * que no cupieron no volverian a pedirse nunca. La base de desarrollo
-       * tiene 5.024 clientes y la salvaguarda corta en 2.000.
-       */
-      let truncado = false
+      let totalGuardados = 0
+      let totalBorrados = 0
+      let primerLote = true
 
-      if (incremental) {
-        // Incremental paginado: pedir páginas del delta hasta agotarlo
-        let pagina = 1
-        while (true) {
-          const sufijo = `?desde=${encodeURIComponent(desde!)}&limit=${LIMITE}&page=${pagina}`
-          const data = await apiRequest<Cliente[] | { clientes: Cliente[] }>(
-            'GET',
-            `/clients${sufijo}`,
-            undefined,
-            { timeout: 30000, cacheTTL: 0 },
-          )
-          const filas = Array.isArray(data) ? data : (data as { clientes?: Cliente[] }).clientes ?? []
-          todasLasFilas = todasLasFilas.concat(filas as typeof todasLasFilas)
+      const guardarLote = async (
+        filas: (Cliente & { eliminadoEn?: string | null; actualizadoEn?: string })[],
+        cursor: string | null,
+        parcial: boolean,
+      ) => {
+        const { vivos, borradosIds } = separarBorrados(filas)
+        /*
+         * El mapeo vive en `mapearClienteDescargado` y omite a propósito los
+         * campos que el delta no trae, en vez de rellenarlos con `0`. El
+         * `|| 0` que había aquí ponía a cero la deuda y quitaba la ruta de
+         * cada cliente tocado por un incremental.
+         */
+        const clientes = vivos.map((f) => mapearClienteDescargado(f))
 
-          if (filas.length < LIMITE) break
-          pagina++
-          if (pagina > 20) {
-            truncado = true
-            logger.warn(
-              `[Offline Sync] Incremental de clientes detenido en pagina ${pagina}: queda PARCIAL y el cursor no avanza para no descartar el resto.`,
-            )
-            break
-          }
-        }
-      } else {
-        // Completa: pagina hasta agotar
-        let pagina = 1
-        while (true) {
-          const data = await apiRequest<Cliente[] | { clientes: Cliente[]; paginacion?: { totalPaginas?: number } }>(
-            'GET',
-            `/clients?limit=${LIMITE}&page=${pagina}`,
-            undefined,
-            { timeout: 30000, cacheTTL: 0 },
-          )
-          const filas = Array.isArray(data) ? data : (data as { clientes?: Cliente[] }).clientes ?? []
-          todasLasFilas = todasLasFilas.concat(filas as typeof todasLasFilas)
+        /*
+         * `overwrite` SOLO en el primer lote de una descarga completa: vacía
+         * el almacén una vez y los lotes siguientes se añaden. Hacerlo en
+         * todos los lotes borraría el anterior en cada paso y la copia
+         * acabaría con la última página.
+         */
+        const vaciarPrimero = !incremental && primerLote
+        primerLote = false
 
-          // Si la respuesta tiene menos que el límite, no hay más páginas
-          if (filas.length < LIMITE) break
-          pagina++
-          // Salvaguarda: nunca más de 20 páginas (2.000 clientes) en un sync
-          if (pagina > 20) {
-            truncado = true
-            logger.warn(
-              `[Offline Sync] Descarga completa de clientes detenida en pagina ${pagina}: queda PARCIAL.`,
-            )
-            break
-          }
-        }
+        await offlineStore.saveManyConBorrados(
+          'clientes',
+          clientes,
+          borradosIds,
+          vaciarPrimero,
+          cursor,
+          parcial,
+        )
+
+        totalGuardados += clientes.length
+        totalBorrados += borradosIds.length
       }
 
-      // Separar eliminados: si el backend devuelve eliminadoEn, quitarlos de IndexedDB
-      const { vivos, borradosIds } = separarBorrados(todasLasFilas)
-      const clientes: OfflineCliente[] = vivos.map(
-        (c) => ({
-          id: c.id,
-          codigo: c.codigo || '',
-          dni: c.dni || '',
-          nombres: c.nombres || '',
-          apellidos: c.apellidos || '',
-          telefono: c.telefono || '',
-          direccion: c.direccion || null,
-          correo: c.correo || null,
-          nivelRiesgo: c.nivelRiesgo || 'MEDIO',
-          rutaId: c.rutaId || undefined,
-          prestamosActivos: c.prestamosActivos || 0,
-          montoTotal: c.montoTotal || 0,
-          montoMora: c.montoMora || 0,
-        }),
-      )
+      const pedirPagina = async (cursor: string | null, limite: number) => {
+        /*
+         * Siempre `page=1`: lo que avanza es el cursor. Con `page` creciente
+         * y `desde` fijo se saltarían filas en cuanto algo se modificara a
+         * mitad de la descarga, porque `skip` cuenta sobre un conjunto que ya
+         * cambió.
+         */
+        const sufijo = `?desde=${encodeURIComponent(cursor ?? cursorDeArranque)}&limit=${limite}&page=1`
 
-      // overwrite solo en descarga completa; en incremental fusiona para no
-      // borrar los que no cambiaron (igual que préstamos).
-      // Vivos y borrados en una sola transacción IndexedDB.
-      /*
-       * El cursor va DENTRO de la misma transacción que los registros, no en
-       * una llamada posterior: ver `cursorIncremental`.
-       */
-      /*
-       * Los mismos tres casos que en creditos: ver `cursorIncremental` y
-       * `saveManyConBorrados`. El `undefined` del ultimo es «ahora»; el `null`
-       * del truncado es «no avanzar».
-       */
-      const cursorNuevo = incremental
-        ? cursorIncremental(todasLasFilas, desde, { truncado })
-        : truncado
-          ? null
-          : undefined
-
-      await offlineStore.saveManyConBorrados(
-        'clientes',
-        clientes,
-        borradosIds,
-        !incremental,
-        cursorNuevo,
-        truncado,
-      )
-      if (borradosIds.length > 0) {
-        logger.log(`[Offline Sync] ${borradosIds.length} clientes eliminados se quitaron de la copia local.`)
+        const data = await apiRequest<Cliente[] | { clientes: Cliente[] }>(
+          'GET',
+          `/clients${sufijo}`,
+          undefined,
+          { timeout: 30000, cacheTTL: 0 },
+        )
+        return Array.isArray(data)
+          ? data
+          : ((data as { clientes?: Cliente[] }).clientes ?? [])
       }
 
-      await trackOfflineEvent('download', { storeName: 'clientes', recordCount: clientes.length })
-      logger.log(`[Offline Sync] Descarga de clientes completada: ${clientes.length} registros`)
-      return clientes.length
+      const resultado = await descargarPorLotes({
+        pedirPagina,
+        guardarLote,
+        cursorInicial: cursorDeArranque,
+        limite: LIMITE,
+        modo: 'cursor',
+        alAvanzar: ({ lotes, recibidas }) => {
+          logger.log(
+            `[Offline Sync] clientes: lote ${lotes}, ${recibidas} filas recibidas`,
+          )
+        },
+      })
+
+      if (resultado.parcial) {
+        /*
+         * Que quede DICHO. Con `tope-de-lotes` el motor vuelve sin un último
+         * guardado, así que la marca de parcial se escribe aquí: lista vacía,
+         * cursor `null` -no avanzar- y `parcial` en `true`. Sin esto, la
+         * pantalla presentaría como completa una copia que no lo es.
+         */
+        if (resultado.motivo === 'tope-de-lotes') {
+          await offlineStore.saveManyConBorrados('clientes', [], [], false, null, true)
+        }
+        logger.warn(
+          `[Offline Sync] La copia de clientes quedó PARCIAL (${resultado.motivo}) tras ${resultado.lotes} lotes.`,
+        )
+      }
+
+      if (totalBorrados > 0) {
+        logger.log(`[Offline Sync] ${totalBorrados} clientes eliminados se quitaron de la copia local.`)
+      }
+
+      await trackOfflineEvent('download', { storeName: 'clientes', recordCount: totalGuardados })
+      logger.log(
+        `[Offline Sync] Descarga de clientes completada: ${totalGuardados} registros en ${resultado.lotes} lotes${resultado.parcial ? ' (PARCIAL)' : ''}`,
+      )
+      return totalGuardados
     } catch (err) {
       const errorMessage = mensajeDeError(err, 'Error desconocido')
       const statusCode = estadoDeError(err) ?? 'N/A'
