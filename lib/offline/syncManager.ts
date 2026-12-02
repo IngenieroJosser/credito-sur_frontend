@@ -2,7 +2,8 @@ import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 import { logger } from '@/lib/logger'
 import { apiClient } from '@/lib/api/apiClient'
 import { apiRequest } from '@/lib/api/api'
-import { restoreOfflineSession } from '@/lib/auth/offlineAuth'
+import { getCachedSession, restoreOfflineSession } from '@/lib/auth/offlineAuth'
+import { decidirSobreLaCopia } from './dueno-de-la-copia'
 import { offlineQueue } from './offlineQueue'
 import {
   offlineStore,
@@ -1205,6 +1206,55 @@ export const syncManager = {
   // promesa en lugar de lanzar una segunda descarga paralela. Sin esto,
   // confirmar una importación mientras el SW Register descarga generaba 12+
   // peticiones duplicadas escribiendo IndexedDB simultáneamente.
+  /**
+   * Borrar la copia local si es de otra persona.
+   *
+   * El id sale de la sesión cacheada, no del token suelto de `localStorage`:
+   * es el mismo sitio del que lee el resto del arranque sin conexión, así que
+   * no hay dos ideas de quién está dentro.
+   *
+   * Si no se sabe quién es, NO se borra: una llamada antes de que la sesión
+   * esté leída dejaría al cobrador sin datos en la calle, y eso es peor que
+   * esperar a la siguiente sincronización.
+   */
+  async asegurarQueLaCopiaEsDelUsuario(): Promise<void> {
+    try {
+      const sesion = getCachedSession()
+      const usuarioActual = sesion?.user?.id ? String(sesion.user.id) : null
+
+      const [duenoGuardado, hayDatos] = await Promise.all([
+        offlineStore.getDuenoDeLaCopia(),
+        offlineStore.hayDatosGuardados(),
+      ])
+
+      const decision = decidirSobreLaCopia(duenoGuardado, usuarioActual, hayDatos)
+
+      if (decision === 'invalidar') {
+        logger.warn(
+          '[Offline Sync] La copia local es de otra cuenta: se borra y se descarga de cero.',
+        )
+        await offlineStore.clearAll()
+      }
+
+      /*
+       * Se marca cuando hace falta: tras invalidar, o cuando la copia es
+       * propia pero todavía no estaba marcada. Si ya está marcada con este
+       * mismo usuario no se reescribe.
+       */
+      if (usuarioActual && (decision === 'invalidar' || !duenoGuardado)) {
+        await offlineStore.setDuenoDeLaCopia(usuarioActual)
+      }
+    } catch (err) {
+      /*
+       * Un fallo aquí no puede impedir la sincronización: sin red y con la
+       * copia buena, el cobrador tiene que poder trabajar. Se anota y sigue.
+       */
+      logger.warn(
+        `[Offline Sync] No se pudo comprobar el dueño de la copia: ${mensajeDeError(err, 'error desconocido')}`,
+      )
+    }
+  },
+
   async downloadAll(): Promise<{
     clientes: number
     prestamos: number
@@ -1231,6 +1281,24 @@ export const syncManager = {
     usuarios: number
   }> {
     try {
+      /*
+       * ── Primero: ¿de quién es esta copia? ────────────────────────────────
+       *
+       * Antes de descargar nada. Si la copia es de otra persona hay que
+       * borrarla, porque la descarga iría en modo incremental -hay cursor
+       * guardado- y FUSIONARÍA el delta de quien entra sobre la cartera de
+       * quien estaba. En un aparato compartido, que es lo normal aquí, eso
+       * dejaba los nombres, documentos, teléfonos y direcciones de la ruta de
+       * un cobrador en el teléfono del siguiente.
+       *
+       * Pasa porque al cerrar sesión la copia NO se borra: se programa una
+       * purga para 8 h después, a propósito, para que quien vuelva no tenga
+       * que descargarlo todo otra vez.
+       *
+       * La cola de trabajo sin enviar no se toca: `clearAll` la conserva.
+       */
+      await this.asegurarQueLaCopiaEsDelUsuario()
+
       const [clientes, prestamos, rutas, productos, cajas, usuarios] = await Promise.all([
         this.downloadClientes(),
         this.downloadPrestamos(),

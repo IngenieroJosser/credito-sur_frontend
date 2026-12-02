@@ -1,4 +1,5 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
+import { CLAVE_DUENO } from './dueno-de-la-copia';
 import { toBogotaDateTimeOffsetIso } from '@/lib/rutas-core';
 
 // ─── Tipos para los stores offline ───────────────────────────────
@@ -561,6 +562,48 @@ export const offlineStore = {
   async getSyncMeta(store: StoreName): Promise<SyncMeta | undefined> {
     const db = await getOfflineDb();
     return db.get('sync-meta', store);
+  },
+
+  /**
+   * De quién es esta copia local, si alguien lo apuntó.
+   *
+   * Vive en `sync-meta` bajo una clave que no es el nombre de ningún almacén,
+   * así que no choca con los cursores. `lastSyncAt` guarda cuándo se marcó,
+   * que sirve para diagnosticar; el dato es `usuarioId`.
+   */
+  async getDuenoDeLaCopia(): Promise<string | null> {
+    const db = await getOfflineDb();
+    const fila = (await db.get('sync-meta', CLAVE_DUENO)) as
+      | (SyncMeta & { usuarioId?: string })
+      | undefined;
+    return fila?.usuarioId ?? null;
+  },
+
+  /** Apuntar de quién es la copia. */
+  async setDuenoDeLaCopia(usuarioId: string): Promise<void> {
+    const db = await getOfflineDb();
+    await db.put('sync-meta', {
+      key: CLAVE_DUENO,
+      lastSyncAt: new Date().toISOString(),
+      recordCount: 0,
+      usuarioId,
+    } as SyncMeta);
+  },
+
+  /**
+   * ¿Hay datos del servidor guardados?
+   *
+   * Para distinguir un estreno de una copia vieja sin dueño: la segunda hay
+   * que borrarla, porque no se sabe de quién es.
+   */
+  async hayDatosGuardados(): Promise<boolean> {
+    const db = await getOfflineDb();
+    const conteos = await Promise.all([
+      db.count('clientes'),
+      db.count('prestamos'),
+      db.count('rutas'),
+    ]);
+    return conteos.some((n) => n > 0);
   },
 
   /**
