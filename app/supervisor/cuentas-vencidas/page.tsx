@@ -1,5 +1,10 @@
 'use client'
 import { formatFechaBogota } from '@/lib/format-date'
+import {
+  ETIQUETAS_DE_SEVERIDAD,
+  badgeDeSeveridad,
+  severidadVencida,
+} from '@/lib/severidad-cuenta-vencida'
 
 /**
  * Vista de Cuentas Vencidas para el Supervisor.
@@ -28,19 +33,6 @@ import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Tooltip from '@/components/ui/Tooltip'
 
 type ViewMode = 'list' | 'grid'
-
-function diasVencidosDesde(fecha: string): number {
-  const hoy = new Date(); hoy.setHours(0, 0, 0, 0)
-  const d = new Date(fecha); d.setHours(0, 0, 0, 0)
-  return Math.max(0, Math.ceil((hoy.getTime() - d.getTime()) / (1000 * 60 * 60 * 24)))
-}
-
-function severidadVencida(dias: number): { label: string; badge: string; barColor: string } {
-  if (dias >= 90) return { label: 'Crítico',  badge: 'bg-rose-100 text-rose-800 border-rose-200',     barColor: 'bg-rose-600' }
-  if (dias >= 60) return { label: 'Grave',    badge: 'bg-orange-100 text-orange-800 border-orange-200', barColor: 'bg-orange-500' }
-  if (dias >= 30) return { label: 'Moderado', badge: 'bg-amber-100 text-amber-800 border-amber-200',   barColor: 'bg-amber-500' }
-  return               { label: 'Reciente', badge: 'bg-yellow-100 text-yellow-800 border-yellow-200', barColor: 'bg-yellow-500' }
-}
 
 function getEstadoBadge(estado: string) {
   const config: Record<string, { color: string; label: string }> = {
@@ -159,19 +151,18 @@ function CuentasVencidasContent() {
 
         {/* Filtro por severidad */}
         <div className="flex items-center gap-2 flex-wrap">
-          {['TODOS', 'Reciente', 'Moderado', 'Grave', 'Crítico'].map(s => {
+          {/*
+            * Las etiquetas salen de la escala compartida. Esta lista tenia
+            * 'Reciente' y le faltaba 'Leve': dos diferencias con la pantalla
+            * del administrador para los mismos datos.
+            */}
+          {['TODOS', ...ETIQUETAS_DE_SEVERIDAD].map(s => {
             const count = s === 'TODOS' ? cuentas.length : (porSeveridad[s] || 0)
             const isActive = filtroSeveridad === s
-            const badgeConfig: Record<string, string> = {
-              'Reciente': 'bg-yellow-100 text-yellow-800 border-yellow-200',
-              'Moderado':  'bg-amber-100 text-amber-800 border-amber-200',
-              'Grave':     'bg-orange-100 text-orange-800 border-orange-200',
-              'Crítico':   'bg-rose-100 text-rose-800 border-rose-200',
-            }
             return (
               <button key={s} onClick={() => setFiltroSeveridad(s)}
                 className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border transition-all',
-                  isActive ? s === 'TODOS' ? 'bg-slate-900 text-white border-slate-900' : cn(badgeConfig[s] || '', 'shadow-sm')
+                  isActive ? s === 'TODOS' ? 'bg-slate-900 text-white border-slate-900' : cn(badgeDeSeveridad(s), 'shadow-sm')
                            : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
                 )}
               >

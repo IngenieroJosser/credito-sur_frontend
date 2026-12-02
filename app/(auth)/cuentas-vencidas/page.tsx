@@ -1,5 +1,11 @@
 'use client'
 import { formatFechaBogota } from '@/lib/format-date'
+import {
+  ETIQUETAS_DE_SEVERIDAD,
+  badgeDeSeveridad,
+  diasVencidosDesde,
+  severidadVencida,
+} from '@/lib/severidad-cuenta-vencida'
 
 import type { OfflineCliente, OfflinePrestamo } from '@/lib/offline/offlineDb'
 
@@ -53,10 +59,7 @@ import {
   type DecisionCastigo,
 } from '@/services/vencidas-service'
 import { exportService } from '@/services/export-service'
-import { toBogotaDateTimeOffsetIso,
-  diasEntreEnBogota,
-  getBogotaNowKey,
-} from '@/lib/rutas-core'
+import { toBogotaDateTimeOffsetIso } from '@/lib/rutas-core'
 import { toast } from 'sonner'
 import { offlineStore } from '@/lib/offline/offlineDb'
 import { resolveRiesgoObligacion } from '@/lib/rutas/riesgo-obligacion'
@@ -69,62 +72,6 @@ import Tooltip from '@/components/ui/Tooltip'
 type ViewMode = 'list' | 'grid'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-/**
- * Cuantos dias lleva vencida una cuenta.
- *
- * Antes el «hoy» salia de `new Date()` con `setHours(0,0,0,0)`: el dia del
- * DISPOSITIVO. Con el huso mal puesto o en el cambio de dia, esta cifra sale
- * corrida, y de ella salen la severidad de la cuenta y la decision de
- * castigarla.
- *
- * Devuelve `number` y no `number | null` a proposito, medido: el unico sitio
- * que la llama ya garantiza una fecha —`p.fechaFin || <hoy>`—, asi que el caso
- * de «no se sabe» no ocurre. Hacerla nullable obligaria a cambiar el tipo
- * `CuentaVencida.diasVencidos` y todo lo que lo lee, para cubrir un caso que
- * nadie puede provocar.
- *
- * El cero del guarda vale «vencio hoy», que seria una mentira: si algun dia
- * otro sitio llama a esto con una fecha vacia, lo que hay que arreglar es esa
- * llamada.
- */
-function diasVencidosDesde(fecha: string): number {
-  const dias = diasEntreEnBogota(fecha, getBogotaNowKey())
-  return Math.max(0, dias ?? 0)
-}
-
-function severidadVencida(dias: number): { label: string; badge: string; barColor: string } {
-  // Criterios más estrictos alineados con el principio de cálculo de riesgo
-  if (dias >= 15)
-    return {
-      label: 'Crítico',
-      badge: 'bg-rose-100 text-rose-800 border-rose-200',
-      barColor: 'bg-rose-600',
-    }
-  if (dias >= 8)
-    return {
-      label: 'Grave',
-      badge: 'bg-orange-100 text-orange-800 border-orange-200',
-      barColor: 'bg-orange-500',
-    }
-  if (dias >= 4)
-    return {
-      label: 'Moderado',
-      badge: 'bg-amber-100 text-amber-800 border-amber-200',
-      barColor: 'bg-amber-500',
-    }
-  if (dias >= 1)
-    return {
-      label: 'Leve',
-      badge: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-      barColor: 'bg-yellow-500',
-    }
-  return {
-    label: 'Reciente',
-    badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    barColor: 'bg-emerald-500',
-  }
-}
 
 function getEstadoBadge(estado: string) {
   const config: Record<string, { color: string; label: string }> = {
@@ -460,16 +407,18 @@ function CuentasVencidasContent() {
 
         {/* ── Filtro por severidad ── */}
         <div className="flex items-center gap-2 flex-wrap">
-          {['TODOS', 'Reciente', 'Leve', 'Moderado', 'Grave', 'Crítico'].map((s) => {
+          {/*
+            * Las etiquetas salen de la escala, no de una lista escrita aqui.
+            *
+            * Antes esta lista incluia 'Reciente', que la escala de esta
+            * pantalla NO produce: ese chip seleccionaba cero cuentas siempre y
+            * se leia como «no hay cuentas recientes». Y el color tambien salia
+            * de un mapa propio, donde 'Reciente' era verde mientras en la
+            * pantalla del supervisor era amarillo.
+            */}
+          {['TODOS', ...ETIQUETAS_DE_SEVERIDAD].map((s) => {
             const count = s === 'TODOS' ? cuentas.length : porSeveridad[s] || 0
             const isActive = filtroSeveridad === s
-            const badgeConfig: Record<string, string> = {
-              Reciente: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-              Leve: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-              Moderado: 'bg-amber-100 text-amber-800 border-amber-200',
-              Grave: 'bg-orange-100 text-orange-800 border-orange-200',
-              Crítico: 'bg-rose-100 text-rose-800 border-rose-200',
-            }
             return (
               <button
                 key={s}
@@ -479,7 +428,7 @@ function CuentasVencidasContent() {
                   isActive
                     ? s === 'TODOS'
                       ? 'bg-slate-900 text-white border-slate-900'
-                      : cn(badgeConfig[s] || '', 'shadow-sm')
+                      : cn(badgeDeSeveridad(s), 'shadow-sm')
                     : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300',
                 )}
               >
