@@ -166,16 +166,21 @@ export interface SyncResult {
 const CUOTAS_POR_LOTE = 100
 
 /**
- * Cuantos creditos como mucho entran en la copia local.
+ * Cuantos creditos se piden por pagina.
  *
- * El listado los sirve de 200 en 200 —el backend recorta cualquier `limit`
- * mayor— asi que esto son paginas. El techo existe para que un admin con una
- * cartera enorme no se baje el sistema entero al movil, pero si se alcanza se
- * AVISA, en vez de recortar en silencio como hacia el `limit=500` de antes
- * -que el backend convertia en 200 sin que nadie se enterara-.
+ * 100, no 200, y esto importaba mas de lo que parecia. El controlador recorta
+ * el limite a 100 (`loans.controller.ts`: `Math.min(limit, 100)`), mientras el
+ * servicio admite hasta 200 y aqui se pedian 200. El bucle cortaba cuando una
+ * pagina traia MENOS de lo pedido, y como el servidor nunca devuelve mas de
+ * 100, eso era SIEMPRE: se bajaba una sola pagina. Medido contra el backend
+ * real con 8.000 creditos en la base, `limit=200` devuelve 100 filas, asi que
+ * la copia local se quedaba en 100 creditos para todo el mundo, en silencio.
+ *
+ * El techo de 5.000 que habia aqui (`PRESTAMOS_MAXIMOS`) ya no hace falta: el
+ * motor de lotes tiene su propia salvaguarda en lotes, no en registros, y lo
+ * parcial queda marcado en la copia en vez de solo avisado por el log.
  */
-const PRESTAMOS_POR_PAGINA = 200
-const PRESTAMOS_MAXIMOS = 5000
+const PRESTAMOS_POR_PAGINA = 100
 
 /**
  * Una fila de `/loans/:id/cuotas` convertida en la copia local de una cuota.
@@ -233,83 +238,6 @@ export function mapearCuotaDescargada(
  * Es una funcion aparte para poder probarla: dentro de `downloadAll` haria
  * falta una base de datos y la red para comprobar una decision de tres lineas.
  */
-/**
- * Hasta dónde puede avanzar el cursor de una descarga incremental.
- *
- * ── Qué problema resuelve ─────────────────────────────────────────────────
- *
- * El cursor NO puede ser "ahora". Entre el momento en que el servidor resuelve
- * su consulta y el momento en que la respuesta llega al aparato pasan
- * segundos, y cualquier registro modificado en ese hueco quedaría por debajo
- * de un cursor puesto en "ahora": no vendría en esta respuesta ni en ninguna
- * posterior. Desaparece de la copia local sin que nada falle a la vista.
- *
- * El cursor correcto es el `actualizadoEn` (o `eliminadoEn`) MÁXIMO de lo que
- * de verdad se recibió. Lo modificado después de esa marca sigue por encima
- * del cursor y lo recoge el sync siguiente.
- *
- * Préstamos no tenía esta corrección: su cursor avanzaba siempre a "ahora",
- * así que un pago registrado mientras la petición viajaba no llegaba nunca a
- * la copia local y el cobrador abría ese crédito sin señal con una cuota de
- * menos.
- *
- * ── Por qué devuelve el cursor viejo cuando no llega nada ─────────────────
- *
- * Sin filas recibidas no hay marca nueva, y adelantar el cursor cerraría una
- * ventana que nunca se miró. Devolver el mismo cursor hace que la próxima vez
- * se vuelva a preguntar por la misma ventana, que es lo correcto: no devuelve
- * nada hasta que haya cambios de verdad.
- *
- * ── Se calcula sobre lo RECIBIDO, no sobre lo guardado ────────────────────
- *
- * Préstamos guarda solo los estados operativos y descarta los finalizados. Si
- * el cursor se calculara sobre lo guardado, una tanda en la que todo lo
- * cambiado fueran créditos finalizados dejaría el cursor quieto y esas mismas
- * filas volverían en cada sync para siempre.
- */
-export function cursorIncremental(
-  filas: Array<{ actualizadoEn?: string | null; eliminadoEn?: string | null }>,
-  cursorPrevio: string | null,
-  opciones?: { truncado?: boolean },
-): string | null {
-  const marcas: number[] = []
-  for (const f of filas) {
-    const t = Date.parse(f.actualizadoEn || f.eliminadoEn || '')
-    if (!Number.isNaN(t)) marcas.push(t)
-  }
-  if (marcas.length === 0) return cursorPrevio
-
-  const maxCambio = Math.max(...marcas)
-
-  /*
-   * Tanda COMPLETA: el cursor es la marca más alta recibida.
-   */
-  if (!opciones?.truncado) return new Date(maxCambio).toISOString()
-
-  /*
-   * Tanda TRUNCADA: hay que dejar fuera el último grupo de marcas iguales.
-   *
-   * El servidor ordena por `actualizadoEn` ascendente y la consulta siguiente
-   * pide lo ESTRICTAMENTE posterior al cursor. Si la tanda se cortó en medio
-   * de un grupo de filas que comparten la misma marca, poner el cursor en esa
-   * marca descartaría para siempre las del grupo que no cupieron.
-   *
-   * Dejando el cursor en la marca anterior, ese grupo se vuelve a pedir
-   * entero. Repetirlo no cuesta nada: guardar es idempotente —se escribe por
-   * id— y lo que ya estaba se sobreescribe con lo mismo.
-   */
-  const anteriores = marcas.filter((t) => t < maxCambio)
-  if (anteriores.length === 0) {
-    /*
-     * TODA la tanda comparte una sola marca y encima se truncó: no se puede
-     * avanzar sin perder filas. Se conserva el cursor previo, que repetirá la
-     * misma ventana. Es un estancamiento, pero visible -la copia queda
-     * marcada como parcial- y no una pérdida silenciosa.
-     */
-    return cursorPrevio
-  }
-  return new Date(Math.max(...anteriores)).toISOString()
-}
 
 export function separarBorrados<T extends { id?: string; eliminadoEn?: string | null }>(
   filas: T[],
@@ -923,107 +851,136 @@ export const syncManager = {
       const incremental = Boolean(desde)
       const sufijoDesde = desde ? `&desde=${encodeURIComponent(desde)}` : ''
 
-      const prestamosRaw: PrestamoDelListadoParcial[] = []
-      for (
-        let pagina = 1;
-        prestamosRaw.length < PRESTAMOS_MAXIMOS;
-        pagina += 1
-      ) {
-        const data = await apiRequest<{ prestamos?: PrestamoDelListadoParcial[] }>(
-          'GET',
-          `/loans?limit=${PRESTAMOS_POR_PAGINA}&page=${pagina}${sufijoDesde}`,
-          undefined,
-          { timeout: 30000, cacheTTL: 0 },
+      /*
+       * ── Descarga por lotes, reanudable ───────────────────────────────────
+       *
+       * Antes: acumular hasta 5.000 creditos en memoria, paginar con `page`
+       * sobre un `desde` fijo, y guardar una sola vez al final. Tres fallos a
+       * la vez:
+       *
+       *   - el bucle cortaba en la primera pagina (ver PRESTAMOS_POR_PAGINA);
+       *   - con `page` creciente y `desde` fijo, `skip` cuenta sobre un
+       *     conjunto que cambia mientras se descarga, asi que se saltan
+       *     filas;
+       *   - un corte a mitad no dejaba NADA guardado.
+       *
+       * Ahora se pagina por cursor -el servidor ordena por `actualizadoEn`
+       * ascendente cuando viene `desde`, asi que el delta es un prefijo- y
+       * cada lote se guarda con su cursor en la misma transaccion.
+       */
+      const EPOCA = '1970-01-01T00:00:00.000Z'
+      const cursorDeArranque = desde || EPOCA
+      let totalGuardados = 0
+      let totalBorrados = 0
+      let totalDescartados = 0
+      let primerLote = true
+      /*
+       * Los ids de lo que SI se guardo, para bajarles las cuotas despues. Hay
+       * que acumularlos lote a lote: con la descarga troceada ya no existe una
+       * lista final de todo lo guardado.
+       */
+      const idsGuardados: string[] = []
+
+      const guardarLote = async (
+        filas: PrestamoDelListadoParcial[],
+        cursor: string | null,
+        parcial: boolean,
+      ) => {
+        /*
+         * Lo borrado se QUITA, no se guarda. Con `desde` el servidor incluye
+         * las filas con `eliminadoEn`; guardarlas como las demas dejaria un
+         * credito borrado en la oficina saliendo en la ruta del cobrador, y
+         * podria cobrarse.
+         */
+        const { vivos, borradosIds } = separarBorrados(filas)
+        const mapeados = vivos.map(mapearPrestamoDescargado)
+
+        /*
+         * Solo lo operativo. Un FINALIZADO o un ARCHIVADO no se cobra, y
+         * guardarlo ocuparia sitio en el telefono sin servir para nada.
+         */
+        const operativos = mapeados.filter(
+          (pr) =>
+            pr.estado === 'ACTIVO' ||
+            pr.estado === 'VENCIDO' ||
+            pr.estado === 'EN_MORA' ||
+            pr.estado === 'PENDIENTE',
         )
-        const pagina_ = data.prestamos || []
-        prestamosRaw.push(...pagina_)
-        // Menos de una pagina entera significa que ya no hay mas.
-        if (pagina_.length < PRESTAMOS_POR_PAGINA) break
+        totalDescartados += mapeados.length - operativos.length
+
+        /*
+         * Los NO operativos que ya estuvieran guardados hay que quitarlos: un
+         * credito que se finalizo desde la ultima sincronizacion llega en el
+         * delta con su estado nuevo, y si solo se filtrara, la copia local se
+         * quedaria con la version vieja —ACTIVO— para siempre.
+         */
+        const aQuitar = [
+          ...borradosIds,
+          ...mapeados.filter((pr) => !operativos.includes(pr)).map((pr) => pr.id),
+        ]
+
+        const vaciarPrimero = !incremental && primerLote
+        primerLote = false
+
+        await offlineStore.saveManyConBorrados(
+          'prestamos',
+          operativos,
+          aQuitar,
+          vaciarPrimero,
+          cursor,
+          parcial,
+        )
+
+        totalGuardados += operativos.length
+        totalBorrados += aQuitar.length
+        for (const pr of operativos) if (pr.id) idsGuardados.push(pr.id)
       }
 
-      /*
-       * Lo borrado se QUITA, no se guarda.
-       *
-       * Con `desde` el servidor incluye las filas con `eliminadoEn`. Si se
-       * guardaran como las demas, un credito borrado en la oficina seguiria
-       * saliendo en la ruta del cobrador y podria cobrarse.
-       */
-      const { vivos: vivosRaw, borradosIds } = separarBorrados(prestamosRaw)
+      const resultado = await descargarPorLotes({
+        pedirPagina: async (cursor, limite) => {
+          const data = await apiRequest<{ prestamos?: PrestamoDelListadoParcial[] }>(
+            'GET',
+            `/loans?limit=${limite}&page=1&desde=${encodeURIComponent(cursor ?? cursorDeArranque)}`,
+            undefined,
+            { timeout: 30000, cacheTTL: 0 },
+          )
+          return data.prestamos || []
+        },
+        guardarLote,
+        cursorInicial: cursorDeArranque,
+        limite: PRESTAMOS_POR_PAGINA,
+        modo: 'cursor',
+        alAvanzar: ({ lotes, recibidas }) => {
+          logger.log(
+            `[Offline Sync] creditos: lote ${lotes}, ${recibidas} filas recibidas`,
+          )
+        },
+      })
 
-      /*
-       * ¿Se corto la descarga en el tope?
-       *
-       * Importa mas de lo que parecia. Antes esto solo avisaba por el log y
-       * luego se guardaba avanzando el cursor igual, asi que los creditos que
-       * no cupieron NO se volvian a pedir nunca: la siguiente sincronizacion
-       * preguntaba por lo cambiado despues de ese momento. Con unos 8.000
-       * creditos en la base y el tope en 5.000, eso dejaba miles fuera de
-       * forma permanente.
-       */
-      const truncado = prestamosRaw.length >= PRESTAMOS_MAXIMOS
-      if (truncado) {
+      if (resultado.parcial) {
+        if (resultado.motivo === 'tope-de-lotes') {
+          await offlineStore.saveManyConBorrados('prestamos', [], [], false, null, true)
+        }
         logger.warn(
-          `[Offline Sync] La copia local llego al techo de ${PRESTAMOS_MAXIMOS} creditos: queda PARCIAL y el cursor no avanza para no descartar el resto.`,
+          `[Offline Sync] La copia de creditos quedo PARCIAL (${resultado.motivo}) tras ${resultado.lotes} lotes.`,
         )
       }
 
-      const prestamos: OfflinePrestamo[] = vivosRaw.map(mapearPrestamoDescargado)
-
-      // Filtrar para guardar solo préstamos activos o en mora (excluir FINALIZADO, ARCHIVADO, RECHAZADO, etc.)
-      const prestamosFiltrados = prestamos.filter(
-        (p) =>
-          p.estado === 'ACTIVO' ||
-          p.estado === 'VENCIDO' ||
-          p.estado === 'EN_MORA' ||
-          p.estado === 'PENDIENTE',
-      )
-
-      /*
-       * `overwrite` solo en la bajada COMPLETA. En la incremental hay que
-       * fusionar: lo que no cambio no viene en la respuesta y borrarlo
-       * dejaria la copia con solo lo de los ultimos minutos.
-       *
-       * Vivos y borrados se escriben en una sola transacción IndexedDB para
-       * evitar que un fallo entre saveMany y deleteMany deje el store
-       * inconsistente con créditos fantasma.
-       */
-      /*
-       * El cursor corregido. Aqui NO estaba: prestamos avanzaba siempre a
-       * "ahora", asi que un pago registrado mientras la peticion viajaba
-       * quedaba por debajo del cursor y no llegaba nunca a la copia local.
-       * El cobrador abria ese credito sin señal y le faltaba la cuota.
-       */
-      /*
-       * El cursor, con los tres casos separados:
-       *
-       *   incremental y completo  -> la marca mas alta recibida;
-       *   incremental y truncado  -> la marca anterior al ultimo grupo, para
-       *                              que ese grupo se vuelva a pedir entero;
-       *   completo y truncado     -> `null`, o sea NO AVANZAR: la descarga
-       *                              completa no viene ordenada por
-       *                              `actualizadoEn`, asi que lo recibido no
-       *                              es un prefijo y cualquier cursor sacado
-       *                              de ahi se saltaria filas viejas;
-       *   completo y entero       -> `undefined`, o sea «ahora».
-       */
-      const cursorNuevo = incremental
-        ? cursorIncremental(prestamosRaw, desde, { truncado })
-        : truncado
-          ? null
-          : undefined
-
-      await offlineStore.saveManyConBorrados(
-        'prestamos',
-        prestamosFiltrados,
-        borradosIds,
-        !incremental,
-        cursorNuevo,
-        truncado,
-      )
-      if (borradosIds.length > 0) {
-        logger.log(`[Offline Sync] ${borradosIds.length} creditos borrados se quitaron de la copia local.`)
+      if (totalBorrados > 0) {
+        logger.log(
+          `[Offline Sync] ${totalBorrados} creditos se quitaron de la copia local (borrados o ya no operativos).`,
+        )
       }
-      await trackOfflineEvent('download', { storeName: 'prestamos', recordCount: prestamos.length })
+      if (totalDescartados > 0) {
+        logger.log(
+          `[Offline Sync] ${totalDescartados} creditos no operativos no se guardaron.`,
+        )
+      }
+      logger.log(
+        `[Offline Sync] Descarga de creditos completada: ${totalGuardados} registros en ${resultado.lotes} lotes${resultado.parcial ? ' (PARCIAL)' : ''}`,
+      )
+
+      await trackOfflineEvent('download', { storeName: 'prestamos', recordCount: totalGuardados })
 
       // Aqui habia un bucle que leia `p.cuotas` de cada fila del listado. Ese arreglo
       // NO existe: `GET /loans` solo manda los conteos ya calculados
@@ -1036,7 +993,7 @@ export const syncManager = {
       // cinco, solo para los que se guardan (ya filtrados a los estados operativos).
       // De TODOS los que se guardaron, sin recortar: un credito sin sus
       // cuotas no se puede cobrar sin señal, que es para lo que existe esto.
-      const idsParaCuotas = prestamosFiltrados.map((p) => p.id).filter(Boolean)
+      const idsParaCuotas = idsGuardados
       const allCuotas = await descargarCuotasDePrestamos(idsParaCuotas)
 
       if (allCuotas.length > 0) {
@@ -1044,7 +1001,7 @@ export const syncManager = {
         await trackOfflineEvent('download', { storeName: 'cuotas', recordCount: allCuotas.length })
       }
 
-      return prestamos.length
+      return totalGuardados
     } catch (err) {
       const statusCode = estadoDeError(err) ?? 'N/A'
       if (statusCode === 401 || statusCode === 403) {
