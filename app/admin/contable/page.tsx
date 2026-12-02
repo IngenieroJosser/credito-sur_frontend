@@ -1,5 +1,10 @@
 'use client'
 import { SkeletonTablero } from '@/components/ui/Skeleton'
+import {
+  elEstadoCuadra,
+  filasDelEstadoDeResultados,
+  type ResumenParaResultados,
+} from '@/lib/contabilidad/estado-de-resultados'
 import { formatFechaBogota, formatHoraBogota } from '@/lib/format-date'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { logger } from '@/lib/logger'
@@ -368,6 +373,12 @@ const ModuloContableContent = () => {
     mora: number
     margen: number
     egresosOperativos: number
+    /*
+     * El resumen tal como llego, para que el estado de resultados se arme en
+     * un solo sitio (`filasDelEstadoDeResultados`) en vez de repartirse entre
+     * trece variables sueltas y una lista escrita en el JSX.
+     */
+    resumenCrudo: ResumenParaResultados
     utilidadFinanciera: number
     provisionTotal: number
     provisionEnMora: number
@@ -876,6 +887,7 @@ const ModuloContableContent = () => {
           mora,
           margen,
           egresosOperativos,
+          resumenCrudo: resumen,
           utilidadFinanciera,
           provisionTotal,
           provisionEnMora,
@@ -2576,35 +2588,61 @@ const ModuloContableContent = () => {
                           Estado de Resultados
                         </div>
 
-                        {/* Ingresos */}
+                        {/*
+                          * Las filas salen de `filasDelEstadoDeResultados`, no
+                          * de una lista escrita aqui. Antes habia una sola
+                          * linea de egresos rotulada «Gastos y costos
+                          * (4.x / 5.x)» con el valor de `egresosHoy`, que es
+                          * SOLO 4.x: medido contra el API, prometia 34,4
+                          * millones y mostraba 6,4. Los 28 millones de costos
+                          * no faltaban de la utilidad -entran restando dentro
+                          * del margen- pero no se veian en ninguna linea, asi
+                          * que el estado no cuadraba al leerlo.
+                          */}
                         <div className="space-y-1.5">
-                          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Ingresos Operativos</div>
-                          {[
-                            { label: 'Intereses cobrados', val: resumenUtilidadModal.interes },
-                            { label: 'Intereses por mora', val: resumenUtilidadModal.mora },
-                            { label: 'Margen artículos', val: resumenUtilidadModal.margen },
-                          ].map(({ label, val }) => (
-                            <div key={label} className="flex items-center justify-between">
-                              <div className="text-xs text-slate-600">{label}</div>
-                              <MoneyAmount value={val} amountClassName="text-xs font-bold text-emerald-700" />
-                            </div>
-                          ))}
+                          {filasDelEstadoDeResultados(resumenUtilidadModal.resumenCrudo).map((fila) => {
+                            if (fila.signo === 'total') {
+                              return (
+                                <div
+                                  key={fila.clave}
+                                  className="pt-2 mt-1 border-t border-indigo-200 flex items-center justify-between"
+                                >
+                                  <div className="text-xs font-black text-indigo-800">{fila.etiqueta}</div>
+                                  <MoneyAmount value={fila.valor} amountClassName="text-xs font-black text-indigo-800" />
+                                </div>
+                              )
+                            }
+                            return (
+                              <div
+                                key={fila.clave}
+                                className={`flex items-center justify-between${fila.detalle ? ' pl-3' : ''}`}
+                              >
+                                <div className={`text-xs ${fila.detalle ? 'text-slate-500' : 'text-slate-600'}`}>
+                                  {fila.etiqueta}
+                                </div>
+                                <MoneyAmount
+                                  value={fila.valor}
+                                  meaning={fila.signo === 'egreso' ? 'expense' : undefined}
+                                  amountClassName={`text-xs ${fila.detalle ? 'font-semibold' : 'font-bold'} ${fila.signo === 'egreso' ? 'text-rose-700' : 'text-emerald-700'}`}
+                                />
+                              </div>
+                            )
+                          })}
                         </div>
 
-                        {/* Gastos */}
-                        <div className="space-y-1.5 pt-2 border-t border-indigo-100">
-                          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Gastos Operativos</div>
-                          <div className="flex items-center justify-between">
-                            <div className="text-xs text-slate-600">Gastos y costos (4.x / 5.x)</div>
-                            <MoneyAmount value={resumenUtilidadModal.egresosOperativos} meaning="expense" amountClassName="text-xs font-bold text-rose-700" />
+                        {/*
+                          * Si lo que se enseña no suma la utilidad que manda
+                          * el servidor, se dice. Presentar como cuadrado un
+                          * estado que no lo esta es como se colo el rotulo
+                          * anterior sin que nadie lo notara.
+                          */}
+                        {!elEstadoCuadra(resumenUtilidadModal.resumenCrudo) && (
+                          <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800">
+                            Las lineas de arriba no suman la utilidad operativa que calcula el
+                            servidor. Falta algun concepto por mostrar: revisa el plan de cuentas
+                            antes de usar esta cifra.
                           </div>
-                        </div>
-
-                        {/* UAII */}
-                        <div className="pt-2 border-t border-indigo-200 flex items-center justify-between">
-                          <div className="text-xs font-black text-indigo-800">Utilidad Operativa (UAII)</div>
-                          <MoneyAmount value={resumenUtilidadModal.utilidadOperativa} amountClassName="text-xs font-black text-indigo-800" />
-                        </div>
+                        )}
 
                         {/* Provisión */}
                         <div className="space-y-1.5 pt-2 border-t border-amber-100">
