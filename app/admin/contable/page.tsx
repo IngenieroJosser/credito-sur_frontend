@@ -41,7 +41,7 @@ import {
   getEtiquetaMovimientoContable,
 } from '@/lib/contabilidad-clasificacion'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
-import { formatRoleLabel } from '@/lib/display-labels'
+import { formatRoleLabel, tituloDeHistorial } from '@/lib/display-labels'
 
 import {
   DollarSign,
@@ -1189,15 +1189,12 @@ const ModuloContableContent = () => {
     : detalleTipo === 'EGRESOS' || detalleCajaFocus === 'GASTOS' ? 'rosa'
     : detalleTipo === 'CUOTAS_INICIALES' || detalleTipo === 'CIERRES' ? 'ambar' : 'cielo'
   const paletaHistorial = tonosModal[tonoHistorial]
-  const tituloHistorial = detalleTipo ? {
-    INGRESOS: 'Historial de Ingresos',
-    EGRESOS: 'Historial de Egresos',
-    CUOTAS_INICIALES: 'Historial de Cuotas Iniciales',
-    UTILIDAD: 'Detalle de Utilidad Operativa',
-    CAJA_TODOS: 'Movimientos de Caja',
-    CIERRES_RUTA: 'Historial de Cierres de Ruta',
-    CIERRES: 'Historial de Cierres',
-  }[detalleTipo] : 'Historial de Movimientos'
+  /*
+   * El título sale de `TEXTOS_DE_HISTORIAL`, el mismo sitio del que sale el
+   * nombre que usa el aviso de «vacío». Antes había dos mapas con el mismo
+   * enum y nada impedía que divergieran.
+   */
+  const tituloHistorial = tituloDeHistorial(detalleTipo)
   const IconoHistorial = tonoHistorial === 'menta' ? TrendingUp : tonoHistorial === 'rosa' ? TrendingDown
     : detalleTipo === 'CUOTAS_INICIALES' ? CreditCard : History
 

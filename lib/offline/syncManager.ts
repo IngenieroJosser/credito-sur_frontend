@@ -232,6 +232,53 @@ export function mapearCuotaDescargada(
  * Es una funcion aparte para poder probarla: dentro de `downloadAll` haria
  * falta una base de datos y la red para comprobar una decision de tres lineas.
  */
+/**
+ * Hasta dónde puede avanzar el cursor de una descarga incremental.
+ *
+ * ── Qué problema resuelve ─────────────────────────────────────────────────
+ *
+ * El cursor NO puede ser "ahora". Entre el momento en que el servidor resuelve
+ * su consulta y el momento en que la respuesta llega al aparato pasan
+ * segundos, y cualquier registro modificado en ese hueco quedaría por debajo
+ * de un cursor puesto en "ahora": no vendría en esta respuesta ni en ninguna
+ * posterior. Desaparece de la copia local sin que nada falle a la vista.
+ *
+ * El cursor correcto es el `actualizadoEn` (o `eliminadoEn`) MÁXIMO de lo que
+ * de verdad se recibió. Lo modificado después de esa marca sigue por encima
+ * del cursor y lo recoge el sync siguiente.
+ *
+ * Préstamos no tenía esta corrección: su cursor avanzaba siempre a "ahora",
+ * así que un pago registrado mientras la petición viajaba no llegaba nunca a
+ * la copia local y el cobrador abría ese crédito sin señal con una cuota de
+ * menos.
+ *
+ * ── Por qué devuelve el cursor viejo cuando no llega nada ─────────────────
+ *
+ * Sin filas recibidas no hay marca nueva, y adelantar el cursor cerraría una
+ * ventana que nunca se miró. Devolver el mismo cursor hace que la próxima vez
+ * se vuelva a preguntar por la misma ventana, que es lo correcto: no devuelve
+ * nada hasta que haya cambios de verdad.
+ *
+ * ── Se calcula sobre lo RECIBIDO, no sobre lo guardado ────────────────────
+ *
+ * Préstamos guarda solo los estados operativos y descarta los finalizados. Si
+ * el cursor se calculara sobre lo guardado, una tanda en la que todo lo
+ * cambiado fueran créditos finalizados dejaría el cursor quieto y esas mismas
+ * filas volverían en cada sync para siempre.
+ */
+export function cursorIncremental(
+  filas: Array<{ actualizadoEn?: string | null; eliminadoEn?: string | null }>,
+  cursorPrevio: string | null,
+): string | null {
+  let maxCambio = 0
+  for (const f of filas) {
+    const t = Date.parse(f.actualizadoEn || f.eliminadoEn || '')
+    if (!Number.isNaN(t) && t > maxCambio) maxCambio = t
+  }
+  if (maxCambio <= 0) return cursorPrevio
+  return new Date(maxCambio).toISOString()
+}
+
 export function separarBorrados<T extends { id?: string; eliminadoEn?: string | null }>(
   filas: T[],
 ): { vivos: T[]; borradosIds: string[] } {
@@ -712,34 +759,19 @@ export const syncManager = {
       // overwrite solo en descarga completa; en incremental fusiona para no
       // borrar los que no cambiaron (igual que préstamos).
       // Vivos y borrados en una sola transacción IndexedDB.
-      await offlineStore.saveManyConBorrados('clientes', clientes, borradosIds, !incremental)
+      /*
+       * El cursor va DENTRO de la misma transacción que los registros, no en
+       * una llamada posterior: ver `cursorIncremental`.
+       */
+      await offlineStore.saveManyConBorrados(
+        'clientes',
+        clientes,
+        borradosIds,
+        !incremental,
+        incremental ? cursorIncremental(todasLasFilas, desde) : null,
+      )
       if (borradosIds.length > 0) {
         logger.log(`[Offline Sync] ${borradosIds.length} clientes eliminados se quitaron de la copia local.`)
-      }
-
-      /*
-       * Corregir el cursor del incremental.
-       *
-       * saveManyConBorrados lo deja en "ahora", que salta por encima de
-       * cualquier cambio ocurrido DURANTE la petición. El cursor correcto es
-       * el `actualizadoEn` (o `eliminadoEn`) máximo de lo recibido: así, un
-       * registro modificado después de esa marca sigue pendiente y el próximo
-       * sync lo recoge.
-       *
-       * Solo en incremental: la descarga completa parte de cero y el "ahora"
-       * es suficiente (no había cursor previo que perder).
-       * Sin filas recibidas no se toca: el cursor viejo re-consulta la
-       * misma ventana y no devuelve nada hasta que haya cambios.
-       */
-      if (incremental && todasLasFilas.length > 0) {
-        let maxCambio = 0
-        for (const f of todasLasFilas) {
-          const t = Date.parse(f.actualizadoEn || f.eliminadoEn || '')
-          if (!Number.isNaN(t) && t > maxCambio) maxCambio = t
-        }
-        if (maxCambio > 0) {
-          await offlineStore.setSyncMeta('clientes', new Date(maxCambio).toISOString())
-        }
       }
 
       await trackOfflineEvent('download', { storeName: 'clientes', recordCount: clientes.length })
@@ -872,7 +904,19 @@ export const syncManager = {
        * evitar que un fallo entre saveMany y deleteMany deje el store
        * inconsistente con créditos fantasma.
        */
-      await offlineStore.saveManyConBorrados('prestamos', prestamosFiltrados, borradosIds, !incremental)
+      /*
+       * El cursor corregido. Aqui NO estaba: prestamos avanzaba siempre a
+       * "ahora", asi que un pago registrado mientras la peticion viajaba
+       * quedaba por debajo del cursor y no llegaba nunca a la copia local.
+       * El cobrador abria ese credito sin señal y le faltaba la cuota.
+       */
+      await offlineStore.saveManyConBorrados(
+        'prestamos',
+        prestamosFiltrados,
+        borradosIds,
+        !incremental,
+        incremental ? cursorIncremental(prestamosRaw, desde) : null,
+      )
       if (borradosIds.length > 0) {
         logger.log(`[Offline Sync] ${borradosIds.length} creditos borrados se quitaron de la copia local.`)
       }

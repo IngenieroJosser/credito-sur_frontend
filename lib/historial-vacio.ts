@@ -1,3 +1,5 @@
+import { TEXTOS_DE_HISTORIAL } from '@/lib/display-labels';
+
 /**
  * Qué decir cuando el historial de movimientos sale vacío.
  *
@@ -14,6 +16,13 @@
  * el aviso lo dice con el número delante y nombra la regla que los descartó.
  * No arregla la clasificación —para eso hay que saber primero qué cuenta trae
  * cada asiento— pero convierte una pantalla muda en un dato.
+ *
+ * ── De dónde salen los nombres ────────────────────────────────────────────
+ *
+ * De `TEXTOS_DE_HISTORIAL`, el mismo sitio del que sale el título del modal.
+ * Tener aquí una segunda lista era exactamente lo que vigila la centinela
+ * `un-nombre-por-cosa`: con dos mapas apuntando al mismo enum, nada impide
+ * que uno diga «Ingresos» y el otro «Entradas».
  *
  * ── Lo que esto NO hace ───────────────────────────────────────────────────
  *
@@ -32,25 +41,6 @@ export type EstadoHistorialVacio = {
   detalleCajaFocus?: 'RECAUDO' | 'GASTOS' | null;
 };
 
-/** Cómo se llama en pantalla lo que cada historial esperaba encontrar. */
-const LO_QUE_SE_ESPERABA: Record<string, string> = {
-  INGRESOS: 'ingreso contable',
-  EGRESOS: 'egreso operativo',
-  CUOTAS_INICIALES: 'cuota inicial',
-  UTILIDAD: 'movimiento de utilidad',
-  CIERRES: 'cierre',
-  CIERRES_RUTA: 'cierre de ruta',
-};
-
-/** La regla que descarta, dicha en palabras, para el que lee la pantalla. */
-const LA_REGLA: Record<string, string> = {
-  INGRESOS:
-    'se cuentan las cuentas 3.x, sin cuotas iniciales ni margen de artículos',
-  EGRESOS: 'se cuentan las cuentas 4.x, sin desembolsos ni traslados internos',
-  CUOTAS_INICIALES: 'se cuentan solo los asientos de cuota inicial',
-  UTILIDAD: 'se cuentan los egresos operativos y las recolecciones recibidas',
-};
-
 export function mensajeDeHistorialVacio({
   recibidos,
   detalleTipo,
@@ -65,16 +55,15 @@ export function mensajeDeHistorialVacio({
     return 'No hay salidas de caja en el rango.';
   }
 
-  const tipo = String(detalleTipo || '');
-  const esperado = LO_QUE_SE_ESPERABA[tipo];
+  const textos = TEXTOS_DE_HISTORIAL[String(detalleTipo || '')];
 
   /*
    * Nada llegó del servidor: el rango está vacío de verdad y no hay nada que
    * explicar.
    */
   if (recibidos <= 0) {
-    return esperado
-      ? `No hay ${esperado === 'ingreso contable' ? 'ingresos contables' : `${esperado}s`} en el rango.`
+    return textos
+      ? `No hay ${textos.plural} en el rango.`
       : 'No hay movimientos en el rango.';
   }
 
@@ -82,16 +71,15 @@ export function mensajeDeHistorialVacio({
    * Llegaron movimientos y ninguno se muestra. Esto es lo que antes se veía
    * igual que «no hay nada»: el número y la regla son el dato que faltaba.
    */
-  const regla = LA_REGLA[tipo];
   const cuantos =
     recibidos === 1
       ? 'Llegó 1 movimiento del rango'
       : `Llegaron ${recibidos} movimientos del rango`;
-  const ninguno = esperado
-    ? `ninguno quedó clasificado como ${esperado}`
+  const ninguno = textos
+    ? `ninguno quedó clasificado como ${textos.singular}`
     : 'ninguno pasó el filtro de esta vista';
 
-  return regla
-    ? `${cuantos} y ${ninguno} (${regla}).`
+  return textos?.regla
+    ? `${cuantos} y ${ninguno} (${textos.regla}).`
     : `${cuantos} y ${ninguno}.`;
 }

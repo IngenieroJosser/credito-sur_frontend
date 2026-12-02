@@ -443,3 +443,82 @@ export function decisionCuentaVencidaEfecto(decision?: string | null): string {
   const conocida = DECISIONES_CUENTA_VENCIDA[clave as DecisionCuentaVencida]
   return conocida ? conocida.efecto : ''
 }
+
+/**
+ * Los historiales del panel contable: un solo sitio para sus tres textos.
+ *
+ * ── Por qué están juntos ──────────────────────────────────────────────────
+ *
+ * Cada tipo de historial necesita decirse de tres formas: el título del modal
+ * («Historial de Ingresos»), el nombre de la cosa que cuenta, para meterlo en
+ * una frase («…ninguno quedó clasificado como ingreso contable»), y la regla
+ * con la que se clasifica, para que quien lea la pantalla sepa dónde mirar.
+ *
+ * Estaban separados y la centinela `un-nombre-por-cosa` lo cazó en cuanto
+ * apareció el segundo: con dos mapas distintos apuntando al mismo enum, nada
+ * impide que mañana uno diga «Ingresos» y el otro «Entradas». Aquí hay una
+ * sola entrada por tipo, y tanto el título como la frase salen de ella.
+ *
+ * `regla` es opcional: los historiales que filtran por el signo del
+ * movimiento y no por la cuenta no tienen una regla contable que contar.
+ */
+export type TextosDeHistorial = {
+  /** El título del modal. */
+  titulo: string
+  /** La cosa que cuenta, en singular, para usar dentro de una frase. */
+  singular: string
+  /** Su plural, para la frase de «no hay …». */
+  plural: string
+  /** Con qué criterio se clasifica, dicho en palabras. */
+  regla?: string
+}
+
+export const TEXTOS_DE_HISTORIAL: Record<string, TextosDeHistorial> = {
+  INGRESOS: {
+    titulo: 'Historial de Ingresos',
+    singular: 'ingreso contable',
+    plural: 'ingresos contables',
+    regla:
+      'se cuentan las cuentas 3.x, sin cuotas iniciales ni margen de artículos',
+  },
+  EGRESOS: {
+    titulo: 'Historial de Egresos',
+    singular: 'egreso operativo',
+    plural: 'egresos operativos',
+    regla:
+      'se cuentan las cuentas 4.x, sin desembolsos ni traslados internos',
+  },
+  CUOTAS_INICIALES: {
+    titulo: 'Historial de Cuotas Iniciales',
+    singular: 'cuota inicial',
+    plural: 'cuotas iniciales',
+    regla: 'se cuentan solo los asientos de cuota inicial',
+  },
+  UTILIDAD: {
+    titulo: 'Detalle de Utilidad Operativa',
+    singular: 'movimiento de utilidad',
+    plural: 'movimientos de utilidad',
+    regla: 'se cuentan los egresos operativos y las recolecciones recibidas',
+  },
+  CAJA_TODOS: {
+    titulo: 'Movimientos de Caja',
+    singular: 'movimiento de caja',
+    plural: 'movimientos de caja',
+  },
+  CIERRES_RUTA: {
+    titulo: 'Historial de Cierres de Ruta',
+    singular: 'cierre de ruta',
+    plural: 'cierres de ruta',
+  },
+  CIERRES: {
+    titulo: 'Historial de Cierres',
+    singular: 'cierre',
+    plural: 'cierres',
+  },
+}
+
+/** El título del modal de un historial, o uno genérico si el tipo no está. */
+export function tituloDeHistorial(tipo?: string | null): string {
+  const textos = TEXTOS_DE_HISTORIAL[String(tipo || '')]
+  return textos ? textos.titulo : 'Historial de Movimientos'
+}

@@ -372,6 +372,22 @@ export interface PrestamoDelListado {
   clienteNombre?: string;
   /** Nombre del modelo; el listado manda `montoPrestado` y `montoTotal`. */
   monto?: number;
+
+  /*
+   * Las marcas de la sincronización incremental.
+   *
+   * `loans.service.ts` las manda en el listado desde que existe el parámetro
+   * `desde`: con él la respuesta incluye los créditos borrados, y el aparato
+   * tiene que poder distinguirlos para QUITARLOS de su copia en vez de
+   * guardarlos como vivos. `actualizadoEn` es además la marca con la que se
+   * pide la tanda siguiente.
+   *
+   * Estaban en la respuesta y no en este tipo, así que quien quisiera leer el
+   * cursor se encontraba con que la propiedad no existía: el dato viajaba y el
+   * tipo decía que no.
+   */
+  actualizadoEn?: string | null;
+  eliminadoEn?: string | null;
 }
 
 export type PrestamoDelListadoParcial = Partial<PrestamoDelListado>;

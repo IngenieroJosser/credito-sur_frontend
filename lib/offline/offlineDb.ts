@@ -371,13 +371,31 @@ export const offlineStore = {
    * deleteMany separados: si el proceso se interrumpe entre los dos, el store
    * podría quedar con borrados que persisten o sin los nuevos registros.
    *
-   * También avanza lastSyncAt solo si ambas operaciones terminaron bien.
+   * Y el CURSOR va en la misma transacción que los registros.
+   *
+   * ── Por qué, y qué pasaba ─────────────────────────────────────────────
+   *
+   * Antes esto escribía el cursor en "ahora" y la descarga incremental lo
+   * corregía después, con una segunda llamada, hacia el `actualizadoEn`
+   * máximo de lo recibido. O sea que entre las dos escrituras el cursor
+   * quedaba ADELANTADO respecto a la realidad: si en ese hueco se cerraba la
+   * pestaña o se perdía la señal, el cursor se quedaba en "ahora" para
+   * siempre y todo lo modificado durante la petición dejaba de existir para
+   * el aparato. No fallaba nada a la vista; simplemente faltaban registros.
+   *
+   * Ahora el que llama pasa el cursor correcto y se escribe junto con los
+   * puts y los deletes, en una transacción que abarca los dos almacenes. O
+   * entra todo o no entra nada.
+   *
+   * Sin `cursor` se usa "ahora", que es lo que corresponde a la descarga
+   * completa: parte de cero y no hay cursor previo que perder.
    */
   async saveManyConBorrados<K extends StoreName>(
     store: K,
     vivos: OfflineDB[K]['value'][],
     borradosIds: string[],
     overwrite = false,
+    cursor?: string | null,
   ): Promise<void> {
     const db = await getOfflineDb();
 
@@ -386,22 +404,29 @@ export const offlineStore = {
       if (store === 'prestamos') await db.clear('cuotas');
     }
 
-    // Una sola transacción IDB: puts + deletes atómicos
-    const tx = db.transaction(store, 'readwrite');
+    const previo = await db.get('sync-meta', store);
+
+    /*
+     * Una sola transacción IDB sobre los DOS almacenes: puts, deletes y
+     * cursor. Con `db.put('sync-meta', ...)` aparte -como estaba- había una
+     * transacción distinta y por tanto un hueco donde quedarse a medias.
+     */
+    const tx = db.transaction([store, 'sync-meta'], 'readwrite');
+    const almacen = tx.objectStore(store);
     for (const item of vivos) {
-      await tx.store.put(item);
+      await almacen.put(item);
     }
     for (const id of borradosIds) {
-      await tx.store.delete(id);
+      await almacen.delete(id);
     }
-    await tx.done;
-
-    const count = await db.count(store);
-    await db.put('sync-meta', {
+    const count = await almacen.count();
+    await tx.objectStore('sync-meta').put({
+      ...previo,
       key: store,
-      lastSyncAt: toBogotaDateTimeOffsetIso(new Date()),
+      lastSyncAt: cursor || toBogotaDateTimeOffsetIso(new Date()),
       recordCount: count,
     });
+    await tx.done;
   },
 
   /**
