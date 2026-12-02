@@ -21,6 +21,11 @@ import type { MovimientoLedger } from '@/services/contabilidad-service'
  * backend, y con los tipos de asiento que existen de verdad en
  * `ReferenceTypeContable`.
  *
+ * Desde que el libro de pruebas tiene asientos, la FORMA de la fila está
+ * fijada aparte con una copia literal de la respuesta del servidor, en
+ * `el-historial-de-ingresos-no-sale-vacio.test.ts`: lo que los asientos a mano
+ * no pueden ver es que el servidor renombre o deje de mandar un campo.
+ *
  *     3.1  Ingresos por Intereses      ACREEDORA
  *     3.2  Ingresos por Mora           ACREEDORA
  *     3.3  Otros Ingresos Oper.        ACREEDORA
