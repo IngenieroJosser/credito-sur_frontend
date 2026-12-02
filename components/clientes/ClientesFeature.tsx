@@ -15,6 +15,10 @@ import {
   nivelDeMoraDeCliente,
   type BandaDeMora,
 } from '@/lib/clasificacion-de-mora'
+import {
+  estadoDeLosIndicadores,
+  sePuedenMostrarComoGlobales,
+} from '@/lib/offline/estado-de-los-indicadores'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNotification } from '@/components/providers/NotificationProvider'
 import { clientesService, Cliente, RespuestaClientes } from '@/services/clientes-service'
@@ -144,6 +148,16 @@ export default function ClientesFeature({
     recordCount: number
     /** Alcance: id del usuario al que pertenecen (aislamiento por cuenta). */
     usuarioId: string | null
+    /**
+     * El `lastSyncAt` del almacén cuando se guardaron.
+     *
+     * El recuento NO demuestra que el contenido sea el mismo: una
+     * sincronización que borra dos clientes y añade otros dos deja el mismo
+     * número con un conjunto distinto. La generación cambia en cada descarga.
+     */
+    generacion?: string | null
+    /** Si la copia estaba truncada cuando se guardaron. */
+    parcial?: boolean
   }
 
   const leerStatsGuardadas = (): StatsGuardadas | null => {
@@ -178,16 +192,28 @@ export default function ClientesFeature({
    * tarjetas con los valores globales aunque no haya conexión.
    */
   const aplicarStatsGuardadas = useCallback(
-    (cachedCount: number) => {
+    (cachedCount: number, meta?: { generacion?: string | null; parcial?: boolean }) => {
       const guardadas = leerStatsGuardadas()
-      if (!guardadas) {
-        setIndicadoresParciales(true)
-        return
-      }
-      const mismoUsuario = guardadas.usuarioId === usuarioIdActual()
-      if (!mismoUsuario || guardadas.recordCount !== cachedCount) {
-        // Copia local incompleta o de otra cuenta: no presentar las
-        // cantidades parciales como globales.
+
+      /*
+       * La decisión vive en `lib/offline/estado-de-los-indicadores.ts`, con
+       * los CUATRO estados separados: al día, desactualizada, parcial y no
+       * disponible. Aquí había dos -«aplica» o «no aplica»- y por tanto
+       * «desactualizada» y «parcial» se veían igual, que son cosas distintas:
+       * una es que falta lo nuevo y la otra que falta parte de lo viejo y no
+       * va a llegar por su cuenta.
+       */
+      const estado = estadoDeLosIndicadores(
+        guardadas,
+        {
+          registros: cachedCount,
+          generacion: meta?.generacion,
+          parcial: meta?.parcial,
+        },
+        usuarioIdActual(),
+      )
+
+      if (!guardadas || !sePuedenMostrarComoGlobales(estado)) {
         setEstadisticasBackend(null)
         setIndicadoresParciales(true)
         return
@@ -212,17 +238,31 @@ export default function ClientesFeature({
       // "offline": todavía no se ha intentado la petición online. Marcarlo aquí
       // hacía parpadear el aviso "Mostrando datos guardados localmente" en cada
       // carga, aun con conexión. El aviso solo debe salir si la petición falla.
-      offlineStore
-        .getAll<ClienteAdmin>('clientes')
-        .then((offlineData) => {
-          if (offlineData.length > 0) {
-            setClientes(offlineData)
-            // Si las estadísticas guardadas corresponden a esta copia, se
-            // pintan tarjetas globales desde el primer frame.
-            aplicarStatsGuardadas(offlineData.length)
-          }
-        })
-        .catch(() => {})
+      void (async () => {
+        try {
+          const offlineData =
+            await offlineStore.getAll<ClienteAdmin>('clientes')
+          if (offlineData.length === 0) return
+          setClientes(offlineData)
+
+          /*
+           * La GENERACION de la copia, no solo su recuento.
+           *
+           * Antes se pasaba el número de registros y se comparaba con el que
+           * tenían las cifras guardadas. Coincidir no demuestra nada: una
+           * sincronización que borra dos clientes y añade otros dos deja el
+           * mismo recuento con un conjunto distinto. `lastSyncAt` cambia en
+           * cada descarga, y `parcial` dice si quedó truncada.
+           */
+          const meta = await offlineStore.getSyncMeta('clientes')
+          aplicarStatsGuardadas(offlineData.length, {
+            generacion: meta?.lastSyncAt,
+            parcial: meta?.parcial,
+          })
+        } catch {
+          /* la copia local no se pudo leer: la petición online decidirá */
+        }
+      })()
     } else {
       offlineStore.saveMany('clientes', initialClientes).catch(() => {})
     }
@@ -272,9 +312,16 @@ export default function ClientesFeature({
          * correcto para validar la completitud NO es el de la página sino
          * el del sync: se lee el que dejó el último downloadClientes.
          */
-        offlineStore
-          .count('clientes')
-          .then((n) => {
+        void (async () => {
+          try {
+            const n = await offlineStore.count('clientes')
+            /*
+             * Se guarda también la GENERACION de la copia -el `lastSyncAt` del
+             * almacén- y si quedó truncada. Con solo el recuento no se podía
+             * distinguir «estas cifras son de esta copia» de «son de otra
+             * descarga que casualmente tenía los mismos registros».
+             */
+            const meta = await offlineStore.getSyncMeta('clientes')
             guardarStats({
               total: fresh.estadisticas.total,
               sinMora: fresh.estadisticas.sinMora ?? 0,
@@ -283,9 +330,13 @@ export default function ClientesFeature({
               fecha: new Date().toISOString(),
               recordCount: Math.max(n, fresh.clientes.length),
               usuarioId: usuarioIdActual(),
+              generacion: meta?.lastSyncAt ?? null,
+              parcial: meta?.parcial ?? false,
             })
-          })
-          .catch(() => {})
+          } catch {
+            /* el almacén no respondió: las cifras se quedan sin persistir */
+          }
+        })()
         return
       }
       const cached = await offlineStore.getAll<ClienteAdmin>('clientes')

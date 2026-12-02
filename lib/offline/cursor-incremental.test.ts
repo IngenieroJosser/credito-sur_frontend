@@ -101,4 +101,122 @@ describe('el cursor de la sincronización incremental', () => {
       cursorIncremental([{ actualizadoEn: 'vaya' }, { eliminadoEn: '' }], previo),
     ).toBe(previo)
   })
+
+  describe('cuando la tanda viene TRUNCADA', () => {
+    /*
+     * ── Por qué este caso existe ────────────────────────────────────────
+     *
+     * Las dos descargas tienen un tope: 5.000 créditos y 20 páginas de
+     * clientes (2.000). La base de desarrollo tiene unos 8.000 créditos y
+     * 5.024 clientes, así que los topes se alcanzan de verdad.
+     *
+     * Antes, al alcanzarlos se guardaba lo recibido y se avanzaba el cursor
+     * igual. La siguiente sincronización preguntaba por lo cambiado DESPUÉS
+     * de ese momento, así que lo que no cupo no volvía a pedirse nunca. El
+     * aviso del log decía «puede faltar cartera»; en realidad faltaba para
+     * siempre.
+     */
+    it('deja fuera el ultimo grupo de marcas iguales', () => {
+      /*
+       * El servidor ordena por `actualizadoEn` ascendente. Si la tanda se
+       * cortó en medio de un grupo que comparte la misma marca, poner el
+       * cursor en esa marca descartaría las del grupo que no cupieron.
+       */
+      const cursor = cursorIncremental(
+        [
+          { actualizadoEn: '2026-11-30T10:00:00.000Z' },
+          { actualizadoEn: '2026-11-30T10:05:00.000Z' },
+          { actualizadoEn: '2026-11-30T10:05:00.000Z' },
+          { actualizadoEn: '2026-11-30T10:05:00.000Z' },
+        ],
+        '2026-11-29T00:00:00.000Z',
+        { truncado: true },
+      )
+
+      // La marca anterior al último grupo: ese grupo se vuelve a pedir entero.
+      expect(cursor).toBe('2026-11-30T10:00:00.000Z')
+    })
+
+    it('si TODA la tanda comparte una marca, no avanza', () => {
+      /*
+       * No se puede avanzar sin perder filas. Se conserva el cursor previo,
+       * que repetirá la misma ventana: un estancamiento, pero visible -la
+       * copia queda marcada como parcial- y no una pérdida silenciosa.
+       */
+      const previo = '2026-11-29T00:00:00.000Z'
+      const cursor = cursorIncremental(
+        [
+          { actualizadoEn: '2026-11-30T10:05:00.000Z' },
+          { actualizadoEn: '2026-11-30T10:05:00.000Z' },
+        ],
+        previo,
+        { truncado: true },
+      )
+
+      expect(cursor).toBe(previo)
+    })
+
+    it('repetir el grupo no cuesta nada: guardar es idempotente', () => {
+      /*
+       * Esto no se comprueba aquí -es cosa de `saveManyConBorrados`, que
+       * escribe por id- pero el cursor se apoya en ello: volver a pedir el
+       * último grupo reescribe las mismas filas con los mismos datos.
+       *
+       * Lo que sí se comprueba es que el cursor devuelto sea ANTERIOR al
+       * grupo, que es la condición para que ese grupo vuelva a entrar en la
+       * consulta siguiente (`actualizadoEn > cursor`).
+       */
+      const filas = [
+        { actualizadoEn: '2026-11-30T09:00:00.000Z' },
+        { actualizadoEn: '2026-11-30T10:05:00.000Z' },
+        { actualizadoEn: '2026-11-30T10:05:00.000Z' },
+      ]
+      const cursor = cursorIncremental(filas, null, { truncado: true })
+
+      const delGrupo = Date.parse('2026-11-30T10:05:00.000Z')
+      expect(Date.parse(cursor!)).toBeLessThan(delGrupo)
+    })
+
+    it('sin truncar, el ultimo grupo SI entra en el cursor', () => {
+      /*
+       * El contraste. Si una tanda completa se tratara como truncada, cada
+       * sincronización volvería a pedir el último grupo para siempre: no
+       * perdería datos, pero haría trabajo de más sin que nadie lo notara.
+       */
+      const filas = [
+        { actualizadoEn: '2026-11-30T10:00:00.000Z' },
+        { actualizadoEn: '2026-11-30T10:05:00.000Z' },
+        { actualizadoEn: '2026-11-30T10:05:00.000Z' },
+      ]
+
+      expect(cursorIncremental(filas, null)).toBe('2026-11-30T10:05:00.000Z')
+      expect(cursorIncremental(filas, null, { truncado: false })).toBe(
+        '2026-11-30T10:05:00.000Z',
+      )
+    })
+
+    it('una tanda truncada y vacia conserva el cursor', () => {
+      const previo = '2026-11-29T00:00:00.000Z'
+      expect(cursorIncremental([], previo, { truncado: true })).toBe(previo)
+    })
+
+    it('las marcas ilegibles no cuentan para el ultimo grupo', () => {
+      /*
+       * El piso: si `NaN` entrara en la lista de marcas, `Math.max` daría
+       * `NaN` y el cursor saldría inválido, lo que en la petición siguiente
+       * se traduciría en pedir la base entera o en no pedir nada.
+       */
+      const cursor = cursorIncremental(
+        [
+          { actualizadoEn: 'vaya' },
+          { actualizadoEn: '2026-11-30T09:00:00.000Z' },
+          { actualizadoEn: '2026-11-30T10:00:00.000Z' },
+        ],
+        null,
+        { truncado: true },
+      )
+
+      expect(cursor).toBe('2026-11-30T09:00:00.000Z')
+    })
+  })
 })

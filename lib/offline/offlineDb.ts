@@ -147,6 +147,16 @@ export interface SyncMeta {
   key: string;
   lastSyncAt: string;
   recordCount: number;
+  /**
+   * La descarga se corto en el tope y la copia esta INCOMPLETA.
+   *
+   * No es lo mismo que «desactualizada»: desactualizada es que falta lo
+   * nuevo, y parcial es que falta parte de lo viejo y no va a llegar por su
+   * cuenta. El encargo de estabilizacion pide distinguir los cuatro estados
+   * -actualizada, desactualizada, parcial y no disponible- y sin este campo
+   * los dos del medio se veian igual.
+   */
+  parcial?: boolean;
 }
 
 // ─── Schema de IndexedDB ─────────────────────────────────────────
@@ -387,8 +397,18 @@ export const offlineStore = {
    * puts y los deletes, en una transacción que abarca los dos almacenes. O
    * entra todo o no entra nada.
    *
-   * Sin `cursor` se usa "ahora", que es lo que corresponde a la descarga
-   * completa: parte de cero y no hay cursor previo que perder.
+   * ── Los tres valores de `cursor`, y por que hacen falta tres ──────────
+   *
+   *   un texto      ese es el cursor nuevo;
+   *   `undefined`   «ahora»: la descarga fue completa y parte de cero;
+   *   `null`        NO AVANZAR: se conserva el cursor que ya hubiera.
+   *
+   * El `null` es el caso de una descarga TRUNCADA. El bucle de creditos corta
+   * en 5.000 y antes guardaba y avanzaba el cursor igual, asi que lo que no
+   * cupo no se volvia a pedir NUNCA: la siguiente sincronizacion preguntaba
+   * por lo cambiado DESPUES de ese momento. Con ~8.000 creditos en la base,
+   * eso dejaba fuera miles de forma permanente, y el aviso del log decia solo
+   * «puede faltar cartera».
    */
   async saveManyConBorrados<K extends StoreName>(
     store: K,
@@ -396,6 +416,7 @@ export const offlineStore = {
     borradosIds: string[],
     overwrite = false,
     cursor?: string | null,
+    parcial = false,
   ): Promise<void> {
     const db = await getOfflineDb();
 
@@ -420,11 +441,22 @@ export const offlineStore = {
       await almacen.delete(id);
     }
     const count = await almacen.count();
+    /*
+     * `null` conserva el cursor previo; `undefined` lo pone en «ahora».
+     * Distinguirlos importa: `cursor || ahora` trataba los dos igual y era
+     * justo lo que hacia avanzar el cursor tras una descarga truncada.
+     */
+    const lastSyncAt =
+      cursor === null
+        ? (previo?.lastSyncAt ?? toBogotaDateTimeOffsetIso(new Date(0)))
+        : (cursor ?? toBogotaDateTimeOffsetIso(new Date()));
+
     await tx.objectStore('sync-meta').put({
       ...previo,
       key: store,
-      lastSyncAt: cursor || toBogotaDateTimeOffsetIso(new Date()),
+      lastSyncAt,
       recordCount: count,
+      parcial,
     });
     await tx.done;
   },

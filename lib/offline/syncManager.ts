@@ -269,14 +269,45 @@ export function mapearCuotaDescargada(
 export function cursorIncremental(
   filas: Array<{ actualizadoEn?: string | null; eliminadoEn?: string | null }>,
   cursorPrevio: string | null,
+  opciones?: { truncado?: boolean },
 ): string | null {
-  let maxCambio = 0
+  const marcas: number[] = []
   for (const f of filas) {
     const t = Date.parse(f.actualizadoEn || f.eliminadoEn || '')
-    if (!Number.isNaN(t) && t > maxCambio) maxCambio = t
+    if (!Number.isNaN(t)) marcas.push(t)
   }
-  if (maxCambio <= 0) return cursorPrevio
-  return new Date(maxCambio).toISOString()
+  if (marcas.length === 0) return cursorPrevio
+
+  const maxCambio = Math.max(...marcas)
+
+  /*
+   * Tanda COMPLETA: el cursor es la marca más alta recibida.
+   */
+  if (!opciones?.truncado) return new Date(maxCambio).toISOString()
+
+  /*
+   * Tanda TRUNCADA: hay que dejar fuera el último grupo de marcas iguales.
+   *
+   * El servidor ordena por `actualizadoEn` ascendente y la consulta siguiente
+   * pide lo ESTRICTAMENTE posterior al cursor. Si la tanda se cortó en medio
+   * de un grupo de filas que comparten la misma marca, poner el cursor en esa
+   * marca descartaría para siempre las del grupo que no cupieron.
+   *
+   * Dejando el cursor en la marca anterior, ese grupo se vuelve a pedir
+   * entero. Repetirlo no cuesta nada: guardar es idempotente —se escribe por
+   * id— y lo que ya estaba se sobreescribe con lo mismo.
+   */
+  const anteriores = marcas.filter((t) => t < maxCambio)
+  if (anteriores.length === 0) {
+    /*
+     * TODA la tanda comparte una sola marca y encima se truncó: no se puede
+     * avanzar sin perder filas. Se conserva el cursor previo, que repetirá la
+     * misma ventana. Es un estancamiento, pero visible -la copia queda
+     * marcada como parcial- y no una pérdida silenciosa.
+     */
+    return cursorPrevio
+  }
+  return new Date(Math.max(...anteriores)).toISOString()
 }
 
 export function separarBorrados<T extends { id?: string; eliminadoEn?: string | null }>(
@@ -690,6 +721,14 @@ export const syncManager = {
        */
       const LIMITE = 100
       let todasLasFilas: (Cliente & { eliminadoEn?: string | null; actualizadoEn?: string })[] = []
+      /*
+       * Si la descarga se corta en la salvaguarda de paginas, la copia queda
+       * PARCIAL y el cursor no puede avanzar: la siguiente sincronizacion
+       * preguntaria por lo cambiado despues de este momento y los clientes
+       * que no cupieron no volverian a pedirse nunca. La base de desarrollo
+       * tiene 5.024 clientes y la salvaguarda corta en 2.000.
+       */
+      let truncado = false
 
       if (incremental) {
         // Incremental paginado: pedir páginas del delta hasta agotarlo
@@ -708,7 +747,10 @@ export const syncManager = {
           if (filas.length < LIMITE) break
           pagina++
           if (pagina > 20) {
-            logger.warn(`[Offline Sync] Incremental detenido en página ${pagina} (límite de seguridad)`)
+            truncado = true
+            logger.warn(
+              `[Offline Sync] Incremental de clientes detenido en pagina ${pagina}: queda PARCIAL y el cursor no avanza para no descartar el resto.`,
+            )
             break
           }
         }
@@ -730,7 +772,10 @@ export const syncManager = {
           pagina++
           // Salvaguarda: nunca más de 20 páginas (2.000 clientes) en un sync
           if (pagina > 20) {
-            logger.warn(`[Offline Sync] Detenido en página ${pagina} (límite de seguridad)`)
+            truncado = true
+            logger.warn(
+              `[Offline Sync] Descarga completa de clientes detenida en pagina ${pagina}: queda PARCIAL.`,
+            )
             break
           }
         }
@@ -763,12 +808,24 @@ export const syncManager = {
        * El cursor va DENTRO de la misma transacción que los registros, no en
        * una llamada posterior: ver `cursorIncremental`.
        */
+      /*
+       * Los mismos tres casos que en creditos: ver `cursorIncremental` y
+       * `saveManyConBorrados`. El `undefined` del ultimo es «ahora»; el `null`
+       * del truncado es «no avanzar».
+       */
+      const cursorNuevo = incremental
+        ? cursorIncremental(todasLasFilas, desde, { truncado })
+        : truncado
+          ? null
+          : undefined
+
       await offlineStore.saveManyConBorrados(
         'clientes',
         clientes,
         borradosIds,
         !incremental,
-        incremental ? cursorIncremental(todasLasFilas, desde) : null,
+        cursorNuevo,
+        truncado,
       )
       if (borradosIds.length > 0) {
         logger.log(`[Offline Sync] ${borradosIds.length} clientes eliminados se quitaron de la copia local.`)
@@ -878,9 +935,20 @@ export const syncManager = {
        */
       const { vivos: vivosRaw, borradosIds } = separarBorrados(prestamosRaw)
 
-      if (prestamosRaw.length >= PRESTAMOS_MAXIMOS) {
+      /*
+       * ¿Se corto la descarga en el tope?
+       *
+       * Importa mas de lo que parecia. Antes esto solo avisaba por el log y
+       * luego se guardaba avanzando el cursor igual, asi que los creditos que
+       * no cupieron NO se volvian a pedir nunca: la siguiente sincronizacion
+       * preguntaba por lo cambiado despues de ese momento. Con unos 8.000
+       * creditos en la base y el tope en 5.000, eso dejaba miles fuera de
+       * forma permanente.
+       */
+      const truncado = prestamosRaw.length >= PRESTAMOS_MAXIMOS
+      if (truncado) {
         logger.warn(
-          `[Offline Sync] La copia local llego al techo de ${PRESTAMOS_MAXIMOS} creditos; puede faltar cartera sin conexion.`,
+          `[Offline Sync] La copia local llego al techo de ${PRESTAMOS_MAXIMOS} creditos: queda PARCIAL y el cursor no avanza para no descartar el resto.`,
         )
       }
 
@@ -910,12 +978,32 @@ export const syncManager = {
        * quedaba por debajo del cursor y no llegaba nunca a la copia local.
        * El cobrador abria ese credito sin señal y le faltaba la cuota.
        */
+      /*
+       * El cursor, con los tres casos separados:
+       *
+       *   incremental y completo  -> la marca mas alta recibida;
+       *   incremental y truncado  -> la marca anterior al ultimo grupo, para
+       *                              que ese grupo se vuelva a pedir entero;
+       *   completo y truncado     -> `null`, o sea NO AVANZAR: la descarga
+       *                              completa no viene ordenada por
+       *                              `actualizadoEn`, asi que lo recibido no
+       *                              es un prefijo y cualquier cursor sacado
+       *                              de ahi se saltaria filas viejas;
+       *   completo y entero       -> `undefined`, o sea «ahora».
+       */
+      const cursorNuevo = incremental
+        ? cursorIncremental(prestamosRaw, desde, { truncado })
+        : truncado
+          ? null
+          : undefined
+
       await offlineStore.saveManyConBorrados(
         'prestamos',
         prestamosFiltrados,
         borradosIds,
         !incremental,
-        incremental ? cursorIncremental(prestamosRaw, desde) : null,
+        cursorNuevo,
+        truncado,
       )
       if (borradosIds.length > 0) {
         logger.log(`[Offline Sync] ${borradosIds.length} creditos borrados se quitaron de la copia local.`)
