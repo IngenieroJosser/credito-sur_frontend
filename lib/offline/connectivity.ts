@@ -32,6 +32,30 @@ let lastResult: boolean =
   typeof navigator !== 'undefined' ? navigator.onLine : true;
 
 /**
+ * El ping que está en el aire ahora mismo, si hay uno.
+ *
+ * ── Por qué hace falta, medido ────────────────────────────────────────────
+ *
+ * La caché de 10 segundos se marcaba DESPUÉS del `await`, así que no servía
+ * para las llamadas concurrentes: tres componentes que montan en el mismo tick
+ * leen `lastCheckAt` antes de que ninguna haya contestado, las tres ven la
+ * caché vencida y las tres piden.
+ *
+ * Medido con Playwright sobre un `build` de producción, contando las
+ * peticiones de la pantalla de inicio de los SIETE roles: `GET /health` sale
+ * **3 veces en cada uno**, siempre tres. No es una intermitencia.
+ *
+ * Y el cupo importa: el límite es de 300 peticiones por minuto y POR IP
+ * (`rate-limit.guard.ts`), que en una oficina es la IP de todos. Dos de cada
+ * tres de esos pings se gastaban en preguntar lo mismo.
+ *
+ * Compartir la promesa en vuelo da la MISMA respuesta a quien llegue mientras
+ * está en el aire: no cambia ningún resultado, solo deja de preguntarlo tres
+ * veces.
+ */
+let pingEnVuelo: Promise<boolean> | null = null;
+
+/**
  * Verifica conectividad real con internet (no solo onLine).
  * Cachea el resultado 10 segundos para evitar exceso de requests.
  */
@@ -53,6 +77,16 @@ export async function checkRealConnectivity(): Promise<boolean> {
     return lastResult;
   }
 
+  // Ya hay uno preguntando: se espera su respuesta en vez de abrir otro.
+  if (pingEnVuelo) return pingEnVuelo;
+
+  pingEnVuelo = pingear().finally(() => {
+    pingEnVuelo = null;
+  });
+  return pingEnVuelo;
+}
+
+async function pingear(): Promise<boolean> {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), PING_TIMEOUT_MS);
@@ -84,6 +118,11 @@ export async function checkRealConnectivity(): Promise<boolean> {
  */
 export async function checkRealConnectivityForce(): Promise<boolean> {
   lastCheckAt = 0; // Invalidar cache
+  /*
+   * También el ping en vuelo: quien fuerza un re-chequeo al reconectar quiere
+   * una respuesta nueva, no la del ping que empezó cuando no había red.
+   */
+  pingEnVuelo = null;
   return checkRealConnectivity();
 }
 
