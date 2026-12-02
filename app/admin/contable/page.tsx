@@ -35,6 +35,12 @@ import { usuariosService, type Usuario } from '@/services/usuarios-service';
 import { getBogotaDateKey, normalizeDateKey } from '@/lib/rutas-core'
 import { mensajeDeHistorialVacio } from '@/lib/historial-vacio'
 import {
+  mapMovimientoLedger,
+  mapMovimientoLedgerResultado,
+  type MovimientoContable,
+  type OrigenMovimientoContable,
+} from '@/lib/contabilidad-ledger'
+import {
   esCuotaInicialContable,
   esEgresoOperativoContable,
   esIngresoContableGeneral,
@@ -131,34 +137,7 @@ type CajaWithRutas = Caja & {
 // como solo CUADRADA|DESCUADRADA cuando el backend tambien manda PENDIENTE.
 type HistorialCierre = CierreHistorialItem
 
-type OrigenMovimientoContable = 'TODOS' | 'EMPRESA' | 'COBRADOR' | 'CLIENTE' | 'SISTEMA'
-
 // Cada movimiento de dinero que entra o sale
-interface MovimientoContable {
-  id: string
-  numero?: string // TRX-IN... TRX-OUT...
-  fecha: string
-  concepto: string
-  tipo: 'INGRESO' | 'EGRESO' | 'TRANSFERENCIA' | 'DEUDA_COBRADOR'
-  monto: number
-  categoria: string // Ej: 'Transporte', 'Papelería', 'Aporte Capital'
-  responsable: string
-  origen: Exclude<OrigenMovimientoContable, 'TODOS'> // Quién generó el movimiento
-  estado: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO'
-  referencia?: string // Número de recibo, factura, etc.
-  rutaId?: string
-  cajaId: string
-  cajaOrigenId?: string
-  tipoReferencia?: string
-  referenciaId?: string
-  caja?: string
-  accountCode?: string
-  accountName?: string
-  direction?: 'IN' | 'OUT'
-  impactoCaja?: number
-  origenGestion?: string | null
-  fechaOperativaRuta?: string | null
-}
 
 // Resumen general para los indicadores de arriba (KPIs)
 interface ResumenFinanciero {
@@ -242,50 +221,6 @@ const mapTransaccion = (t: ApiTransaccion): MovimientoContable => {
   }
 }
 
-const mapMovimientoLedger = (m: ApiMovimientoLedger): MovimientoContable => {
-  const impactoCaja = Number(m.impactoCaja || 0)
-  const tipoLedger = String(m.tipo || '').toUpperCase()
-  const esVentaArticulo = tipoLedger === 'VENTA_ARTICULO'
-  const esVentaArticuloFinanciada = esVentaArticulo && impactoCaja === 0
-  const tipo: MovimientoContable['tipo'] =
-    tipoLedger === 'CONSOLIDACION' || tipoLedger === 'TRANSFERENCIA' || esVentaArticuloFinanciada
-      ? 'TRANSFERENCIA'
-      : impactoCaja < 0
-        ? 'EGRESO'
-        : 'INGRESO'
-  const montoCaja = Math.abs(impactoCaja)
-  const montoContable = Math.abs(Number(m.totalDebito || m.totalCredito || 0))
-
-  return {
-    id: m.id,
-    numero: m.referenciaId,
-    fecha: m.fecha,
-    concepto: esVentaArticuloFinanciada
-      ? `Venta de artículo financiado — ${m.descripcion || 'asiento contable sin entrada de caja'}`
-      : m.descripcion || m.tipo,
-    tipo,
-    monto: esVentaArticulo ? montoCaja : Math.abs(impactoCaja || montoContable),
-    categoria: esVentaArticuloFinanciada ? 'Asiento contable de venta' : (m.accountName || m.tipo || 'GENERAL'),
-    responsable: m.creadoPorId || 'Sistema',
-    origen: tipoLedger === 'PAGO'
-      ? 'CLIENTE'
-      : tipoLedger === 'CONSOLIDACION' || tipoLedger === 'TRANSFERENCIA'
-        ? 'COBRADOR'
-        : 'EMPRESA',
-    estado: 'APROBADO',
-    referenciaId: m.referenciaId,
-    tipoReferencia: m.tipo,
-    cajaId: m.cajaId || m.lineas.find((linea) => linea.cajaId)?.cajaId || '',
-    caja: m.caja || m.lineas.find((linea) => linea.caja)?.caja || undefined,
-    accountCode: m.accountCode || undefined,
-    accountName: m.accountName || undefined,
-    direction: m.direction,
-    impactoCaja,
-    origenGestion: m.origenGestion || null,
-    fechaOperativaRuta: m.fechaOperativaRuta || null,
-  }
-}
-
 const esMovimientoPagoRegularizado = (m: Pick<MovimientoContable, 'origenGestion' | 'tipoReferencia'> | ApiMovimientoLedger) => {
   // El parametro acepta dos formas y NO comparten todos los campos: el
   // `Pick<MovimientoContable, ...>` no trae `tipo`. Se comprueba con `in` en vez de
@@ -306,35 +241,6 @@ const formatFechaOperativaRuta = (fecha?: string | null) => {
     month: 'short',
     year: 'numeric',
   })
-}
-
-const mapMovimientoLedgerResultado = (m: ApiMovimientoLedger, tipoResultado: 'INGRESO' | 'EGRESO'): MovimientoContable => {
-  const prefix = tipoResultado === 'INGRESO' ? '3.' : '4.'
-  const lineasResultado = (m.lineas || []).filter((linea) =>
-    linea.accountCode.startsWith(prefix) &&
-    (tipoResultado !== 'INGRESO' || !linea.accountCode.startsWith('3.4')),
-  )
-  const montoResultado = lineasResultado.reduce((acc, linea) => {
-    const debito = Number(linea.debitAmount || 0)
-    const credito = Number(linea.creditAmount || 0)
-    return acc + (tipoResultado === 'INGRESO' ? credito - debito : debito - credito)
-  }, 0)
-  const cuentaResultado = lineasResultado.find((linea) =>
-    tipoResultado === 'INGRESO'
-      ? Number(linea.creditAmount) > Number(linea.debitAmount)
-      : Number(linea.debitAmount) > Number(linea.creditAmount),
-  ) ?? lineasResultado[0]
-  const base = mapMovimientoLedger(m)
-
-  return {
-    ...base,
-    tipo: tipoResultado,
-    monto: Math.max(0, montoResultado),
-    accountCode: cuentaResultado?.accountCode,
-    accountName: cuentaResultado?.accountName,
-    categoria: cuentaResultado?.accountName || base.categoria,
-    tipoReferencia: m.tipo,
-  }
 }
 
 const esPagoClienteEnPanelContable = (m: Pick<MovimientoContable, 'tipoReferencia'> | ApiMovimientoLedger) => {
@@ -504,8 +410,6 @@ const ModuloContableContent = () => {
   // Estados para Paginación de Listas Locales (Máximo 3 por vista)
   const [currentPageMovimientos, setCurrentPageMovimientos] = useState(0)
   const [currentPageArqueos, setCurrentPageArqueos] = useState(0)
-
-
 
   // Usuarios del sistema para asignar responsables
   const [usuariosList, setUsuariosList] = useState<Usuario[]>([])
@@ -1073,8 +977,6 @@ const ModuloContableContent = () => {
     return cumpleBusqueda && cumpleTipo && cumpleOrigen && cumpleEstado && cumpleRuta
   })
 
-
-
   const [creandoCaja, setCreandoCaja] = useState(false)
 
   const handleCrearCaja = async () => {
@@ -1178,8 +1080,6 @@ const ModuloContableContent = () => {
     if (typeof document === 'undefined') return null
     return createPortal(node, document.body)
   }
-
-
 
   const tonoMovimiento = movimientoSeleccionado?.tipo === 'INGRESO' ? 'menta'
     : movimientoSeleccionado?.tipo === 'EGRESO' ? 'rosa'
@@ -1893,8 +1793,6 @@ const ModuloContableContent = () => {
         </section>
         </div>
 
-
-
         {showCrearCajaModal && renderInPortal(
           <div className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none" onClick={() => setShowCrearCajaModal(false)}>
             <div className="w-full max-w-xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -2155,7 +2053,6 @@ const ModuloContableContent = () => {
           />
         )}
 
-
         {showVerMovimientoModal && movimientoSeleccionado && renderInPortal(
           <div className={FONDO_HOJA_MODAL} style={{ zIndex: capaMovimiento }} onClick={(e) => fondoMovimiento(e, false)}>
             <div ref={refMovimiento} {...propsMovimiento} aria-labelledby="titulo-detalle-movimiento"
@@ -2315,7 +2212,6 @@ const ModuloContableContent = () => {
             </div>
           </div>
         )}
-
 
         {showVerCajaModal && cajaSeleccionada && renderInPortal(
           <div className={FONDO_HOJA_MODAL} style={{ zIndex: capaCaja }} onClick={(e) => fondoCaja(e, showDetalleModal)}>
@@ -2553,8 +2449,6 @@ const ModuloContableContent = () => {
                  )}
               </div>
 
-
-
               <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end">
 
                 <button
@@ -2665,7 +2559,6 @@ const ModuloContableContent = () => {
                                         .reduce((acc, m) => acc + m.monto, 0)
                                       return ingresos - egresos
                                     })()
-
 
                                     return formatCurrency(total);
                                  })()}
@@ -3195,6 +3088,4 @@ const ModuloContablePage = () => {
 }
 
 export default ModuloContablePage
-
-
 

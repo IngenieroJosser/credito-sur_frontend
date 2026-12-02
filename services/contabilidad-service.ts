@@ -122,7 +122,18 @@ export interface MovimientoLedger {
     accountName: string
     debitAmount: number
     creditAmount: number
-    cajaId?: string
+    /*
+     * NULL cuando la linea no toca ninguna caja, que es lo normal en las
+     * cuentas de resultado y de cartera.
+     *
+     * Estaba declarado `cajaId?: string`, o sea opcional pero nunca nulo,
+     * mientras el backend devuelve `line.cajaId` tal cual y esa columna es
+     * nullable. El dato llegaba como `null` y el tipo decia que eso no podia
+     * pasar: nadie lo notaba porque todo lo que lo lee usa `?.` o lo compara
+     * con un id, pero cualquier codigo nuevo que confiara en el tipo se
+     * equivocaria.
+     */
+    cajaId?: string | null
     caja?: string | null
     direction?: 'IN' | 'OUT' | null
   }>
