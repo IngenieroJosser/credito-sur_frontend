@@ -9,6 +9,12 @@ import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 
 import Paginador from '@/components/ui/Paginador'
 import PanelDeError from '@/components/ui/PanelDeError'
+import {
+  bandaDeMora,
+  claveDeBandaParaBackend,
+  nivelDeMoraDeCliente,
+  type BandaDeMora,
+} from '@/lib/clasificacion-de-mora'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNotification } from '@/components/providers/NotificationProvider'
 import { clientesService, Cliente, RespuestaClientes } from '@/services/clientes-service'
@@ -233,7 +239,7 @@ export default function ClientesFeature({
    * en el backend (filtran por diasMora de cada fila) y siguen aplicándose
    * en local sobre lo que el backend devolvió.
    */
-  const refetch = useCallback(async (filtrosRemotos?: { search?: string; ruta?: string | null; nivelRiesgo?: string }) => {
+  const refetch = useCallback(async (filtrosRemotos?: { search?: string; ruta?: string | null; nivelRiesgo?: string; bandaMora?: string }) => {
     // Solo se muestra el esqueleto si no hay nada en pantalla; en un refresco de
     // fondo con datos ya visibles haria parpadear la tabla.
     setClientes((actuales) => {
@@ -245,6 +251,7 @@ export default function ClientesFeature({
         search: filtrosRemotos?.search || undefined,
         ruta: filtrosRemotos?.ruta || undefined,
         nivelRiesgo: filtrosRemotos?.nivelRiesgo || undefined,
+        bandaMora: filtrosRemotos?.bandaMora || undefined,
       })
       // Una respuesta vacia es una respuesta valida: puede que de verdad no haya
       // clientes. Antes se exigia length > 0 y al borrarlos todos se caia al
@@ -342,11 +349,20 @@ export default function ClientesFeature({
    * jamás los encontraría. Al cambiar cualquiera de los tres, se vuelve a
    * pedir la lista con los parámetros al backend (debounce 300ms).
    *
-   * Las bandas de mora (AL_DIA, LEVE...) no viajan: el backend no tiene ese
-   * criterio y siguen aplicándose en local sobre lo que devolvió la consulta.
+   * Las bandas de mora (AL_DIA, LEVE...) TAMBIEN viajan desde que el backend
+   * las evalúa en SQL y antes de paginar. Antes se aplicaban aquí sobre los
+   * 100 recibidos: un cliente crítico en la posición 101 no aparecía nunca al
+   * filtrar por «Crítico», mientras la tarjeta de indicadores sí lo contaba
+   * porque esa se calcula sobre el scope completo. La cifra y la lista decían
+   * cosas distintas.
+   *
+   * `LISTA_NEGRA` y `PENDIENTE` siguen por su propio camino: no son bandas de
+   * mora. La primera es una decisión del negocio sobre el cliente y la segunda
+   * un estado de aprobación.
    */
   const filtroRemotoActivo = useRef(false)
   const riesgoRemoto = filterRiesgo === 'LISTA_NEGRA' ? 'LISTA_NEGRA' : ''
+  const bandaRemota = claveDeBandaParaBackend(filterRiesgo) ?? ''
 
   /*
    * Los refrescos de fondo conservan los filtros que la persona tiene puestos.
@@ -368,6 +384,7 @@ export default function ClientesFeature({
     search: '',
     ruta: null as string | null,
     nivelRiesgo: '',
+    bandaMora: '',
   })
 
   useEffect(() => {
@@ -375,8 +392,9 @@ export default function ClientesFeature({
       search: searchTerm.trim(),
       ruta: filterRuta,
       nivelRiesgo: riesgoRemoto,
+      bandaMora: bandaRemota,
     }
-  }, [searchTerm, filterRuta, riesgoRemoto])
+  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota])
 
   const refrescarEnSegundoPlano = useCallback(() => {
     const f = filtrosVigentes.current
@@ -384,6 +402,7 @@ export default function ClientesFeature({
       search: f.search || undefined,
       ruta: f.ruta || undefined,
       nivelRiesgo: f.nivelRiesgo || undefined,
+      bandaMora: f.bandaMora || undefined,
     })
   }, [refetch])
 
@@ -411,10 +430,11 @@ export default function ClientesFeature({
         search: searchTerm.trim() || undefined,
         ruta: filterRuta || undefined,
         nivelRiesgo: riesgoRemoto || undefined,
+        bandaMora: bandaRemota || undefined,
       })
     }, 300)
     return () => clearTimeout(timer)
-  }, [searchTerm, filterRuta, riesgoRemoto, refetch])
+  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota, refetch])
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [clientToDelete, setClientToDelete] = useState<Cliente | null>(null)
@@ -433,13 +453,25 @@ export default function ClientesFeature({
     return value
   }
 
-  const calcularNivelMora = (dias: number) => {
-    if (dias >= 8) return 'critico'
-    if (dias >= 5) return 'moderado'
-    if (dias >= 3) return 'precaucion'
-    if (dias >= 1) return 'leve'
-    return 'bajo'
-  }
+  /*
+   * La banda de mora la decide el SERVIDOR.
+   *
+   * Aquí había una copia de la escala -`dias >= 8`, `>= 5`, `>= 3`, `>= 1`-
+   * mientras el SQL de las tarjetas tenía los mismos cortes escritos otra
+   * vez. Tres copias de los mismos cuatro números, y nada que impidiera que
+   * una se moviera sola: era exactamente lo que hacía imposible contestar si
+   * el alto riesgo empieza a los cinco días o a los ocho.
+   *
+   * `GET /clients` devuelve ahora `nivelMora` ya clasificado.
+   * `nivelDeMoraDeCliente` lo lee, y solo si no viene -la copia sin conexión,
+   * bajada antes de que el backend lo mandara- cae a la escala espejo de
+   * `lib/clasificacion-de-mora.ts`.
+   */
+  const nivelMoraDe = (cliente: ClienteAdmin) =>
+    nivelDeMoraDeCliente({
+      nivelMora: (cliente as { nivelMora?: string | null }).nivelMora,
+      diasMora: getDiasMoraOrNull(cliente),
+    })
 
   /*
    * El color y el nombre del nivel salen de `lib/display-labels`.
@@ -519,8 +551,8 @@ export default function ClientesFeature({
 
     if (cliente.nivelRiesgo === 'LISTA_NEGRA') return 'LISTA_NEGRA'
 
-    switch (calcularNivelMora(getDiasMoraCliente(cliente))) {
-      case 'bajo':
+    switch (nivelMoraDe(cliente)) {
+      case 'minimo':
         return 'AL_DIA'
       case 'leve':
         return 'LEVE'
@@ -579,7 +611,16 @@ export default function ClientesFeature({
   const totalClientesMora = useMemo(() => clientes.filter(esMora).length, [clientes])
   const totalClientesVencidas = useMemo(() => clientes.filter(esVencida).length, [clientes])
 
-  const filteredClientes = clientes.filter((cliente) => {
+  /*
+   * Memorizada a proposito.
+   *
+   * Era un `.filter` suelto en el cuerpo del componente, asi que se recorria
+   * la lista entera en CADA render -y de ella cuelgan las tarjetas, la
+   * paginacion y la tabla-. Con el filtro de banda viajando al backend, el
+   * compilador de reglas de hooks ademas avisa de que una dependencia asi
+   * puede cambiar por debajo del memo que la consume.
+   */
+  const filteredClientes = useMemo(() => clientes.filter((cliente) => {
     const matchesSearch =
       `${cliente.nombres || ''} ${cliente.apellidos || ''}`
         .toLowerCase()
@@ -597,7 +638,7 @@ export default function ClientesFeature({
           : esVencida(cliente)
 
     return matchesSearch && matchesRiesgo && matchesRuta && matchesEstado
-  })
+  }), [clientes, searchTerm, filterRiesgo, filterRuta, filterEstadoCuenta, diasMoraByClientId])
 
   const stats = useMemo(() => {
     const base = Array.isArray(filteredClientes) ? filteredClientes : []
@@ -615,23 +656,33 @@ export default function ClientesFeature({
      *
      * `total` siempre usa el recuento real del backend: 143, no base.length.
      */
+    /*
+     * El respaldo local agrupa con `bandaDeMora`, no con umbrales escritos
+     * aquí.
+     *
+     * Antes esto decía `d >= 1 && d <= 4` y `getDias(c) >= 5`: la CUARTA copia
+     * de los mismos cortes, después del SQL del backend, el clasificador del
+     * componente y el filtro. Si el negocio moviera un umbral, las tarjetas
+     * del modo sin conexión seguirían contando con el viejo y nadie lo notaría
+     * hasta comparar dos pantallas.
+     */
+    const cuantosEn = (banda: BandaDeMora) =>
+      base.filter((c) => bandaDeMora(getDias(c)) === banda).length
+
     const buenEstado =
       estadisticasBackend?.sinMora != null
         ? estadisticasBackend.sinMora
-        : base.filter((c) => getDias(c) <= 0).length
+        : cuantosEn('sinMora')
 
     const riesgoMedio =
       estadisticasBackend?.riesgoMedio != null
         ? estadisticasBackend.riesgoMedio
-        : base.filter((c) => {
-            const d = getDias(c)
-            return d >= 1 && d <= 4
-          }).length
+        : cuantosEn('riesgoMedio')
 
     const altoRiesgo =
       estadisticasBackend?.altoRiesgo != null
         ? estadisticasBackend.altoRiesgo
-        : base.filter((c) => getDias(c) >= 5).length
+        : cuantosEn('altoRiesgo')
 
     return {
       total: estadisticasBackend?.total ?? base.length,
@@ -901,6 +952,9 @@ export default function ClientesFeature({
                     const isPending = estadoDeEnvio !== null
                     const diasMoraUI = getDiasMoraCliente(cliente)
                     const diasMoraConocidos = getDiasMoraOrNull(cliente)
+                    // La banda, una vez por fila. El `null` es el que decide si se pinta
+                    // «Calculando…» en vez de un «Al dia» inventado.
+                    const nivelMoraUI = nivelMoraDe(cliente)
                     const estadoCuenta = getEstadoCuentaFiltro(cliente)
                     return (
                       <tr
@@ -977,7 +1031,7 @@ export default function ClientesFeature({
                               >
                                 Lista Negra
                               </div>
-                            ) : diasMoraConocidos === null ? (
+                            ) : nivelMoraUI === null ? (
                               // Aún no se sabe la mora: estado neutro, no "Al día".
                               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border border-slate-200 text-slate-500 bg-slate-50">
                                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-slate-400" />
@@ -985,9 +1039,9 @@ export default function ClientesFeature({
                               </div>
                             ) : (
                               <div
-                                className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border ${getEstadoMoraColor(calcularNivelMora(diasMoraUI))}`}
+                                className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border ${getEstadoMoraColor(nivelMoraUI)}`}
                               >
-                                {getEstadoMoraLabel(calcularNivelMora(diasMoraUI))}
+                                {getEstadoMoraLabel(nivelMoraUI)}
                               </div>
                             )}
                           </div>
@@ -1153,6 +1207,9 @@ export default function ClientesFeature({
                 diasMoraByClientId[String(cliente?.id || '')] ?? cliente?.diasMora ?? 0,
               )
               const diasMoraConocidos = getDiasMoraOrNull(cliente)
+              // La banda, una vez por fila. El `null` es el que decide si se pinta
+              // «Calculando…» en vez de un «Al dia» inventado.
+              const nivelMoraUI = nivelMoraDe(cliente)
               return (
                 <div
                   key={cliente.id || `client-${index}`}
@@ -1207,21 +1264,21 @@ export default function ClientesFeature({
                         'px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1',
                         isPending
                           ? 'bg-amber-200/50 text-amber-700'
-                          : diasMoraConocidos === null
+                          : nivelMoraUI === null
                             ? 'bg-slate-50 text-slate-500'
-                            : getEstadoMoraColor(calcularNivelMora(diasMoraUI)),
+                            : getEstadoMoraColor(nivelMoraUI),
                       )}
                     >
                       {isPending ? (
                         'PENDIENTE'
-                      ) : diasMoraConocidos === null ? (
+                      ) : nivelMoraUI === null ? (
                         // Aún no se conoce la mora: neutro, no "Al día".
                         <>
                           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-slate-400" />
                           Calculando…
                         </>
                       ) : (
-                        getEstadoMoraLabel(calcularNivelMora(diasMoraUI))
+                        getEstadoMoraLabel(nivelMoraUI)
                       )}
                     </div>
                   </div>

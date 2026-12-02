@@ -225,19 +225,69 @@ export const resolveRiesgoObligacion = (params: {
   let riesgoPorTiempo: string | null = null
 
   if (estadoCalculado === 'en_mora') {
-    const dias = diasMora || 0
-    const cuotas = cuotasVencidas || 0
-
-    if (dias >= 15 || cuotas >= 5) riesgoPorTiempo = 'LISTA_NEGRA'
-    else if (dias >= 8 || cuotas >= 3) riesgoPorTiempo = 'ROJO'
-    else if (dias >= 4 || cuotas >= 2) riesgoPorTiempo = 'PRECAUCION'
-    else if (dias >= 1 || cuotas >= 1) riesgoPorTiempo = 'LEVE'
+    // La tabla vive en `nivelDePrioridadDeCobranza`, una sola vez.
+    riesgoPorTiempo = nivelDePrioridadDeCobranza(diasMora, cuotasVencidas)
   }
 
   // Devolver el más severo
   const riesgoFinal = maxRisk(riesgoFuente, riesgoPorRatio, riesgoPorTiempo)
 
   return riesgoFinal
+}
+
+/**
+ * La PRIORIDAD DE COBRANZA de una obligación, por días y cuotas vencidas.
+ *
+ * ── Qué mide, y qué no ────────────────────────────────────────────────────
+ *
+ * No es la mora operativa —esa son solo días, y vive en
+ * `lib/clasificacion-de-mora.ts`— ni el riesgo crediticio del cliente, que
+ * sale del puntaje. Esta escala combina los DÍAS con el NÚMERO de cuotas
+ * impagas, porque tres cuotas de dos días atrasadas no son lo mismo que una
+ * de ocho aunque la mora en días sea menor. Es a quién hay que ir a ver
+ * primero.
+ *
+ *     días ≥ 15  o  cuotas ≥ 5   →  LISTA_NEGRA
+ *     días ≥  8  o  cuotas ≥ 3   →  ROJO
+ *     días ≥  4  o  cuotas ≥ 2   →  PRECAUCION
+ *     días ≥  1  o  cuotas ≥ 1   →  LEVE  (ver la opción de abajo)
+ *     sin mora                   →  null
+ *
+ * ── Por qué está aquí y no escrita dos veces ──────────────────────────────
+ *
+ * Esta tabla estaba en este archivo y OTRA VEZ dentro de
+ * `CuentasMoraFeature`, y las dos copias diferían en la última fila: aquí
+ * `LEVE`, allá `ROJO`. Con las etiquetas de esa pantalla —donde `ROJO` se lee
+ * «Moderado»— la suya decía que cualquier mora es al menos moderada, y su
+ * comentario lo decía explícitamente, así que no era un descuido: era una
+ * política distinta escondida en una copia.
+ *
+ * ── La opción `escalarMoraMinima` ─────────────────────────────────────────
+ *
+ * Esa diferencia NO se resuelve aquí, porque es una decisión del negocio:
+ * ¿un día de atraso con una cuota es «leve» o ya merece atención? Lo que sí
+ * se arregla es que estuviera implícita. Cada pantalla dice cuál quiere, con
+ * un nombre, y la tabla vive una sola vez.
+ *
+ * `false` (por omisión) es lo que hacía este archivo, y es lo que ven las
+ * pantallas de ruta del cobrador. `true` es lo que hacía la pantalla de
+ * cuentas en mora, que mira exclusivamente cartera ya atrasada.
+ */
+export function nivelDePrioridadDeCobranza(
+  diasMora: number | null | undefined,
+  cuotasVencidas: number | null | undefined,
+  opciones?: { escalarMoraMinima?: boolean },
+): 'LISTA_NEGRA' | 'ROJO' | 'PRECAUCION' | 'LEVE' | null {
+  const dias = Number(diasMora) || 0
+  const cuotas = Number(cuotasVencidas) || 0
+
+  if (dias >= 15 || cuotas >= 5) return 'LISTA_NEGRA'
+  if (dias >= 8 || cuotas >= 3) return 'ROJO'
+  if (dias >= 4 || cuotas >= 2) return 'PRECAUCION'
+  if (dias >= 1 || cuotas >= 1) {
+    return opciones?.escalarMoraMinima ? 'ROJO' : 'LEVE'
+  }
+  return null
 }
 
 /**

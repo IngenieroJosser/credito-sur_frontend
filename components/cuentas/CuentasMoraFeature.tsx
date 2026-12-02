@@ -15,6 +15,7 @@
  */
 
 import { nivelMoraBadgeClasses } from '@/lib/display-labels'
+import { nivelDePrioridadDeCobranza } from '@/lib/rutas/riesgo-obligacion'
 import { useState, useEffect, useCallback } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { usePageFocusRefresh } from '@/hooks/usePageFocusRefresh'
@@ -109,17 +110,33 @@ const NIVEL_LABEL: Record<NivelMoraKey, string> = {
 
 const NIVELES_MORA: NivelMoraKey[] = ['VERDE', 'LEVE', 'PRECAUCION', 'ROJO', 'LISTA_NEGRA']
 
+/**
+ * El nivel de una cuenta en mora: la prioridad de cobranza, con los nombres
+ * de esta pantalla.
+ *
+ * ── Qué cambió ────────────────────────────────────────────────────────────
+ *
+ * Esta función tenía la tabla de días y cuotas escrita a mano, y
+ * `lib/rutas/riesgo-obligacion.ts` tenía la MISMA tabla, con una diferencia
+ * en la última fila: aquí `ROJO` y allá `LEVE`. Con las etiquetas de esta
+ * pantalla —`ROJO` se lee «Moderado»— la de aquí decía que cualquier mora es
+ * al menos moderada, y el comentario lo decía explícitamente. O sea que no
+ * era un descuido: era una política distinta escondida en una copia.
+ *
+ * Ahora la tabla vive una sola vez y la diferencia es una opción con nombre,
+ * `escalarMoraMinima`. Esta pantalla mira exclusivamente cartera ya
+ * atrasada, así que la pide: un día de atraso aquí no se lee como «leve».
+ *
+ * `VERDE` —«Mínimo»— es lo que corresponde cuando no hay mora: la función
+ * compartida devuelve `null` y aquí eso se traduce.
+ */
 function calcularNivelMora(cuenta: CuentaMora): NivelMoraKey {
-  // Calcular riesgo basado en días y cuotas vencidas (sin monto vencido acumulado)
-  const dias = cuenta.diasMora || 0
-  const cuotas = cuenta.cuotasVencidas || 0
-
-  // Criterios más estrictos para cuentas en mora
-  if (dias >= 15 || cuotas >= 5) return 'LISTA_NEGRA'
-  if (dias >= 8 || cuotas >= 3) return 'ROJO'
-  if (dias >= 4 || cuotas >= 2) return 'PRECAUCION'
-  if (dias >= 1 || cuotas >= 1) return 'ROJO' // Cualquier mora es al menos moderado
-  return 'VERDE'
+  const nivel = nivelDePrioridadDeCobranza(
+    cuenta.diasMora,
+    cuenta.cuotasVencidas,
+    { escalarMoraMinima: true },
+  )
+  return nivel ?? 'VERDE'
 }
 
 /*
@@ -200,10 +217,19 @@ function GracePeriodBadge({ fechaVencimiento, montoMora, fechaProrroga, diasPror
   }
 
   if (!fechaVencimiento || montoMora <= 0) return null
-  const dias = diasRestantesGracia(fechaVencimiento)
-  if (dias === null) return null
+  /*
+   * Días que FALTAN, no de mora.
+   *
+   * Se llamaba `dias` a secas en una pantalla cuyo asunto es la mora, y las
+   * comparaciones de abajo -`dias <= 2`, `dias <= 5`- se leían como umbrales
+   * de banda cuando son el color de un plazo de gracia que todavía no se ha
+   * agotado. Es la clase de nombre que ya hizo que la misma cifra significara
+   * cosas distintas en dos pantallas de este sistema.
+   */
+  const diasRestantes = diasRestantesGracia(fechaVencimiento)
+  if (diasRestantes === null) return null
 
-  if (dias < 0) {
+  if (diasRestantes < 0) {
     return (
       <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 border border-rose-200 text-rose-700 text-[10px] font-black">
         <Timer className="h-3 w-3" />
@@ -211,7 +237,7 @@ function GracePeriodBadge({ fechaVencimiento, montoMora, fechaProrroga, diasPror
       </div>
     )
   }
-  if (dias === 0) {
+  if (diasRestantes === 0) {
     return (
       <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-black animate-pulse">
         <Timer className="h-3 w-3" />
@@ -219,13 +245,13 @@ function GracePeriodBadge({ fechaVencimiento, montoMora, fechaProrroga, diasPror
       </div>
     )
   }
-  const color = dias <= 2 ? 'bg-rose-50 border-rose-200 text-rose-700'
-              : dias <= 5 ? 'bg-amber-50 border-amber-200 text-amber-700'
+  const color = diasRestantes <= 2 ? 'bg-rose-50 border-rose-200 text-rose-700'
+              : diasRestantes <= 5 ? 'bg-amber-50 border-amber-200 text-amber-700'
               : 'bg-blue-50 border-blue-200 text-blue-700'
   return (
     <div className={cn('flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black', color)}>
       <Timer className="h-3 w-3" />
-      {dias} dia{dias !== 1 ? 's' : ''} para pagar
+      {diasRestantes} dia{diasRestantes !== 1 ? 's' : ''} para pagar
     </div>
   )
 }

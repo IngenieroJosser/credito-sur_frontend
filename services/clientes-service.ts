@@ -287,6 +287,18 @@ export interface FiltrosClientes {
   page?: number
   /** Registros por página. Default: 100. Máximo: 200. */
   limit?: number
+  /**
+   * Banda de mora operativa: `minimo` | `leve` | `precaucion` | `moderado` |
+   * `critico`, o la agrupación gruesa `sinMora` | `riesgoMedio` |
+   * `altoRiesgo`.
+   *
+   * Viaja al backend a propósito. Antes este criterio se aplicaba en el
+   * navegador sobre la página ya cargada —100 clientes—, así que un cliente
+   * crítico en la posición 101 no aparecía nunca al filtrar por «Crítico»,
+   * mientras la tarjeta de indicadores sí lo contaba porque esa se calcula
+   * sobre el scope completo.
+   */
+  bandaMora?: string
 }
 
 /**
@@ -352,6 +364,7 @@ export const clientesService = {
     if (filtros?.ruta) params.append('ruta', filtros.ruta)
     if (filtros?.search) params.append('search', filtros.search)
     if (filtros?.forCredit) params.append('forCredit', 'true')
+    if (filtros?.bandaMora) params.append('bandaMora', filtros.bandaMora)
     params.append('limit', String(filtros?.limit ?? 100))
     if (filtros?.page && filtros.page > 1) params.append('page', String(filtros.page))
 
