@@ -27,9 +27,8 @@
  * ── Qué hace ──────────────────────────────────────────────────────────────
  *
  * Corta antes de la primera prueba si el backend configurado es un host
- * público. Prefiere el falso positivo: si alguien levanta su propio backend en
- * un dominio, tendrá que decirlo con `E2E_PERMITIR_HOST_REMOTO=1`, y ese es el
- * tipo de decisión que conviene escribir a mano.
+ * no autorizado. Un dominio propio exige autorización explícita e identidad
+ * verificable en /health.
  *
  * ── Por qué hay que LEER los archivos `.env`, y no solo `process.env` ─────
  *
@@ -47,13 +46,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-/** Los archivos que Next lee, del que más manda al que menos. */
-const ARCHIVOS_ENV = [
-  '.env.local',
-  '.env.development.local',
-  '.env.development',
-  '.env',
-];
+export const MODOS_NEXT_E2E = ['development', 'production'] as const;
 
 /**
  * El valor efectivo de una variable: primero el entorno del proceso, luego los
@@ -63,11 +56,12 @@ const ARCHIVOS_ENV = [
 export function valorEfectivo(
   clave: string,
   raiz: string = process.cwd(),
+  modo: (typeof MODOS_NEXT_E2E)[number] = 'development',
 ): { valor: string; donde: string } | null {
   const delProceso = process.env[clave];
   if (delProceso) return { valor: delProceso, donde: 'el entorno' };
 
-  for (const archivo of ARCHIVOS_ENV) {
+  for (const archivo of [`.env.${modo}.local`, '.env.local', `.env.${modo}`, '.env']) {
     const completo = path.join(raiz, archivo);
     if (!fs.existsSync(completo)) continue;
     for (const linea of fs
@@ -133,11 +127,11 @@ function autorizadosAMano(): string[] {
       try {
         return new URL(
           destino.includes('://') ? destino : `http://${destino}`,
-        ).hostname.toLowerCase();
+        ).origin;
       } catch {
-        return destino;
+        return '';
       }
-    });
+    }).filter(Boolean);
 }
 
 /** Los destinos autorizados ahora mismo, para poder enseñarlos en un mensaje. */
@@ -160,7 +154,6 @@ export type Veredicto = {
  */
 export function sePuedeProbarContra(
   url: string | undefined,
-  permitirRemoto = false,
 ): Veredicto {
   // Sin URL configurada manda `POR_DEFECTO`, que en producción es Render.
   if (!url || url.trim() === '') {
@@ -174,9 +167,12 @@ export function sePuedeProbarContra(
     };
   }
 
-  let host: string;
+  let destino: URL;
   try {
-    host = new URL(url.includes('://') ? url : `http://${url}`).hostname;
+    destino = new URL(url.includes('://') ? url : `http://${url}`);
+    if (!['http:', 'https:'].includes(destino.protocol) || destino.username || destino.password) {
+      throw new Error('URL no admitida');
+    }
   } catch {
     return {
       permitido: false,
@@ -184,27 +180,19 @@ export function sePuedeProbarContra(
     };
   }
 
-  if (destinosAutorizados().includes(host.toLowerCase())) {
-    return { permitido: true };
-  }
-
+  const host = destino.hostname.toLowerCase();
   if (PROHIBIDOS.some((patron) => patron.test(host))) {
-    if (permitirRemoto) return { permitido: true };
     return {
       permitido: false,
-      motivo:
-        `El backend configurado es ${host}, que es un host de despliegue. ` +
-        'Estas pruebas entran con los siete roles a la vez y registran pagos: ' +
-        'contra la base real eso altera dinero de verdad y son siete ' +
-        'autenticaciones concurrentes, que es lo que llevaba al contenedor al ' +
-        'limite de memoria. Si de verdad quieres correr contra ese host, ' +
-        'E2E_PERMITIR_HOST_REMOTO=1.',
+      motivo: `El backend configurado es ${host}, que es un host de despliegue prohibido. Las pruebas registran pagos de prueba.`,
     };
+  }
+  if (destinosAutorizados().some((entrada) => entrada === host || entrada === destino.origin)) {
+    return { permitido: true };
   }
 
   // Un host que no está en la lista. Aquí caen también las direcciones de LAN,
   // a propósito: ver el comentario de AUTORIZADOS_POR_OMISION.
-  if (permitirRemoto) return { permitido: true };
   return {
     permitido: false,
     motivo:
@@ -239,7 +227,8 @@ export async function exigirEntornoDePruebasVerificado(
   baseApi: string,
   pedir: (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>,
 ): Promise<void> {
-  if (process.env.E2E_PERMITIR_HOST_REMOTO === '1') return;
+  const permitido = sePuedeProbarContra(baseApi);
+  if (!permitido.permitido) throw new Error(permitido.motivo);
 
   const raiz = baseApi.replace(/\/+$/, '');
   const url = `${raiz}${raiz.endsWith('/api-credisur') ? '' : '/api-credisur'}/health`;
@@ -260,8 +249,8 @@ export async function exigirEntornoDePruebasVerificado(
   }
 
   const entorno = (cuerpo as { entorno?: unknown } | null)?.entorno;
+  const base = (cuerpo as { baseDeDatos?: unknown } | null)?.baseDeDatos;
   if (entorno !== 'pruebas') {
-    const base = (cuerpo as { baseDeDatos?: unknown } | null)?.baseDeDatos;
     throw new Error(
       `[e2e] ${url} no se declara entorno de pruebas (entorno=${JSON.stringify(entorno ?? null)}` +
         `${base ? `, base=${String(base)}` : ''}).\n\n` +
@@ -270,15 +259,17 @@ export async function exigirEntornoDePruebasVerificado(
         'CREDISUR_ENTORNO=pruebas, y eso en producción no está puesto.\n',
     );
   }
+  const bases = ['credito_sur_test', 'fase3_pruebas',
+    ...(process.env.E2E_BASES_AUTORIZADAS ?? '').split(',').map((nombre) => nombre.trim()).filter(Boolean)];
+  if (typeof base !== 'string' || !bases.includes(base)) {
+    throw new Error('[e2e] El entorno no identifica una base autorizada para pruebas. Revisa E2E_BASES_AUTORIZADAS.');
+  }
 }
 
 /** Cortar si el backend configurado no sirve para pruebas. */
 export function exigirBackendDePruebas(raiz: string = process.cwd()): void {
   const encontrado = valorEfectivo('NEXT_PUBLIC_BASE_URL', raiz);
-  const veredicto = sePuedeProbarContra(
-    encontrado?.valor,
-    process.env.E2E_PERMITIR_HOST_REMOTO === '1',
-  );
+  const veredicto = sePuedeProbarContra(encontrado?.valor);
 
   if (!veredicto.permitido) {
     // Decir en qué archivo está el valor: sin eso hay que buscarlo a mano

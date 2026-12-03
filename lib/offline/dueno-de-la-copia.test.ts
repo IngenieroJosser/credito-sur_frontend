@@ -1,4 +1,11 @@
-import { decidirSobreLaCopia } from './dueno-de-la-copia'
+import { decidirSobreLaCopia, firmaDelAlcance } from './dueno-de-la-copia'
+
+it('una revocación cambia el alcance de lectura aun sin cambiar de cuenta', () => {
+  const antes = firmaDelAlcance({ rol: 'ADMIN', permisos: ['clientes', 'prestamos'] })
+  expect(firmaDelAlcance({ rol: 'ADMIN', permisos: ['prestamos', 'clientes'] })).toBe(antes)
+  expect(firmaDelAlcance({ rol: 'ADMIN', permisos: ['clientes'] })).not.toBe(antes)
+  expect(firmaDelAlcance({ rol: 'COORDINADOR', permisos: ['clientes', 'prestamos'] })).not.toBe(antes)
+})
 
 /**
  * La copia local tiene un dueño, y lo que no es tuyo no se queda.

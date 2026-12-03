@@ -2,8 +2,10 @@ import { request } from '@playwright/test'
 import {
   exigirBackendDePruebas,
   exigirEntornoDePruebasVerificado,
+  MODOS_NEXT_E2E,
   valorEfectivo,
 } from '../lib/backend-de-pruebas'
+import { CLAVES_DE_API } from './solo-en-local'
 
 /**
  * Pide /login una vez antes de que corra la primera prueba.
@@ -36,14 +38,16 @@ export default async function calentar() {
    * no en la configuración de Playwright porque hay que esperar una respuesta,
    * y la configuración se carga sin poder esperar a nada.
    */
-  const api =
-    valorEfectivo('NEXT_PUBLIC_BASE_URL')?.valor ?? 'http://127.0.0.1:3001'
+  const destinos = new Set(CLAVES_DE_API.flatMap((clave) => MODOS_NEXT_E2E.flatMap((modo) => {
+    const destino = valorEfectivo(clave, undefined, modo)?.valor
+    return destino ? [destino.replace(/\/+$/, '')] : []
+  })))
   const paraElHealth = await request.newContext()
   try {
-    await exigirEntornoDePruebasVerificado(api, async (url) => {
+    for (const api of destinos) await exigirEntornoDePruebasVerificado(api, async (url) => {
       // En Playwright `ok` es un metodo; la guarda vive en `lib/` y no conoce
       // Playwright, asi que la adaptacion va aqui, que es donde se cruzan.
-      const respuesta = await paraElHealth.get(url, { timeout: 30_000 })
+      const respuesta = await paraElHealth.get(url, { timeout: 30_000, maxRedirects: 0 })
       return { ok: respuesta.ok(), json: () => respuesta.json() }
     })
   } finally {

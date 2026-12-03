@@ -1,5 +1,6 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
-import { CLAVE_DUENO } from './dueno-de-la-copia';
+import { CLAVE_DUENO, firmaDelAlcance } from './dueno-de-la-copia';
+import { getCachedSession } from '@/lib/auth/offlineAuth';
 import { toBogotaDateTimeOffsetIso } from '@/lib/rutas-core';
 
 // ─── Tipos para los stores offline ───────────────────────────────
@@ -517,6 +518,17 @@ export const offlineStore = {
   async deleteMany(store: StoreName, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     const db = await getOfflineDb();
+    if (store === 'prestamos') {
+      const tx = db.transaction(['prestamos', 'cuotas'], 'readwrite');
+      const cuotas = tx.objectStore('cuotas');
+      const porPrestamo = cuotas.index('by-prestamoId');
+      for (const id of ids) {
+        for (const clave of await porPrestamo.getAllKeys(id)) await cuotas.delete(clave);
+        await tx.objectStore('prestamos').delete(id);
+      }
+      await tx.done;
+      return;
+    }
     const tx = db.transaction(store, 'readwrite');
     for (const id of ids) {
       await tx.store.delete(id);
@@ -526,12 +538,14 @@ export const offlineStore = {
 
   // Obtener todos los registros de un store
   async getAll<T>(store: StoreName): Promise<T[]> {
+    if (!(await this.copiaVisibleParaLaSesion())) return [];
     const db = await getOfflineDb();
     return db.getAll(store) as Promise<T[]>;
   },
 
   // Obtener un registro por ID
   async getById<T>(store: StoreName, id: string): Promise<T | undefined> {
+    if (!(await this.copiaVisibleParaLaSesion())) return undefined;
     const db = await getOfflineDb();
     return db.get(store, id) as Promise<T | undefined>;
   },
@@ -554,6 +568,7 @@ export const offlineStore = {
    * que los argumentos sean los que pide, en vez de no comprobar nada.
    */
   async getByIndex<T>(store: StoreName, indexName: string, value: string): Promise<T[]> {
+    if (!(await this.copiaVisibleParaLaSesion())) return [];
     const db = (await getOfflineDb()) as IDBPDatabase;
     return db.getAllFromIndex(store, indexName, value) as Promise<T[]>;
   },
@@ -571,22 +586,34 @@ export const offlineStore = {
    * así que no choca con los cursores. `lastSyncAt` guarda cuándo se marcó,
    * que sirve para diagnosticar; el dato es `usuarioId`.
    */
-  async getDuenoDeLaCopia(): Promise<string | null> {
+  async getIdentidadDeLaCopia() {
     const db = await getOfflineDb();
     const fila = (await db.get('sync-meta', CLAVE_DUENO)) as
-      | (SyncMeta & { usuarioId?: string })
+      | (SyncMeta & { usuarioId?: string; firmaAlcance?: string })
       | undefined;
-    return fila?.usuarioId ?? null;
+    return { usuarioId: fila?.usuarioId ?? null, firmaAlcance: fila?.firmaAlcance };
+  },
+
+  async getDuenoDeLaCopia(): Promise<string | null> {
+    return (await this.getIdentidadDeLaCopia()).usuarioId;
+  },
+
+  async copiaVisibleParaLaSesion(): Promise<boolean> {
+    const identidad = await this.getIdentidadDeLaCopia();
+    const usuario = getCachedSession()?.user;
+    return Boolean(usuario && identidad.usuarioId === usuario.id &&
+      identidad.firmaAlcance === firmaDelAlcance(usuario));
   },
 
   /** Apuntar de quién es la copia. */
-  async setDuenoDeLaCopia(usuarioId: string): Promise<void> {
+  async setDuenoDeLaCopia(usuarioId: string, firmaAlcance: string): Promise<void> {
     const db = await getOfflineDb();
     await db.put('sync-meta', {
       key: CLAVE_DUENO,
       lastSyncAt: new Date().toISOString(),
       recordCount: 0,
       usuarioId,
+      firmaAlcance,
     } as SyncMeta);
   },
 

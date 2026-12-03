@@ -25,7 +25,6 @@ function deps(over: Partial<Parameters<typeof podarLoNoAutorizado>[0]> = {}) {
     borrar: async (store: 'clientes' | 'prestamos', ids: string[]) => {
       borrados[store] = [...(borrados[store] ?? []), ...ids]
     },
-    copiaParcial: false,
     ...over,
   }
   return { base, borrados }
@@ -53,19 +52,11 @@ describe('podar lo que dejó de estar autorizado', () => {
     expect(borrados.prestamos).not.toContain('p4')
   })
 
-  it('una copia PARCIAL no se poda', async () => {
-    /*
-     * El caso que haría daño: la descarga se cortó a mitad, así que la mitad
-     * de la ruta no está «no autorizada», está sin bajar. Podar ahí deja al
-     * cobrador en la calle sin sus clientes.
-     */
-    const { base, borrados } = deps({ copiaParcial: true })
-
+  it('quita el crédito revocado aunque la descarga parcial ya no tenga su cliente', async () => {
+    const { base, borrados } = deps({ idsLocales: async () => ['c1'] })
     const r = await podarLoNoAutorizado(base)
-
     expect(r.podados).toBe(0)
-    expect(r.motivo).toContain('parcial')
-    expect(borrados.clientes).toBeUndefined()
+    expect(borrados.prestamos).toEqual(['p2', 'p3'])
   })
 
   it('si no se pudo pedir la lista, no se borra a ciegas', async () => {
@@ -135,5 +126,11 @@ describe('podar lo que dejó de estar autorizado', () => {
 
     expect(r.motivo).toContain('lista de ids')
     expect(borrados.clientes).toBeUndefined()
+  })
+
+  it('no borra con una lista que no acredita su totalidad', async () => {
+    const { base, borrados } = deps({ pedirIds: async () => ({ ids: [] }) })
+    expect((await podarLoNoAutorizado(base)).motivo).toContain('no cuadra')
+    expect(borrados).toEqual({})
   })
 })

@@ -58,7 +58,7 @@ describe('no apuntar a produccion', () => {
 
     // Lo que importa que lea quien lanzó las pruebas por costumbre.
     expect(motivo).toMatch(/pagos/)
-    expect(motivo).toMatch(/E2E_PERMITIR_HOST_REMOTO/)
+    expect(motivo).toMatch(/host de despliegue prohibido/)
   })
 
   it('lo que esta en la lista explicita se permite', () => {
@@ -128,16 +128,17 @@ describe('no apuntar a produccion', () => {
     expect(sePuedeProbarContra('https://pruebas.ejemplo.com').permitido).toBe(
       false,
     )
-    expect(
-      sePuedeProbarContra('https://pruebas.ejemplo.com', true).permitido,
-    ).toBe(true)
   })
 
-  it('el permiso explicito abre incluso el host de despliegue', () => {
-    expect(
-      sePuedeProbarContra('https://credito-sur-backend.onrender.com', true)
-        .permitido,
-    ).toBe(true)
+  it('ni la lista explicita admite la plataforma de despliegue', () => {
+    const previo = process.env.E2E_DESTINOS_AUTORIZADOS
+    process.env.E2E_DESTINOS_AUTORIZADOS = 'credito-sur-backend.onrender.com'
+    try {
+      expect(sePuedeProbarContra('https://credito-sur-backend.onrender.com').permitido).toBe(false)
+    } finally {
+      if (previo === undefined) delete process.env.E2E_DESTINOS_AUTORIZADOS
+      else process.env.E2E_DESTINOS_AUTORIZADOS = previo
+    }
   })
 
   it('una URL ilegible no se cuela por el hueco', () => {
@@ -262,7 +263,7 @@ describe('la identidad del entorno se comprueba, no se supone', () => {
     const pedidas: string[] = []
     const espia = (url: string) => {
       pedidas.push(url)
-      return respuesta({ entorno: 'pruebas' })()
+      return respuesta({ entorno: 'pruebas', baseDeDatos: 'credito_sur_test' })()
     }
 
     await exigirEntornoDePruebasVerificado('http://127.0.0.1:3001', espia)
@@ -328,7 +329,7 @@ describe('la identidad del entorno se comprueba, no se supone', () => {
     ).rejects.toThrow(/No se pudo comprobar/)
   })
 
-  it('el permiso explicito tambien salta esta comprobacion', async () => {
+  it('el antiguo permiso no salta la comprobacion de identidad', async () => {
     const guardado = process.env.E2E_PERMITIR_HOST_REMOTO
     process.env.E2E_PERMITIR_HOST_REMOTO = '1'
     try {
@@ -336,10 +337,17 @@ describe('la identidad del entorno se comprueba, no se supone', () => {
         exigirEntornoDePruebasVerificado('http://127.0.0.1:3001', () =>
           Promise.reject(new Error('ni se pregunta')),
         ),
-      ).resolves.toBeUndefined()
+      ).rejects.toThrow(/No se pudo comprobar/)
     } finally {
       if (guardado === undefined) delete process.env.E2E_PERMITIR_HOST_REMOTO
       else process.env.E2E_PERMITIR_HOST_REMOTO = guardado
     }
+  })
+
+  it('un marcador de pruebas no autoriza una base distinta', async () => {
+    await expect(exigirEntornoDePruebasVerificado(
+      'http://127.0.0.1:3001',
+      respuesta({ entorno: 'pruebas', baseDeDatos: 'credisur' }),
+    )).rejects.toThrow(/base autorizada/)
   })
 })

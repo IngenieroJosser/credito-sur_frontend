@@ -5,7 +5,7 @@ import { logger } from '@/lib/logger'
 import { apiClient } from '@/lib/api/apiClient'
 import { apiRequest } from '@/lib/api/api'
 import { getCachedSession, restoreOfflineSession } from '@/lib/auth/offlineAuth'
-import { decidirSobreLaCopia } from './dueno-de-la-copia'
+import { decidirSobreLaCopia, firmaDelAlcance } from './dueno-de-la-copia'
 import { offlineQueue } from './offlineQueue'
 import { offlineStore, OfflinePrestamo, OfflineCuota, OfflineRuta } from './offlineDb'
 import { trackOfflineEvent } from './offlineAnalytics'
@@ -777,39 +777,6 @@ export const syncManager = {
         )
       }
 
-      /*
-       * Y lo que dejó de estar autorizado SIN haber sido borrado.
-       *
-       * El delta solo sabe decir «cambió» y «se borró». Un cliente reasignado
-       * a otra ruta no es ninguna de las dos: deja de aparecer y su copia
-       * local sobrevive. Ver `podar-no-autorizado.ts` para el por qué de
-       * preguntar al revés.
-       */
-      await podarLoNoAutorizado({
-        copiaParcial: resultado.parcial,
-        pedirIds: async () => {
-          try {
-            return await apiRequest<RespuestaIdsAutorizados>(
-              'GET',
-              '/clients/ids-autorizados',
-              undefined,
-              { timeout: 30000, cacheTTL: 0 },
-            )
-          } catch (err) {
-            logger.warn(
-              `[Offline Sync] No se pudo pedir la lista autorizada: ${mensajeDeError(err, 'desconocido')}`,
-            )
-            return null
-          }
-        },
-        idsLocales: async () =>
-          (await offlineStore.getAll<{ id: string }>('clientes')).map((c) => c.id),
-        prestamosLocales: async () =>
-          await offlineStore.getAll<{ id: string; clienteId?: string | null }>('prestamos'),
-        borrar: (store, ids) => offlineStore.deleteMany(store, ids),
-        registrar: (m) => logger.log(m),
-      })
-
       await trackOfflineEvent('download', { storeName: 'clientes', recordCount: totalGuardados })
       logger.log(
         `[Offline Sync] Descarga de clientes completada: ${totalGuardados} registros en ${resultado.lotes} lotes${resultado.parcial ? ' (PARCIAL)' : ''}`,
@@ -1254,17 +1221,20 @@ export const syncManager = {
     try {
       const sesion = getCachedSession()
       const usuarioActual = sesion?.user?.id ? String(sesion.user.id) : null
+      if (!usuarioActual || !sesion?.user) return
+      const firmaActual = firmaDelAlcance(sesion.user)
 
-      const [duenoGuardado, hayDatos] = await Promise.all([
-        offlineStore.getDuenoDeLaCopia(),
+      const [identidad, hayDatos] = await Promise.all([
+        offlineStore.getIdentidadDeLaCopia(),
         offlineStore.hayDatosGuardados(),
       ])
 
-      const decision = decidirSobreLaCopia(duenoGuardado, usuarioActual, hayDatos)
+      const decision = decidirSobreLaCopia(identidad.usuarioId, usuarioActual, hayDatos)
+      const cambioDeAlcance = identidad.usuarioId === usuarioActual && identidad.firmaAlcance !== firmaActual
 
-      if (decision === 'invalidar') {
+      if (decision === 'invalidar' || cambioDeAlcance) {
         logger.warn(
-          '[Offline Sync] La copia local es de otra cuenta: se borra y se descarga de cero.',
+          '[Offline Sync] Cambió la cuenta o su alcance autorizado. Se renueva la copia sin tocar la cola.',
         )
         await offlineStore.clearAll()
       }
@@ -1274,8 +1244,8 @@ export const syncManager = {
        * propia pero todavía no estaba marcada. Si ya está marcada con este
        * mismo usuario no se reescribe.
        */
-      if (usuarioActual && (decision === 'invalidar' || !duenoGuardado)) {
-        await offlineStore.setDuenoDeLaCopia(usuarioActual)
+      if (decision === 'invalidar' || cambioDeAlcance || !identidad.usuarioId) {
+        await offlineStore.setDuenoDeLaCopia(usuarioActual, firmaActual)
       }
     } catch (err) {
       /*
@@ -1306,6 +1276,39 @@ export const syncManager = {
     return descargaEnCurso
   },
 
+  async verificarAlcanceDeCartera(): Promise<void> {
+    if (!(await offlineStore.copiaVisibleParaLaSesion())) return
+    const [clientes, prestamos] = await Promise.all([
+      offlineStore.count('clientes'), offlineStore.count('prestamos'),
+    ])
+    if (!clientes && !prestamos) return
+
+    const usuario = getCachedSession()?.user.id
+    let alcance: RespuestaIdsAutorizados
+    try {
+      alcance = await apiRequest<RespuestaIdsAutorizados>(
+        'GET', '/clients/ids-autorizados', undefined, { timeout: 30000, cacheTTL: 0 },
+      )
+    } catch (err) {
+      const status = estadoDeError(err)
+      if ((status === 401 || status === 403) && usuario === await offlineStore.getDuenoDeLaCopia()) {
+        // Una denegación explícita invalida la copia, nunca la cola de pagos.
+        await offlineStore.clearAll()
+      } else {
+        logger.warn('[Offline Sync] No se pudo comprobar el alcance de la cartera local.')
+      }
+      return
+    }
+    if (usuario !== getCachedSession()?.user.id) return
+    await podarLoNoAutorizado({
+      pedirIds: async () => alcance,
+      idsLocales: async () => (await offlineStore.getAll<{ id: string }>('clientes')).map((c) => c.id),
+      prestamosLocales: () => offlineStore.getAll<OfflinePrestamo>('prestamos'),
+      borrar: (store, ids) => offlineStore.deleteMany(store, ids),
+      registrar: (m) => logger.log(m),
+    })
+  },
+
   async _ejecutarDownloadAll(opciones?: { completa?: boolean }): Promise<{
     clientes: number
     prestamos: number
@@ -1332,6 +1335,9 @@ export const syncManager = {
        * La cola de trabajo sin enviar no se toca: `clearAll` la conserva.
        */
       await this.asegurarQueLaCopiaEsDelUsuario()
+      if (!(await offlineStore.copiaVisibleParaLaSesion())) {
+        return { clientes: 0, prestamos: 0, rutas: 0, productos: 0, cajas: 0, usuarios: 0 }
+      }
 
       /*
        * ── La copia PESADA, solo para quien la necesita sin señal ───────────
@@ -1361,6 +1367,9 @@ export const syncManager = {
         this.downloadCajas(),
         this.downloadUsuarios(),
       ])
+      // La poda va después de ambas descargas: ninguna puede reinsertar créditos
+      // al terminar mientras su cliente ya fue retirado.
+      await this.verificarAlcanceDeCartera()
       return { clientes, prestamos, rutas, productos, cajas, usuarios }
     } catch (err) {
       console.error('[Offline Sync] Error critico en downloadAll:', err)

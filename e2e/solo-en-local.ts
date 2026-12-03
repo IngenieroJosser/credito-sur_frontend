@@ -38,7 +38,7 @@
  *   3. corta al cargar la configuracion, antes de que exista un runner.
  *
  * La escapatoria es la que ya estaba documentada y probada:
- * `E2E_PERMITIR_HOST_REMOTO=1`.
+ * la lista explicita y la comprobacion del entorno.
  *
  * -- Y por que se leen los archivos `.env`, y no solo `process.env` ---------
  *
@@ -50,10 +50,10 @@
  * guardas miren exactamente lo mismo.
  */
 
-import { sePuedeProbarContra, valorEfectivo } from '../lib/backend-de-pruebas'
+import { MODOS_NEXT_E2E, sePuedeProbarContra, valorEfectivo } from '../lib/backend-de-pruebas'
 
 /** Las variables con las que el navegador decide a que API le habla. */
-const CLAVES_DE_API = [
+export const CLAVES_DE_API = [
   'NEXT_PUBLIC_BASE_URL',
   'NEXT_PUBLIC_API_URL',
   'NEXT_PUBLIC_BACKEND_URL',
@@ -62,20 +62,19 @@ const CLAVES_DE_API = [
 
 /** Comprueba la app y la API. Lanza con el motivo si alguna no es local. */
 export function exigirQueTodoSeaLocal(baseDeLaApp: string, raiz: string = process.cwd()): void {
-  const permitirRemoto = process.env.E2E_PERMITIR_HOST_REMOTO === '1'
-  if (permitirRemoto) return
-
   const fuera: string[] = []
 
-  if (!sePuedeProbarContra(baseDeLaApp, permitirRemoto).permitido) {
+  if (!sePuedeProbarContra(baseDeLaApp).permitido) {
     fuera.push(`  - la app (E2E_BASE_URL / E2E_PUERTO): ${baseDeLaApp}`)
   }
 
   for (const clave of CLAVES_DE_API) {
-    const encontrado = valorEfectivo(clave, raiz)
-    if (!encontrado) continue
-    if (sePuedeProbarContra(encontrado.valor, permitirRemoto).permitido) continue
-    fuera.push(`  - la API (${clave}, en ${encontrado.donde}): ${encontrado.valor}`)
+    for (const modo of MODOS_NEXT_E2E) {
+      const encontrado = valorEfectivo(clave, raiz, modo)
+      if (!encontrado || sePuedeProbarContra(encontrado.valor).permitido) continue
+      const linea = `  - la API (${clave}, en ${encontrado.donde}): ${encontrado.valor}`
+      if (!fuera.includes(linea)) fuera.push(linea)
+    }
   }
 
   if (!fuera.length) return

@@ -7,12 +7,22 @@ const getCurrentUserId = (): string | null => {
   try {
     const token = localStorage.getItem('token');
     if (!token) return null;
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
     return payload.sub || payload.id || null;
   } catch {
     return null;
   }
 };
+
+export function operacionesDeUsuario<T extends Pick<OfflineQueueItem, 'userId'>>(items: T[], usuarioId: string | null) {
+  return usuarioId ? items.filter((item) => item.userId === usuarioId) : [];
+}
+
+async function porEstado(estado: OfflineQueueItem['status']) {
+  const db = await getOfflineDb();
+  return operacionesDeUsuario(await db.getAllFromIndex('offline-queue', 'by-status', estado), getCurrentUserId());
+}
 
 // ─── Cola de operaciones offline ─────────────────────────────────
 
@@ -58,8 +68,7 @@ export const offlineQueue = {
    * esta tenga mas prioridad (un pago de un credito creado offline).
    */
   async getPending(): Promise<OfflineQueueItem[]> {
-    const db = await getOfflineDb();
-    const all = await db.getAllFromIndex('offline-queue', 'by-status', 'pending');
+    const all = await porEstado('pending');
     return all.sort((a, b) => {
       // Prioridad: high > normal > low
       const priorityOrder = { high: 0, normal: 1, low: 2 };
@@ -71,15 +80,14 @@ export const offlineQueue = {
 
   // Obtener operaciones fallidas
   async getFailed(): Promise<OfflineQueueItem[]> {
-    const db = await getOfflineDb();
-    return db.getAllFromIndex('offline-queue', 'by-status', 'failed');
+    return porEstado('failed');
   },
 
   // Obtener todas las operaciones
   async getAll(): Promise<OfflineQueueItem[]> {
     const db = await getOfflineDb();
     const all = await db.getAll('offline-queue');
-    return all.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return operacionesDeUsuario(all, getCurrentUserId()).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   },
 
   // Actualizar estado de una operación
@@ -114,11 +122,13 @@ export const offlineQueue = {
 
   // Limpiar operaciones completadas (synced)
   async clearCompleted(): Promise<void> {
+    const usuario = getCurrentUserId();
+    if (!usuario) return;
     const db = await getOfflineDb();
     const tx = db.transaction('offline-queue', 'readwrite');
     let cursor = await tx.store.openCursor();
     while (cursor) {
-      if (cursor.value.status !== 'pending' && cursor.value.status !== 'syncing') {
+      if (cursor.value.userId === usuario && cursor.value.status === 'completed') {
         await cursor.delete();
       }
       cursor = await cursor.continue();
@@ -128,20 +138,17 @@ export const offlineQueue = {
 
   // Contar pendientes
   async countPending(): Promise<number> {
-    const db = await getOfflineDb();
-    return db.countFromIndex('offline-queue', 'by-status', 'pending');
+    return (await porEstado('pending')).length;
   },
 
   // Contar fallidos
   async countFailed(): Promise<number> {
-    const db = await getOfflineDb();
-    return db.countFromIndex('offline-queue', 'by-status', 'failed');
+    return (await porEstado('failed')).length;
   },
 
   // Contar en proceso
   async countSyncing(): Promise<number> {
-    const db = await getOfflineDb();
-    return db.countFromIndex('offline-queue', 'by-status', 'syncing');
+    return (await porEstado('syncing')).length;
   },
 
   // Contar completados (historial breve)

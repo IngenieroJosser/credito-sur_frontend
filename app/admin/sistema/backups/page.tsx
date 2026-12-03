@@ -24,7 +24,13 @@ type BackupRun = {
   finishedAt?: string | null
   durationMs?: number | null
   error?: string | null
+  metadata?: { artifacts?: { dump?: { path?: string }; xlsx?: { path?: string } } } | null
 }
+
+const hayVolcado = (r: BackupRun) => r.estado === 'EXITOSO' &&
+  Boolean(r.metadata?.artifacts?.dump?.path || r.filePath?.endsWith('.dump'))
+const hayExcel = (r: BackupRun) => r.estado === 'EXITOSO' &&
+  Boolean(r.metadata?.artifacts?.xlsx?.path)
 
 const BackupsSistemaPage = () => {
 
@@ -316,8 +322,7 @@ const BackupsSistemaPage = () => {
                     <code className="mx-1 rounded bg-amber-100 px-1">
                       {status?.config?.pgDumpPath || 'pg_dump'}
                     </code>
-                    . Los respaldos seguirán generando el Excel, pero con él no
-                    se restaura PostgreSQL. Se arregla con la variable
+                    . Sin ese volcado no hay respaldo restaurable. Revisa la variable
                     <code className="mx-1 rounded bg-amber-100 px-1">PG_DUMP_PATH</code>
                     en el servidor.
                   </p>
@@ -349,8 +354,7 @@ const BackupsSistemaPage = () => {
                 ) : null}
                 {sinVolcado ? (
                   <p className="mt-2 text-xs font-medium text-amber-700">
-                    El Excel sí se generó, pero un respaldo sin volcado SQL no
-                    sirve para restaurar la base.
+                    Esta ejecución no dejó un volcado. No la uses para restaurar la base.
                   </p>
                 ) : null}
               </div>
@@ -387,7 +391,7 @@ const BackupsSistemaPage = () => {
                     <button
                       type="button"
                       onClick={() => downloadArtifact(recienGenerado.id, 'dump')}
-                      disabled={!recienGenerado.filePath || descargando !== null}
+                      disabled={!hayVolcado(recienGenerado) || descargando !== null}
                       className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
                     >
                       {descargando === `${recienGenerado.id}:dump` ? (
@@ -397,7 +401,7 @@ const BackupsSistemaPage = () => {
                       )}
                       Volcado SQL
                     </button>
-                    <button
+                    {hayExcel(recienGenerado) && <button
                       type="button"
                       onClick={() => downloadArtifact(recienGenerado.id, 'xlsx')}
                       disabled={descargando !== null}
@@ -409,12 +413,11 @@ const BackupsSistemaPage = () => {
                         <Download className="h-3.5 w-3.5" />
                       )}
                       Excel
-                    </button>
+                    </button>}
                   </div>
                   {!recienGenerado.filePath ? (
                     <p className="mt-2 text-xs font-semibold text-amber-800">
-                      Este respaldo no trae volcado SQL, así que con él no se
-                      restaura PostgreSQL: solo está el Excel.
+                      Este registro no tiene un volcado para restaurar PostgreSQL.
                     </p>
                   ) : null}
                 </div>
@@ -566,8 +569,8 @@ const BackupsSistemaPage = () => {
                         ? 'bg-rose-50 text-rose-700 border-rose-100'
                         : 'bg-amber-50 text-amber-700 border-amber-100'
                   const tipoLabel = r.tipo === 'MANUAL' ? 'Manual' : 'Programado'
-                  const canDownloadDump = r.estado === 'EXITOSO'
-                  const canDownloadExcel = r.estado !== 'EN_PROCESO'
+                  const canDownloadDump = hayVolcado(r)
+                  const canDownloadExcel = hayExcel(r)
                   const bajandoDump = descargando === `${r.id}:dump`
                   const bajandoExcel = descargando === `${r.id}:xlsx`
                   return (
@@ -596,7 +599,7 @@ const BackupsSistemaPage = () => {
                               {bajandoDump ? 'Descargando…' : 'Dump'}
                             </button>
                           </Tooltip>
-                          <Tooltip texto="Los datos del backup en una hoja de calculo">
+                          {canDownloadExcel && <Tooltip texto="Los datos del respaldo en una hoja de cálculo">
                             <button
                               type="button"
                               aria-busy={bajandoExcel}
@@ -611,7 +614,7 @@ const BackupsSistemaPage = () => {
                               )}
                               {bajandoExcel ? 'Descargando…' : 'Excel'}
                             </button>
-                          </Tooltip>
+                          </Tooltip>}
                         </div>
                       </td>
                     </tr>
@@ -661,8 +664,8 @@ const BackupsSistemaPage = () => {
                   ? 'bg-rose-50 text-rose-700 border-rose-100'
                   : 'bg-amber-50 text-amber-700 border-amber-100'
             const tipoLabel = r.tipo === 'MANUAL' ? 'Manual' : 'Programado'
-            const canDownloadDump = r.estado === 'EXITOSO'
-            const canDownloadExcel = r.estado !== 'EN_PROCESO'
+            const canDownloadDump = hayVolcado(r)
+            const canDownloadExcel = hayExcel(r)
             const bajandoDump = descargando === `${r.id}:dump`
             const bajandoExcel = descargando === `${r.id}:xlsx`
 
@@ -703,7 +706,7 @@ const BackupsSistemaPage = () => {
                       {bajandoDump ? 'Descargando…' : 'Dump'}
                     </button>
                   </Tooltip>
-                  <Tooltip texto="Los datos del backup en una hoja de calculo">
+                  {canDownloadExcel && <Tooltip texto="Los datos del respaldo en una hoja de cálculo">
                     <button
                       type="button"
                       aria-busy={bajandoExcel}
@@ -718,7 +721,7 @@ const BackupsSistemaPage = () => {
                       )}
                       {bajandoExcel ? 'Descargando…' : 'Excel'}
                     </button>
-                  </Tooltip>
+                  </Tooltip>}
                 </div>
               </div>
             )

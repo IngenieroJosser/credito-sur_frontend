@@ -35,6 +35,10 @@
 /** Clave del marcador en el almacén de metadatos. */
 export const CLAVE_DUENO = '__dueno__'
 
+export function firmaDelAlcance(usuario: { rol: string; permisos?: string[] }) {
+  return JSON.stringify([usuario.rol, [...new Set(usuario.permisos ?? [])].sort()])
+}
+
 /** Lo que se decide al comparar. */
 export type DecisionDeDueno =
   /** Misma persona: seguir con la copia que hay. */

@@ -44,8 +44,6 @@ type Dependencias = {
   /** Los créditos locales, con el cliente al que pertenecen. */
   prestamosLocales: () => Promise<{ id: string; clienteId?: string | null }[]>
   borrar: (store: 'clientes' | 'prestamos', ids: string[]) => Promise<void>
-  /** `true` si la copia que acaba de bajar quedó incompleta. */
-  copiaParcial: boolean
   registrar?: (mensaje: string) => void
 }
 
@@ -55,13 +53,6 @@ export async function podarLoNoAutorizado(deps: Dependencias): Promise<Resultado
     log(`[Offline Sync] Poda omitida: ${motivo}`)
     return { podados: 0, prestamosPodados: 0, motivo }
   }
-
-  /*
-   * Con una copia parcial no se poda. Si la descarga se cortó a mitad, lo que
-   * falta no está «no autorizado»: está sin bajar, y borrarlo dejaría al
-   * cobrador en la calle sin la mitad de su ruta.
-   */
-  if (deps.copiaParcial) return nada('la copia local quedó parcial')
 
   const respuesta = await deps.pedirIds()
   if (!respuesta) return nada('no se pudo pedir la lista autorizada')
@@ -76,26 +67,24 @@ export async function podarLoNoAutorizado(deps: Dependencias): Promise<Resultado
   if (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string')) {
     return nada('la lista autorizada no vino como lista de ids')
   }
-  if (typeof respuesta.total === 'number' && respuesta.total !== ids.length) {
+  if (!Number.isSafeInteger(respuesta.total) || respuesta.total !== ids.length || new Set(ids).size !== ids.length) {
     return nada(
-      `la lista autorizada no cuadra con su total (${ids.length} ids, total ${respuesta.total})`,
+      'la lista autorizada no cuadra con su total o tiene duplicados',
     )
   }
 
   const autorizados = new Set(ids as string[])
   const sobran = (await deps.idsLocales()).filter((id) => !autorizados.has(id))
-  if (sobran.length === 0) return { podados: 0, prestamosPodados: 0 }
-
-  const aBorrar = new Set(sobran)
   const prestamos = (await deps.prestamosLocales())
-    .filter((p) => p.clienteId && aBorrar.has(p.clienteId))
+    .filter((p) => p.clienteId && !autorizados.has(p.clienteId))
     .map((p) => p.id)
 
   // Primero los créditos: si se corta en medio, queda un cliente sin crédito
   // (incómodo) en vez de un crédito huérfano apuntando a un cliente que ya no
   // está (que es lo que rompe las pantallas).
   if (prestamos.length > 0) await deps.borrar('prestamos', prestamos)
-  await deps.borrar('clientes', sobran)
+  if (sobran.length > 0) await deps.borrar('clientes', sobran)
+  if (sobran.length === 0 && prestamos.length === 0) return { podados: 0, prestamosPodados: 0 }
 
   log(
     `[Offline Sync] Poda: ${sobran.length} clientes y ${prestamos.length} créditos que ya no están autorizados se quitaron de la copia local.`,

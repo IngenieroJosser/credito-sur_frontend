@@ -1,7 +1,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { exigirQueTodoSeaLocal } from '../e2e/solo-en-local'
+import { CLAVES_DE_API, exigirQueTodoSeaLocal } from '../e2e/solo-en-local'
 
 /**
  * La guarda que impide que las pruebas E2E escriban en produccion.
@@ -31,6 +31,11 @@ function carpetaVacia(): string {
 
 describe('las pruebas E2E no pueden apuntar a produccion', () => {
   const guardado = { ...process.env }
+
+  beforeEach(() => {
+    for (const clave of CLAVES_DE_API) delete process.env[clave]
+    delete process.env.E2E_DESTINOS_AUTORIZADOS
+  })
 
   afterEach(() => {
     process.env = { ...guardado }
@@ -96,24 +101,25 @@ describe('las pruebas E2E no pueden apuntar a produccion', () => {
     expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).not.toThrow()
   })
 
+  it('protege también la URL que se incrusta en next build', () => {
+    const dir = carpetaConEnv('NEXT_PUBLIC_BASE_URL=http://localhost:3001\n')
+    fs.writeFileSync(path.join(dir, '.env.production.local'),
+      'NEXT_PUBLIC_BASE_URL=https://credito-sur-backend.onrender.com\n')
+    expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).toThrow(/\.env\.production\.local/)
+  })
+
   it('una URL ilegible no se declara segura', () => {
     const dir = carpetaConEnv('NEXT_PUBLIC_BASE_URL=esto-no-es-una-url\n')
     delete process.env.NEXT_PUBLIC_BASE_URL
     expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).toThrow(/no estan autorizadas/)
   })
 
-  it('el permiso explicito abre la puerta, y solo con el valor exacto', () => {
-    /*
-     * La escapatoria es la que ya documentaba `lib/backend-de-pruebas.ts`.
-     * Antes esta guarda tenia la suya propia, con otro nombre: dos maneras de
-     * decir lo mismo sobre la misma suite, y el mensaje que acaba leyendo
-     * quien lanza las pruebas dependia de cual saltara primero.
-     */
+  it('el antiguo permiso remoto no autoriza destinos', () => {
     const dir = carpetaConEnv('NEXT_PUBLIC_BASE_URL=https://pruebas.example.com\n')
     process.env.E2E_PERMITIR_HOST_REMOTO = 'si'
     expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).toThrow()
     process.env.E2E_PERMITIR_HOST_REMOTO = '1'
-    expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).not.toThrow()
+    expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).toThrow()
   })
 
   it('usa la lista explicita de lib/backend-de-pruebas, con la LAN FUERA', () => {
