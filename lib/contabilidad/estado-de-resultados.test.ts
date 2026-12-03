@@ -76,21 +76,41 @@ describe('el estado de resultados del panel contable', () => {
     expect(elEstadoCuadra(medido)).toBe(true)
   })
 
-  it('AL REVES: si el margen no llevara el costo, el estado NO cuadraria', () => {
+  it('AL REVES: si el costo se cayera de su fila, el estado NO cuadraria', () => {
     /*
-     * La comprobación al revés, con el defecto puesto a mano: un margen que
-     * ignorase el costo deja la utilidad declarada 28 millones por encima de
-     * lo que suman las filas, y la pantalla lo avisa en vez de presentarlo
-     * como cuadrado.
+     * La comprobación al revés, con el defecto puesto a mano.
+     *
+     * OJO AL CAMBIO: antes el defecto se metía poniendo `margenArticulosHoy`
+     * en 0, porque el costo entraba en la suma ESCONDIDO dentro del margen.
+     * Con la escalera, el costo entra por su propia fila y el margen es
+     * detalle informativo, así que tocar el margen ya no descuadra nada —y si
+     * esta prueba se hubiera dejado como estaba, habría seguido «pasando» sin
+     * ejercer ningún defecto, que es la peor clase de prueba verde—.
+     *
+     * El defecto equivalente en la forma nueva es que el costo de ventas
+     * desaparezca de su línea mientras la utilidad declarada sí lo descuenta:
+     * 28 millones de diferencia, y la pantalla lo avisa.
      */
-    expect(elEstadoCuadra({ ...medido, margenArticulosHoy: 0 })).toBe(false)
+    expect(elEstadoCuadra({ ...medido, costosVentasHoy: 0 })).toBe(false)
+
+    // Y al derecho, para que no pase por no mirar: con el costo en su sitio sí.
+    expect(elEstadoCuadra(medido)).toBe(true)
   })
 
-  it('un dia sin articulos no enseña ceros de costo', () => {
+  it('un dia sin articulos no enseña el desglose, pero si la escalera', () => {
     /*
-     * «Costo de lo vendido: $ 0» donde no hubo ventas se lee como «no costó
-     * nada», que no es lo mismo que «no hubo». Sin movimiento de artículos, el
-     * desglose no aparece.
+     * Matiz que cambió, y conviene entenderlo porque las dos cosas parecen la
+     * misma.
+     *
+     * Lo que sigue oculto es el DESGLOSE de artículos —venta y margen—, porque
+     * dos ceros y una resta donde no hubo negocio no informan de nada.
+     *
+     * Lo que ahora se muestra siempre son los renglones de la ESCALERA, costo
+     * de ventas incluido. Y aquí el cero no miente: no hubo ventas, así que no
+     * hubo costo. Eso es un hecho medido, no un dato que falta —que es el caso
+     * contra el que va la regla de no escribir ceros donde no se sabe—. Un
+     * estado de resultados sin su línea de costo de ventas obliga a adivinar si
+     * es que no hubo o es que no se calculó.
      */
     const filas = porClave({
       interesHoy: 1_000_000,
@@ -102,9 +122,12 @@ describe('el estado de resultados del panel contable', () => {
       utilidadOperativa: 800_000,
     })
 
-    expect(filas.costos).toBeUndefined()
     expect(filas.ventas).toBeUndefined()
     expect(filas.margen).toBeUndefined()
+    // La escalera sí está entera, y la utilidad bruta es el ingreso completo.
+    expect(filas.costos.valor).toBe(0)
+    expect(filas.ingresos.valor).toBe(1_000_000)
+    expect(filas.utilidadBruta.valor).toBe(1_000_000)
     expect(filas.gastos.valor).toBe(200_000)
   })
 
@@ -122,10 +145,20 @@ describe('el estado de resultados del panel contable', () => {
     expect(filas.ventas.valor).toBe(500_000)
     expect(filas.costos.valor).toBe(350_000)
     expect(filas.margen.valor).toBe(150_000)
+
+    /*
+     * Los papeles se cambiaron, y es el punto del rediseño: el COSTO pasa a
+     * ser renglón de primer nivel -entra en la suma- y el MARGEN pasa a
+     * detalle informativo. Antes era al contrario, y por eso se podía leer el
+     * estado entero sin ver nunca la palabra «costo».
+     */
+    expect(filas.costos.detalle).toBeUndefined()
+    expect(filas.margen.detalle).toBe(true)
     expect(filas.ventas.detalle).toBe(true)
-    expect(filas.costos.detalle).toBe(true)
-    // El margen NO es detalle: es la cifra que entra en la suma.
-    expect(filas.margen.detalle).toBeUndefined()
+
+    // Y la escalera: ingresos − costo = utilidad bruta.
+    expect(filas.ingresos.valor).toBe(500_000)
+    expect(filas.utilidadBruta.valor).toBe(150_000)
   })
 
   it('el detalle no se suma dos veces', () => {
@@ -176,5 +209,104 @@ describe('el estado de resultados del panel contable', () => {
         utilidadOperativa: 1_000_100,
       }),
     ).toBe(false)
+  })
+})
+
+/**
+ * La escalera que pidió el negocio, y que se pueda conciliar leyéndola.
+ *
+ * Decisión del 2026-12-03: el costo de artículos vendidos se presenta como
+ * COSTO DE VENTAS, separado de ingresos y de gastos operativos, y el estado
+ * tiene que permitir identificar y conciliar los cinco renglones. Antes el
+ * costo sólo existía dentro del margen, así que el estado se podía leer entero
+ * sin ver nunca cuánto costó lo vendido.
+ */
+describe('la escalera: ingresos, costo, utilidad bruta, gastos, resultado', () => {
+  const conArticulos = {
+    interesHoy: 2_000_000,
+    moraHoy: 500_000,
+    ingresosArticulosHoy: 1_200_000,
+    costosVentasHoy: 800_000,
+    margenArticulosHoy: 400_000,
+    egresosHoy: 900_000,
+    // 2.000.000 + 500.000 + 1.200.000 − 800.000 − 900.000
+    utilidadOperativa: 2_000_000,
+  }
+
+  const filas = () => filasDelEstadoDeResultados(conArticulos)
+  const deNivel = () => filas().filter((f) => !f.detalle)
+
+  it('los cinco renglones estan, en orden de lectura', () => {
+    expect(deNivel().map((f) => f.clave)).toEqual([
+      'ingresos',
+      'costos',
+      'utilidadBruta',
+      'gastos',
+      'uaii',
+    ])
+  })
+
+  it('se puede conciliar con una resta, sin saber de contabilidad', () => {
+    const por = Object.fromEntries(filas().map((f) => [f.clave, f.valor]))
+
+    expect(por.ingresos - por.costos).toBe(por.utilidadBruta)
+    expect(por.utilidadBruta - por.gastos).toBe(por.uaii)
+    // Y el resultado operativo es el que manda el servidor, no uno recalculado.
+    expect(por.uaii).toBe(conArticulos.utilidadOperativa)
+  })
+
+  it('los ingresos llevan sus componentes como detalle, sin contarlos dos veces', () => {
+    const por = Object.fromEntries(filas().map((f) => [f.clave, f]))
+
+    expect(por.ingresos.valor).toBe(3_700_000)
+    expect(por.interes.detalle).toBe(true)
+    expect(por.mora.detalle).toBe(true)
+    expect(por.ventas.detalle).toBe(true)
+    expect(
+      por.interes.valor + por.mora.valor + por.ventas.valor,
+    ).toBe(por.ingresos.valor)
+
+    // Y el cuadre no se rompe por tener los componentes a la vista.
+    expect(elEstadoCuadra(conArticulos)).toBe(true)
+  })
+
+  it('un aporte externo no se presenta como ganancia del negocio', () => {
+    /*
+     * `otrosIngresosHoy` son aportes e inyecciones de capital. El servidor ya
+     * los deja fuera de `utilidadOperativa`; si la escalera los sumara, el
+     * estado descuadraría y, peor, presentaría como ingreso operativo un
+     * dinero que alguien puso. Medido: añadirlo no cambia ni una fila.
+     */
+    const antes = filas()
+    const despues = filasDelEstadoDeResultados({
+      ...conArticulos,
+      ...{ otrosIngresosHoy: 50_000_000 },
+    } as Parameters<typeof filasDelEstadoDeResultados>[0])
+
+    expect(despues).toEqual(antes)
+    expect(elEstadoCuadra(conArticulos)).toBe(true)
+  })
+
+  it('con las cifras medidas, la utilidad bruta enseña el golpe del costo', () => {
+    /*
+     * Lo que el negocio no podía ver antes: con 721,4 millones de ingresos y
+     * 28 de costo, la utilidad bruta es 693,4. Esa línea no existía.
+     */
+    const por = Object.fromEntries(
+      filasDelEstadoDeResultados({
+        interesHoy: 721_398_480,
+        moraHoy: 0,
+        ingresosArticulosHoy: 0,
+        costosVentasHoy: 28_000_000,
+        margenArticulosHoy: -28_000_000,
+        egresosHoy: 6_400_000,
+        utilidadOperativa: 686_998_480,
+      }).map((f) => [f.clave, f.valor]),
+    )
+
+    expect(por.ingresos).toBe(721_398_480)
+    expect(por.costos).toBe(28_000_000)
+    expect(por.utilidadBruta).toBe(693_398_480)
+    expect(por.utilidadBruta - por.gastos).toBe(686_998_480)
   })
 })

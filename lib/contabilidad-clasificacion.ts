@@ -10,6 +10,107 @@ export type MovimientoClasificable = {
   categoria?: string | null
   direction?: 'IN' | 'OUT' | null
   impactoCaja?: number | null
+  impactoResultado?: number | null
+  /**
+   * El desglose del impacto en resultados, por componentes. Lo manda el
+   * backend desde 2026-12-03; antes sólo venía el neto.
+   */
+  resultado?: {
+    ingresos?: number | null
+    costoDeVentas?: number | null
+    gastosOperativos?: number | null
+  } | null
+  /** Las líneas del asiento, cuando el endpoint las trae. */
+  lineas?: Array<{
+    accountCode?: string | null
+    debitAmount?: number | null
+    creditAmount?: number | null
+  }> | null
+}
+
+/** Los tres componentes del impacto en resultados de un movimiento. */
+export type ComponentesDeResultado = {
+  ingresos: number
+  costoDeVentas: number
+  gastosOperativos: number
+}
+
+const cifra = (valor: unknown): number =>
+  typeof valor === 'number' && Number.isFinite(valor) ? valor : 0
+
+/**
+ * Los componentes del resultado de un movimiento, sin reducirlo a una sola
+ * clasificación.
+ *
+ * ── Por qué no basta con `accountCode` ───────────────────────────────────
+ *
+ * La venta de un artículo reconoce la venta (3.4) y su costo (5.1) en el MISMO
+ * asiento. El backend manda una sola `accountCode` —la primera 3.x que
+ * encuentra— así que el movimiento llegaba rotulado como ingreso y el costo no
+ * aparecía en ninguna parte. Y al contrario: un costo sin línea de ingreso
+ * llegaba como 5.1 y el clasificador de egresos, que exige `4.`, lo descartaba.
+ * El mismo costo se veía o no según cómo estuviera armado el asiento.
+ *
+ * ── Tres fuentes, en este orden, y por qué ───────────────────────────────
+ *
+ *  1. `resultado`, que es el desglose que manda el backend nuevo;
+ *  2. `lineas`, sumando por prefijo de cuenta, para cuando la respuesta viene
+ *     de un backend anterior que aún no lo trae —el caso de un frontend nuevo
+ *     contra un backend viejo durante el despliegue en dos etapas—;
+ *  3. el neto y la cuenta principal, que es lo único que había antes.
+ *
+ * La tercera es una aproximación y lo dice: con un asiento mixto no puede
+ * saber cuánto fue ingreso y cuánto costo, así que deja el neto donde la
+ * cuenta principal indique y no inventa un desglose.
+ */
+export function componentesDeResultado(
+  m: MovimientoClasificable,
+): ComponentesDeResultado {
+  if (m.resultado) {
+    return {
+      ingresos: cifra(m.resultado.ingresos),
+      costoDeVentas: cifra(m.resultado.costoDeVentas),
+      gastosOperativos: cifra(m.resultado.gastosOperativos),
+    }
+  }
+
+  if (m.lineas?.length) {
+    const porPrefijo = (prefijo: string, debeMenosHaber: boolean) =>
+      m.lineas!.reduce((suma, l) => {
+        if (!String(l.accountCode ?? '').startsWith(prefijo)) return suma
+        const debe = cifra(l.debitAmount)
+        const haber = cifra(l.creditAmount)
+        return suma + (debeMenosHaber ? debe - haber : haber - debe)
+      }, 0)
+
+    return {
+      ingresos: porPrefijo('3.', false),
+      costoDeVentas: porPrefijo('5.', true),
+      gastosOperativos: porPrefijo('4.', true),
+    }
+  }
+
+  // Sin desglose ni líneas: el neto, puesto donde diga la cuenta principal.
+  const neto = cifra(m.impactoResultado)
+  const cuenta = String(m.accountCode ?? '')
+  if (cuenta.startsWith('5.')) {
+    return { ingresos: 0, costoDeVentas: -neto, gastosOperativos: 0 }
+  }
+  if (cuenta.startsWith('4.')) {
+    return { ingresos: 0, costoDeVentas: 0, gastosOperativos: -neto }
+  }
+  return { ingresos: neto, costoDeVentas: 0, gastosOperativos: 0 }
+}
+
+/**
+ * ¿Este asiento reconoce ingreso y costo a la vez?
+ *
+ * Es el caso que la etiqueta única no sabe contar: la pantalla lo usa para
+ * enseñar el costo al lado de la venta en vez de dejar sólo el margen.
+ */
+export function esAsientoMixto(m: MovimientoClasificable): boolean {
+  const { ingresos, costoDeVentas } = componentesDeResultado(m)
+  return ingresos !== 0 && costoDeVentas !== 0
 }
 
 /**

@@ -46,6 +46,8 @@ import {
   type OrigenMovimientoContable,
 } from '@/lib/contabilidad-ledger'
 import {
+  componentesDeResultado,
+  esAsientoMixto,
   esCuotaInicialContable,
   esEgresoOperativoContable,
   esIngresoContableGeneral,
@@ -1536,6 +1538,23 @@ const ModuloContableContent = () => {
                           )}>
                             {tipoBadge}
                           </span>
+                          {/*
+                            * Un asiento puede reconocer INGRESO y COSTO a la
+                            * vez -la venta de un articulo y la mercancia que
+                            * salio- y una sola etiqueta solo puede contar una
+                            * de las dos. Antes ganaba la de ingreso, porque la
+                            * cuenta principal es la 3.4, y el costo no se veia
+                            * en ninguna parte del listado aunque si estuviera
+                            * en el resumen. El segundo chip dice cuanto costo.
+                            */}
+                          {esAsientoMixto(m) && (
+                            <Tooltip texto="Este asiento reconoce la venta y su costo a la vez. El costo tambien esta en el estado de resultados, en «Costo de ventas».">
+                              <span className="ml-1 text-[10px] font-black px-2 py-1 rounded-md uppercase tracking-wider bg-orange-100 text-orange-700">
+                                + Costo{' '}
+                                {formatCurrency(componentesDeResultado(m).costoDeVentas)}
+                              </span>
+                            </Tooltip>
+                          )}
                         </td>
                         <td className="px-4 py-2 align-middle whitespace-nowrap">
                           <div className="flex flex-col">
@@ -2602,13 +2621,21 @@ const ModuloContableContent = () => {
                         <div className="space-y-1.5">
                           {filasDelEstadoDeResultados(resumenUtilidadModal.resumenCrudo).map((fila) => {
                             if (fila.signo === 'total') {
+                              /*
+                               * La escalera tiene DOS subtotales -utilidad
+                               * bruta y resultado operativo- y pintados igual
+                               * se leen como si el primero fuera la cifra
+                               * final. El ultimo va un punto mas grande.
+                               */
+                              const esElFinal = fila.clave === 'uaii'
+                              const tamano = esElFinal ? 'text-sm' : 'text-xs'
                               return (
                                 <div
                                   key={fila.clave}
                                   className="pt-2 mt-1 border-t border-indigo-200 flex items-center justify-between"
                                 >
-                                  <div className="text-xs font-black text-indigo-800">{fila.etiqueta}</div>
-                                  <MoneyAmount value={fila.valor} amountClassName="text-xs font-black text-indigo-800" />
+                                  <div className={`${tamano} font-black text-indigo-800`}>{fila.etiqueta}</div>
+                                  <MoneyAmount value={fila.valor} amountClassName={`${tamano} font-black text-indigo-800`} />
                                 </div>
                               )
                             }

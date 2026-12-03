@@ -68,10 +68,41 @@ const numero = (valor: number | null | undefined): number =>
 /**
  * Las filas del estado de resultados, en orden de lectura.
  *
- * El margen de artículos se desglosa SOLO cuando hay movimiento de artículos.
- * Un negocio que ese día no vendió ninguno no necesita ver dos ceros y una
- * resta; y mostrar «Costo de artículos vendidos: $ 0» donde no hubo ventas
- * dice «no costó nada», que no es lo mismo que «no hubo».
+ * ── La escalera, y por qué en este orden ─────────────────────────────────
+ *
+ *     Ingresos
+ *       intereses / mora / venta de artículos
+ *     − Costo de ventas (5.x)
+ *     = UTILIDAD BRUTA
+ *     − Gastos operativos (4.x)
+ *     = RESULTADO OPERATIVO (UAII)
+ *
+ * Antes el costo sólo existía dentro de «Margen de artículos», así que se
+ * podía leer el estado entero sin ver nunca la palabra «costo»: la utilidad
+ * salía bien y la pregunta «¿cuánto costó lo que vendimos?» no tenía renglón.
+ * Con la escalera, costo de ventas y utilidad bruta son líneas de primer
+ * nivel, y el margen se conserva como detalle porque es lo único que responde
+ * si el negocio de artículos deja dinero.
+ *
+ * La identidad no cambia:
+ *
+ *     (interés + mora + ventas) − costos − gastos
+ *       = interés + mora + (ventas − costos) − gastos
+ *       = utilidad operativa
+ *
+ * o sea exactamente lo que el servidor manda en `utilidadOperativa`. Si
+ * dejaran de coincidir, `elEstadoCuadra` lo dice en la pantalla.
+ *
+ * ── Qué NO entra, y por qué ──────────────────────────────────────────────
+ *
+ * `otrosIngresosHoy` (aportes, inyecciones de capital) no es ingreso
+ * operativo, y el servidor ya lo deja fuera de `utilidadOperativa`. Meterlo
+ * aquí descuadraría el estado y, peor, presentaría como ganancia del negocio
+ * un dinero que alguien puso.
+ *
+ * El desglose de artículos aparece SOLO cuando hubo movimiento. Un día sin
+ * ventas no necesita ver «Costo de lo vendido: $ 0», que se lee como «no costó
+ * nada» y no como «no hubo».
  */
 export function filasDelEstadoDeResultados(
   resumen: ResumenParaResultados,
@@ -83,29 +114,33 @@ export function filasDelEstadoDeResultados(
   const margen = numero(resumen.margenArticulosHoy);
   const gastos = numero(resumen.egresosHoy);
 
+  const hayArticulos = ventas !== 0 || costos !== 0 || margen !== 0;
+  const ingresos = interes + mora + ventas;
+
   const filas: FilaDeResultados[] = [
+    {
+      clave: 'ingresos',
+      etiqueta: 'Ingresos',
+      valor: ingresos,
+      signo: 'ingreso',
+    },
     {
       clave: 'interes',
       etiqueta: 'Intereses cobrados',
       valor: interes,
       signo: 'ingreso',
+      detalle: true,
     },
     {
       clave: 'mora',
       etiqueta: 'Intereses por mora',
       valor: mora,
       signo: 'ingreso',
+      detalle: true,
     },
   ];
 
-  const hayArticulos = ventas !== 0 || costos !== 0 || margen !== 0;
   if (hayArticulos) {
-    filas.push({
-      clave: 'margen',
-      etiqueta: 'Margen de artículos',
-      valor: margen,
-      signo: 'ingreso',
-    });
     filas.push({
       clave: 'ventas',
       etiqueta: 'Venta de artículos (3.4)',
@@ -113,11 +148,28 @@ export function filasDelEstadoDeResultados(
       signo: 'ingreso',
       detalle: true,
     });
+  }
+
+  filas.push({
+    clave: 'costos',
+    etiqueta: 'Costo de ventas (5.x)',
+    valor: costos,
+    signo: 'egreso',
+  });
+
+  filas.push({
+    clave: 'utilidadBruta',
+    etiqueta: 'Utilidad bruta',
+    valor: ingresos - costos,
+    signo: 'total',
+  });
+
+  if (hayArticulos) {
     filas.push({
-      clave: 'costos',
-      etiqueta: 'Costo de lo vendido (5.1)',
-      valor: costos,
-      signo: 'egreso',
+      clave: 'margen',
+      etiqueta: 'Margen de artículos',
+      valor: margen,
+      signo: 'ingreso',
       detalle: true,
     });
   }
@@ -135,7 +187,7 @@ export function filasDelEstadoDeResultados(
 
   filas.push({
     clave: 'uaii',
-    etiqueta: 'Utilidad operativa (UAII)',
+    etiqueta: 'Resultado operativo (UAII)',
     valor: numero(resumen.utilidadOperativa),
     signo: 'total',
   });
