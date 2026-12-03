@@ -102,11 +102,42 @@ describe('las pruebas E2E no pueden apuntar a produccion', () => {
     expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).toThrow(/no son locales/)
   })
 
-  it('el permiso explicito abre la puerta, y es largo a proposito', () => {
+  it('el permiso explicito abre la puerta, y solo con el valor exacto', () => {
+    /*
+     * La escapatoria es la que ya documentaba `lib/backend-de-pruebas.ts`.
+     * Antes esta guarda tenia la suya propia, con otro nombre: dos maneras de
+     * decir lo mismo sobre la misma suite, y el mensaje que acaba leyendo
+     * quien lanza las pruebas dependia de cual saltara primero.
+     */
     const dir = carpetaConEnv('NEXT_PUBLIC_BASE_URL=https://pruebas.example.com\n')
-    process.env.E2E_PERMITO_REMOTO = 'si'
+    process.env.E2E_PERMITIR_HOST_REMOTO = 'si'
     expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).toThrow()
-    process.env.E2E_PERMITO_REMOTO = 'si-y-no-es-produccion'
+    process.env.E2E_PERMITIR_HOST_REMOTO = '1'
     expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).not.toThrow()
+  })
+
+  it('usa la misma regla de hosts que lib/backend-de-pruebas, LAN incluida', () => {
+    /*
+     * Esto es una DECISION, no una asercion aflojada para que pase: la LAN de
+     * la oficina es un entorno legitimo -el servidor de contingencia vive
+     * ahi- y asi estaba decidido y escrito antes de que yo añadiera esta
+     * guarda. Lo que no puede sostenerse es que la misma suite tenga dos
+     * criterios, uno prohibiendo 192.168.x y otro permitiendolo.
+     *
+     * Si alguna vez se decide que las E2E tampoco corran contra la LAN, el
+     * sitio donde cambiarlo es `PERMITIDOS` en lib/backend-de-pruebas.ts, y
+     * cambia para las dos guardas a la vez.
+     */
+    delete process.env.NEXT_PUBLIC_BASE_URL
+    for (const lan of ['http://192.168.1.50:3001', 'http://10.0.0.5:3001']) {
+      const dir = carpetaConEnv(`NEXT_PUBLIC_BASE_URL=${lan}\n`)
+      expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).not.toThrow()
+    }
+
+    // Y lo que esa regla prohibe sigue prohibido por aqui.
+    const render = carpetaConEnv(
+      'NEXT_PUBLIC_BASE_URL=https://credito-sur-backend.onrender.com\n',
+    )
+    expect(() => exigirQueTodoSeaLocal(LOCAL, render)).toThrow(/onrender/)
   })
 })

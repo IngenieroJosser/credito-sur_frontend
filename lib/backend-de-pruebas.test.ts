@@ -1,4 +1,11 @@
-import { sePuedeProbarContra } from './backend-de-pruebas'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import {
+  exigirBackendDePruebas,
+  sePuedeProbarContra,
+  valorEfectivo,
+} from './backend-de-pruebas'
 
 /**
  * Las pruebas no pueden hablar con el backend de producción.
@@ -98,5 +105,85 @@ describe('no apuntar a produccion', () => {
       false,
     )
     expect(sePuedeProbarContra('   ').permitido).toBe(false)
+  })
+})
+
+/**
+ * La guarda tiene que LEER los archivos `.env`.
+ *
+ * Medido el 2026-12-03: con `NEXT_PUBLIC_BASE_URL=http://127.0.0.1:3001` en
+ * `.env.local` —la configuración que documenta el propio repo— la suite entera
+ * se cortaba con «No hay NEXT_PUBLIC_BASE_URL configurada». La variable
+ * estaba; quien no la veía era la guarda: `globalSetup` de Playwright corre en
+ * Node pelado, y los archivos `.env` los carga Next en el proceso hijo.
+ *
+ * Y el mismo hueco dejaba pasar el único caso que ha ocurrido de verdad: la
+ * URL de Render escrita en ese mismo archivo, que tampoco habría visto. O sea
+ * que fallaba por los dos lados: cortaba lo bueno y dejaba pasar lo malo.
+ */
+describe('el valor sale de los archivos .env, no solo del entorno', () => {
+  const guardado = { ...process.env }
+
+  function carpetaConEnv(contenido: string): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'backend-pruebas-'))
+    fs.writeFileSync(path.join(dir, '.env.local'), contenido, 'utf8')
+    return dir
+  }
+
+  afterEach(() => {
+    process.env = { ...guardado }
+  })
+
+  it('un backend local escrito en .env.local deja correr', () => {
+    delete process.env.NEXT_PUBLIC_BASE_URL
+    const dir = carpetaConEnv(
+      '# el backend corre en el 3001\nNEXT_PUBLIC_BASE_URL=http://127.0.0.1:3001\n',
+    )
+    expect(() => exigirBackendDePruebas(dir)).not.toThrow()
+  })
+
+  it('el de produccion escrito en .env.local corta, y el motivo dice el archivo', () => {
+    delete process.env.NEXT_PUBLIC_BASE_URL
+    const dir = carpetaConEnv(
+      'NEXT_PUBLIC_BASE_URL=https://credito-sur-backend.onrender.com\n',
+    )
+    expect(() => exigirBackendDePruebas(dir)).toThrow(/onrender\.com/)
+    expect(() => exigirBackendDePruebas(dir)).toThrow(/\.env\.local/)
+  })
+
+  it('sin variable en ninguna parte sigue cortando', () => {
+    delete process.env.NEXT_PUBLIC_BASE_URL
+    const vacia = fs.mkdtempSync(path.join(os.tmpdir(), 'backend-pruebas-'))
+    expect(() => exigirBackendDePruebas(vacia)).toThrow(/NEXT_PUBLIC_BASE_URL/)
+  })
+
+  it('el entorno del proceso manda sobre el archivo, como en Next', () => {
+    const dir = carpetaConEnv(
+      'NEXT_PUBLIC_BASE_URL=https://credito-sur-backend.onrender.com\n',
+    )
+    process.env.NEXT_PUBLIC_BASE_URL = 'http://127.0.0.1:3001'
+    expect(valorEfectivo('NEXT_PUBLIC_BASE_URL', dir)).toEqual({
+      valor: 'http://127.0.0.1:3001',
+      donde: 'el entorno',
+    })
+    expect(() => exigirBackendDePruebas(dir)).not.toThrow()
+  })
+
+  it('ignora comentarios y comillas, y respeta el orden de los archivos', () => {
+    delete process.env.NEXT_PUBLIC_BASE_URL
+    const dir = carpetaConEnv(
+      '#NEXT_PUBLIC_BASE_URL=https://trampa.onrender.com\nNEXT_PUBLIC_BASE_URL="http://localhost:3001"\n',
+    )
+    // `.env` existe tambien, y manda menos que `.env.local`.
+    fs.writeFileSync(
+      path.join(dir, '.env'),
+      'NEXT_PUBLIC_BASE_URL=https://credito-sur-backend.onrender.com\n',
+      'utf8',
+    )
+    expect(valorEfectivo('NEXT_PUBLIC_BASE_URL', dir)).toEqual({
+      valor: 'http://localhost:3001',
+      donde: '.env.local',
+    })
+    expect(() => exigirBackendDePruebas(dir)).not.toThrow()
   })
 })
