@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { exigirQueTodoSeaLocal } from './e2e/solo-en-local'
 
 /**
  * Pruebas de extremo a extremo contra la app real, en un navegador.
@@ -24,6 +25,15 @@ import { defineConfig, devices } from '@playwright/test'
  */
 const PUERTO = Number(process.env.E2E_PUERTO || 3000)
 const BASE_URL = process.env.E2E_BASE_URL || `http://localhost:${PUERTO}`
+
+/*
+ * Antes de cualquier otra cosa. Estas pruebas registran pagos y cierran rutas
+ * contra la API de verdad, y hasta ahora nada comprobaba contra QUE servidor:
+ * `NEXT_PUBLIC_BASE_URL` apuntando a Render habria escrito en la base de la
+ * financiera desde un `npm run e2e`. Va aqui, al cargar la configuracion, para
+ * que tampoco arranque con `--list`, con una sola prueba ni desde el panel.
+ */
+exigirQueTodoSeaLocal(BASE_URL)
 
 export default defineConfig({
   testDir: './e2e',
