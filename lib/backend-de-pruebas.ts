@@ -91,18 +91,59 @@ export function valorEfectivo(
 /** Hosts que nunca son un entorno de pruebas. */
 const PROHIBIDOS = [/\.onrender\.com$/i, /\.vercel\.app$/i];
 
-/** Lo que sí es local. */
-const PERMITIDOS = [
-  /^localhost$/i,
-  /^127\.0\.0\.1$/,
-  /^\[::1\]$/,
-  /^0\.0\.0\.0$/,
-  /^host\.docker\.internal$/i,
-  // La LAN de la oficina: el servidor de contingencia es un caso legítimo.
-  /^10\./,
-  /^192\.168\./,
-  /^172\.(1[6-9]|2\d|3[01])\./,
+/*
+ * ── Lista explícita, y la LAN fuera de ella ───────────────────────────────
+ *
+ * Antes esto permitía `10.x`, `192.168.x` y `172.16-31.x` «porque el servidor
+ * de contingencia de la oficina es un caso legítimo». Es justo al revés: que
+ * el servidor de contingencia viva en esa red es la razón para NO permitirla,
+ * porque habla con la base de verdad y desde el portátil de quien programa
+ * tiene exactamente el mismo aspecto que un servidor de pruebas.
+ *
+ * Una dirección no demuestra de quién es la base. Así que quedan dos llaves,
+ * y hacen falta las dos:
+ *
+ *   1. el destino está en esta lista, o añadido a mano en
+ *      `E2E_DESTINOS_AUTORIZADOS` (orígenes separados por comas);
+ *   2. el backend se identifica como entorno de pruebas, que es lo que
+ *      comprueba `exigirEntornoDePruebasVerificado` contra `/health`.
+ *
+ * La primera es barata y se puede equivocar; la segunda no depende de cómo se
+ * escriba la URL, sino de que alguien haya declarado ese servidor como de
+ * pruebas con `CREDISUR_ENTORNO=pruebas`, que en producción no existe.
+ */
+const AUTORIZADOS_POR_OMISION = [
+  'localhost',
+  '127.0.0.1',
+  '[::1]',
+  '::1',
+  '0.0.0.0',
+  // Desde dentro de un contenedor, la máquina anfitriona: es el mismo equipo.
+  'host.docker.internal',
 ];
+
+/** Lo que alguien añadió a mano, por si hay un servidor de pruebas propio. */
+function autorizadosAMano(): string[] {
+  return (process.env.E2E_DESTINOS_AUTORIZADOS ?? '')
+    .split(',')
+    .map((trozo) => trozo.trim().toLowerCase())
+    .filter(Boolean)
+    .map((destino) => {
+      // Se acepta tanto `pruebas.interno:3001` como la URL entera.
+      try {
+        return new URL(
+          destino.includes('://') ? destino : `http://${destino}`,
+        ).hostname.toLowerCase();
+      } catch {
+        return destino;
+      }
+    });
+}
+
+/** Los destinos autorizados ahora mismo, para poder enseñarlos en un mensaje. */
+export function destinosAutorizados(): string[] {
+  return [...AUTORIZADOS_POR_OMISION, ...autorizadosAMano()];
+}
 
 export type Veredicto = {
   /** Si se puede correr contra ese backend. */
@@ -143,7 +184,7 @@ export function sePuedeProbarContra(
     };
   }
 
-  if (PERMITIDOS.some((patron) => patron.test(host))) {
+  if (destinosAutorizados().includes(host.toLowerCase())) {
     return { permitido: true };
   }
 
@@ -161,14 +202,74 @@ export function sePuedeProbarContra(
     };
   }
 
-  // Un host que no es ni claramente local ni claramente de despliegue.
+  // Un host que no está en la lista. Aquí caen también las direcciones de LAN,
+  // a propósito: ver el comentario de AUTORIZADOS_POR_OMISION.
   if (permitirRemoto) return { permitido: true };
   return {
     permitido: false,
     motivo:
-      `El backend configurado es ${host}, que no parece local. Si es tu ` +
-      'servidor de pruebas, E2E_PERMITIR_HOST_REMOTO=1.',
+      `El backend configurado es ${host}, que no está en la lista de destinos ` +
+      `autorizados (${destinosAutorizados().join(', ')}). Una dirección de ` +
+      'red privada no demuestra que la base sea de pruebas: el servidor de ' +
+      'contingencia de la oficina está en esa misma red y habla con la base ' +
+      'de verdad. Si ese servidor SÍ es de pruebas, añádelo a mano en ' +
+      'E2E_DESTINOS_AUTORIZADOS y declara el backend con ' +
+      'CREDISUR_ENTORNO=pruebas, que es lo que se comprueba luego contra ' +
+      '/health.',
   };
+}
+
+/**
+ * La segunda llave: que el backend diga que es de pruebas.
+ *
+ * ── Por qué no basta con la lista ─────────────────────────────────────────
+ *
+ * La lista mira cómo está escrita la URL, y eso no dice nada de la base que
+ * hay detrás: `127.0.0.1:3001` puede ser un túnel, y una dirección de LAN
+ * puede ser el servidor de contingencia. Lo único que lo demuestra es que
+ * alguien haya declarado ese servidor como de pruebas —`CREDISUR_ENTORNO=pruebas`,
+ * que en producción no existe— y que el propio servidor lo diga.
+ *
+ * Por omisión el campo es `null`, así que un backend viejo que no conozca el
+ * marcador tampoco pasa. Es a propósito: el valor seguro tiene que ser el que
+ * sale sin configurar nada, porque si no la guarda se pierde en el primer
+ * despliegue.
+ */
+export async function exigirEntornoDePruebasVerificado(
+  baseApi: string,
+  pedir: (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>,
+): Promise<void> {
+  if (process.env.E2E_PERMITIR_HOST_REMOTO === '1') return;
+
+  const raiz = baseApi.replace(/\/+$/, '');
+  const url = `${raiz}${raiz.endsWith('/api-credisur') ? '' : '/api-credisur'}/health`;
+
+  let cuerpo: unknown;
+  try {
+    const respuesta = await pedir(url);
+    if (!respuesta.ok) throw new Error('respuesta no ok');
+    cuerpo = await respuesta.json();
+  } catch (error) {
+    const detalle = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `[e2e] No se pudo comprobar qué entorno es ${url} (${detalle}).\n\n` +
+        'Las pruebas no corren contra un backend que no se identifica: si no ' +
+        'se sabe de quién es la base, no se le escriben pagos. Levanta el ' +
+        'backend de pruebas con CREDISUR_ENTORNO=pruebas.\n',
+    );
+  }
+
+  const entorno = (cuerpo as { entorno?: unknown } | null)?.entorno;
+  if (entorno !== 'pruebas') {
+    const base = (cuerpo as { baseDeDatos?: unknown } | null)?.baseDeDatos;
+    throw new Error(
+      `[e2e] ${url} no se declara entorno de pruebas (entorno=${JSON.stringify(entorno ?? null)}` +
+        `${base ? `, base=${String(base)}` : ''}).\n\n` +
+        'Estas pruebas registran pagos, cierran rutas y recolectan dinero. ' +
+        'Para que corran, ese backend tiene que arrancar con ' +
+        'CREDISUR_ENTORNO=pruebas, y eso en producción no está puesto.\n',
+    );
+  }
 }
 
 /** Cortar si el backend configurado no sirve para pruebas. */

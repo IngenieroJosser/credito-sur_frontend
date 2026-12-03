@@ -83,7 +83,7 @@ export function exigirQueTodoSeaLocal(baseDeLaApp: string, raiz: string = proces
   throw new Error(
     [
       '',
-      'Las pruebas E2E no arrancan: hay URLs que no son locales.',
+      'Las pruebas E2E no arrancan: hay URLs que no estan autorizadas.',
       '',
       ...fuera,
       '',
@@ -92,8 +92,9 @@ export function exigirQueTodoSeaLocal(baseDeLaApp: string, raiz: string = proces
       'base de la financiera.',
       '',
       'Levanta el backend en local (puerto 3001) y pon NEXT_PUBLIC_BASE_URL',
-      'ahi en .env.local. Si de verdad necesitas un entorno remoto de',
-      'pruebas: E2E_PERMITIR_HOST_REMOTO=1',
+      'ahi en .env.local. Un servidor de pruebas propio se añade a mano en',
+      'E2E_DESTINOS_AUTORIZADOS, y ademas tiene que arrancar con',
+      'CREDISUR_ENTORNO=pruebas para que /health lo confirme.',
       '',
     ].join(String.fromCharCode(10)),
   )

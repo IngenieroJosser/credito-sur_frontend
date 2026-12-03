@@ -56,7 +56,7 @@ describe('las pruebas E2E no pueden apuntar a produccion', () => {
   it('para la app apuntada a un servidor remoto', () => {
     delete process.env.NEXT_PUBLIC_BASE_URL
     expect(() => exigirQueTodoSeaLocal('https://credisur.example.com', carpetaVacia())).toThrow(
-      /no son locales/,
+      /no estan autorizadas/,
     )
   })
 
@@ -70,7 +70,7 @@ describe('las pruebas E2E no pueden apuntar a produccion', () => {
       throw new Error('tenia que haber lanzado')
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : String(e)
-      expect(mensaje).toContain('no son locales')
+      expect(mensaje).toContain('no estan autorizadas')
       expect(mensaje).toContain('NEXT_PUBLIC_BASE_URL')
       expect(mensaje).toContain('.env.local')
       expect(mensaje).toContain('onrender.com')
@@ -99,7 +99,7 @@ describe('las pruebas E2E no pueden apuntar a produccion', () => {
   it('una URL ilegible no se declara segura', () => {
     const dir = carpetaConEnv('NEXT_PUBLIC_BASE_URL=esto-no-es-una-url\n')
     delete process.env.NEXT_PUBLIC_BASE_URL
-    expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).toThrow(/no son locales/)
+    expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).toThrow(/no estan autorizadas/)
   })
 
   it('el permiso explicito abre la puerta, y solo con el valor exacto', () => {
@@ -116,22 +116,23 @@ describe('las pruebas E2E no pueden apuntar a produccion', () => {
     expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).not.toThrow()
   })
 
-  it('usa la misma regla de hosts que lib/backend-de-pruebas, LAN incluida', () => {
+  it('usa la lista explicita de lib/backend-de-pruebas, con la LAN FUERA', () => {
     /*
-     * Esto es una DECISION, no una asercion aflojada para que pase: la LAN de
-     * la oficina es un entorno legitimo -el servidor de contingencia vive
-     * ahi- y asi estaba decidido y escrito antes de que yo añadiera esta
-     * guarda. Lo que no puede sostenerse es que la misma suite tenga dos
-     * criterios, uno prohibiendo 192.168.x y otro permitiendolo.
+     * Esta prueba decia lo contrario hace un rato, y el cambio es deliberado:
+     * una direccion privada de LAN no demuestra que un servidor sea de
+     * pruebas, porque la infraestructura de contingencia esta en esa misma
+     * red y habla con la base de verdad.
      *
-     * Si alguna vez se decide que las E2E tampoco corran contra la LAN, el
-     * sitio donde cambiarlo es `PERMITIDOS` en lib/backend-de-pruebas.ts, y
-     * cambia para las dos guardas a la vez.
+     * El sitio donde vive la lista es `AUTORIZADOS_POR_OMISION` en
+     * lib/backend-de-pruebas.ts, y vale para las dos guardas a la vez. Quien
+     * tenga un servidor de pruebas propio lo añade con
+     * `E2E_DESTINOS_AUTORIZADOS`, y aun asi tiene que pasar la comprobacion
+     * de identidad contra `/health`.
      */
     delete process.env.NEXT_PUBLIC_BASE_URL
     for (const lan of ['http://192.168.1.50:3001', 'http://10.0.0.5:3001']) {
       const dir = carpetaConEnv(`NEXT_PUBLIC_BASE_URL=${lan}\n`)
-      expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).not.toThrow()
+      expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).toThrow(/no estan autorizadas/)
     }
 
     // Y lo que esa regla prohibe sigue prohibido por aqui.
@@ -139,5 +140,14 @@ describe('las pruebas E2E no pueden apuntar a produccion', () => {
       'NEXT_PUBLIC_BASE_URL=https://credito-sur-backend.onrender.com\n',
     )
     expect(() => exigirQueTodoSeaLocal(LOCAL, render)).toThrow(/onrender/)
+
+    // Y añadido a mano, entra: la lista es explicita, no adivinada.
+    process.env.E2E_DESTINOS_AUTORIZADOS = 'http://192.168.1.50:3001'
+    try {
+      const dir = carpetaConEnv('NEXT_PUBLIC_BASE_URL=http://192.168.1.50:3001\n')
+      expect(() => exigirQueTodoSeaLocal(LOCAL, dir)).not.toThrow()
+    } finally {
+      delete process.env.E2E_DESTINOS_AUTORIZADOS
+    }
   })
 })

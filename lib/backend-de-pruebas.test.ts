@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import {
   exigirBackendDePruebas,
+  exigirEntornoDePruebasVerificado,
   sePuedeProbarContra,
   valorEfectivo,
 } from './backend-de-pruebas'
@@ -60,17 +61,61 @@ describe('no apuntar a produccion', () => {
     expect(motivo).toMatch(/E2E_PERMITIR_HOST_REMOTO/)
   })
 
-  it('lo local se permite', () => {
+  it('lo que esta en la lista explicita se permite', () => {
     for (const url of [
       'http://127.0.0.1:3001',
       'http://localhost:3001/api-credisur',
       'http://host.docker.internal:3001',
-      // La LAN de la oficina: el servidor de contingencia es legitimo.
+      'http://[::1]:3001',
+      'http://0.0.0.0:3001',
+    ]) {
+      expect(sePuedeProbarContra(url)).toEqual({ permitido: true })
+    }
+  })
+
+  it('una direccion de LAN ya NO se permite por su aspecto', () => {
+    /*
+     * Esto cambió a propósito, y en contra de lo que esta misma prueba decía
+     * antes. El argumento de entonces era que el servidor de contingencia de
+     * la oficina vive en esa red y es un caso legítimo; es justo al revés:
+     * que viva ahí es la razón para no permitirla, porque habla con la base de
+     * VERDAD y desde el portátil de quien programa tiene el mismo aspecto que
+     * un servidor de pruebas.
+     *
+     * Quien tenga un servidor de pruebas propio lo añade a mano, y aun así
+     * tiene que pasar la comprobación de identidad de `/health`.
+     */
+    for (const url of [
       'http://192.168.1.50:3001',
       'http://10.0.0.5:3001',
       'http://172.20.1.3:3001',
     ]) {
-      expect(sePuedeProbarContra(url)).toEqual({ permitido: true })
+      const veredicto = sePuedeProbarContra(url)
+      expect(veredicto.permitido).toBe(false)
+      expect(veredicto.motivo).toContain('E2E_DESTINOS_AUTORIZADOS')
+      // Y el motivo tiene que explicar por qué, no solo decir que no.
+      expect(veredicto.motivo).toMatch(/contingencia/)
+    }
+  })
+
+  it('un destino añadido a mano entra en la lista', () => {
+    const guardado = process.env.E2E_DESTINOS_AUTORIZADOS
+    process.env.E2E_DESTINOS_AUTORIZADOS =
+      'pruebas.interno:3001, http://192.168.1.50:3001'
+    try {
+      expect(sePuedeProbarContra('http://pruebas.interno:3001').permitido).toBe(
+        true,
+      )
+      expect(sePuedeProbarContra('http://192.168.1.50:3001').permitido).toBe(
+        true,
+      )
+      // Pero solo ese: el vecino de al lado sigue fuera.
+      expect(sePuedeProbarContra('http://192.168.1.51:3001').permitido).toBe(
+        false,
+      )
+    } finally {
+      if (guardado === undefined) delete process.env.E2E_DESTINOS_AUTORIZADOS
+      else process.env.E2E_DESTINOS_AUTORIZADOS = guardado
     }
   })
 
@@ -185,5 +230,116 @@ describe('el valor sale de los archivos .env, no solo del entorno', () => {
       donde: '.env.local',
     })
     expect(() => exigirBackendDePruebas(dir)).not.toThrow()
+  })
+})
+
+/**
+ * La segunda llave: el backend tiene que DECIR que es de pruebas.
+ *
+ * La lista de destinos mira cómo está escrita la URL, y eso no dice nada de la
+ * base que hay detrás: `127.0.0.1:3001` puede ser un túnel y una dirección de
+ * LAN puede ser el servidor de contingencia. Lo único que lo demuestra es que
+ * alguien haya declarado ese servidor con `CREDISUR_ENTORNO=pruebas`.
+ *
+ * El caso que más importa es el último: un backend que NO conoce el marcador
+ * —uno viejo, o producción— tampoco pasa. El valor seguro tiene que ser el que
+ * sale sin configurar nada.
+ */
+describe('la identidad del entorno se comprueba, no se supone', () => {
+  const respuesta = (cuerpo: unknown, ok = true) => () =>
+    Promise.resolve({ ok, json: () => Promise.resolve(cuerpo) })
+
+  it('un backend declarado como pruebas deja correr', async () => {
+    await expect(
+      exigirEntornoDePruebasVerificado(
+        'http://127.0.0.1:3001',
+        respuesta({ entorno: 'pruebas', baseDeDatos: 'credito_sur_test' }),
+      ),
+    ).resolves.toBeUndefined()
+  })
+
+  it('pide /health bajo el prefijo de la API, sin duplicarlo', async () => {
+    const pedidas: string[] = []
+    const espia = (url: string) => {
+      pedidas.push(url)
+      return respuesta({ entorno: 'pruebas' })()
+    }
+
+    await exigirEntornoDePruebasVerificado('http://127.0.0.1:3001', espia)
+    await exigirEntornoDePruebasVerificado(
+      'http://127.0.0.1:3001/api-credisur',
+      espia,
+    )
+    await exigirEntornoDePruebasVerificado('http://127.0.0.1:3001/', espia)
+
+    expect(pedidas).toEqual([
+      'http://127.0.0.1:3001/api-credisur/health',
+      'http://127.0.0.1:3001/api-credisur/health',
+      'http://127.0.0.1:3001/api-credisur/health',
+    ])
+  })
+
+  it('un backend que no se declara corta, y dice contra que base iba', async () => {
+    await expect(
+      exigirEntornoDePruebasVerificado(
+        'http://127.0.0.1:3001',
+        respuesta({ entorno: null, baseDeDatos: 'credisur' }),
+      ),
+    ).rejects.toThrow(/no se declara entorno de pruebas/)
+  })
+
+  it('un backend que no conoce el marcador tampoco pasa', async () => {
+    /*
+     * El piso de verdad: si la ausencia del campo se interpretara como «bueno,
+     * sera de pruebas», la guarda no serviria para nada el dia que alguien
+     * despliegue una version anterior.
+     */
+    await expect(
+      exigirEntornoDePruebasVerificado(
+        'http://127.0.0.1:3001',
+        respuesta({ ok: true, status: 'up' }),
+      ),
+    ).rejects.toThrow(/no se declara entorno de pruebas/)
+  })
+
+  it('otro valor de entorno no cuela', async () => {
+    for (const entorno of ['produccion', 'PRUEBAS', 'pruebas-de-verdad', '']) {
+      await expect(
+        exigirEntornoDePruebasVerificado(
+          'http://127.0.0.1:3001',
+          respuesta({ entorno }),
+        ),
+      ).rejects.toThrow(/no se declara entorno de pruebas/)
+    }
+  })
+
+  it('si no se puede preguntar, no se corre a ciegas', async () => {
+    await expect(
+      exigirEntornoDePruebasVerificado('http://127.0.0.1:3001', () =>
+        Promise.reject(new Error('ECONNREFUSED')),
+      ),
+    ).rejects.toThrow(/No se pudo comprobar/)
+
+    await expect(
+      exigirEntornoDePruebasVerificado(
+        'http://127.0.0.1:3001',
+        respuesta({ entorno: 'pruebas' }, false),
+      ),
+    ).rejects.toThrow(/No se pudo comprobar/)
+  })
+
+  it('el permiso explicito tambien salta esta comprobacion', async () => {
+    const guardado = process.env.E2E_PERMITIR_HOST_REMOTO
+    process.env.E2E_PERMITIR_HOST_REMOTO = '1'
+    try {
+      await expect(
+        exigirEntornoDePruebasVerificado('http://127.0.0.1:3001', () =>
+          Promise.reject(new Error('ni se pregunta')),
+        ),
+      ).resolves.toBeUndefined()
+    } finally {
+      if (guardado === undefined) delete process.env.E2E_PERMITIR_HOST_REMOTO
+      else process.env.E2E_PERMITIR_HOST_REMOTO = guardado
+    }
   })
 })
