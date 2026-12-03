@@ -362,6 +362,8 @@ export const RutasPageView = ({
   const [coordinadoresList, setCoordinadoresList] = useState<
     { id: string; nombre: string; rol?: string }[]
   >([])
+  const catalogosRutaCargados = useRef(false)
+  const [cargandoCatalogosRuta, setCargandoCatalogosRuta] = useState(false)
   /*
    * Aqui habia un `confirmarEnvioA(destinoId)` con su modal «Seleccionar Caja
    * Principal», y los dos eran inalcanzables: nada llamaba a
@@ -548,27 +550,31 @@ export const RutasPageView = ({
   }, [currentUserId, rutasBasePath])
 
   useEffect(() => {
-    const fetchLists = async () => {
-      try {
-        if (cobradoresList.length === 0) {
-          const fetchedCobradores = await routesService.getCobradores()
-          setCobradoresList(fetchedCobradores)
-        }
-        if (supervisoresList.length === 0) {
-          const fetchedSupervisores = await routesService.getSupervisores()
-          setSupervisoresList(fetchedSupervisores)
-        }
-        if (coordinadoresList.length === 0) {
-          const fetchedCoordinadores = await routesService.getCoordinadores()
-          setCoordinadoresList(fetchedCoordinadores)
-        }
-        await fetchRutas()
-      } catch {
-        /* offline handled inside fetchRutas */
-      }
-    }
-    fetchLists()
+    void fetchRutas()
   }, [fetchRutas])
+
+  useEffect(() => {
+    if (readOnly || !showModal || catalogosRutaCargados.current) return
+    let abierto = true
+    setCargandoCatalogosRuta(true)
+    void Promise.allSettled([
+      routesService.getCobradores(),
+      routesService.getSupervisores(),
+      routesService.getCoordinadores(),
+    ]).then(([cobradores, supervisores, coordinadores]) => {
+      if (!abierto) return
+      setCargandoCatalogosRuta(false)
+      if (cobradores.status === 'fulfilled') setCobradoresList(cobradores.value)
+      if (supervisores.status === 'fulfilled') setSupervisoresList(supervisores.value)
+      if (coordinadores.status === 'fulfilled') setCoordinadoresList(coordinadores.value)
+      catalogosRutaCargados.current = [cobradores, supervisores, coordinadores]
+        .every((catalogo) => catalogo.status === 'fulfilled')
+      if (!catalogosRutaCargados.current) {
+        showNotification('error', 'No se pudieron cargar todas las opciones de asignación.', 'Error')
+      }
+    })
+    return () => { abierto = false }
+  }, [readOnly, showModal, showNotification])
 
   // Tiempo real: rutas o clientes actualizados
   useRealtimeData(
@@ -2052,7 +2058,8 @@ export const RutasPageView = ({
                             value={formData.cobradorId}
                             onChange={(v) => cambiarCampo('cobradorId', v)}
                             etiqueta="Cobrador"
-                            placeholder="Seleccione un cobrador"
+                            disabled={cargandoCatalogosRuta}
+                            placeholder={cargandoCatalogosRuta ? 'Cargando…' : 'Seleccione un cobrador'}
                             className="bg-slate-50 font-medium text-slate-900"
                             opciones={cobradoresList.map((c) => ({
                               value: c.id,
@@ -2077,7 +2084,8 @@ export const RutasPageView = ({
                             value={formData.supervisorId}
                             onChange={(v) => cambiarCampo('supervisorId', v)}
                             etiqueta="Supervisor"
-                            placeholder="Seleccione un supervisor"
+                            disabled={cargandoCatalogosRuta}
+                            placeholder={cargandoCatalogosRuta ? 'Cargando…' : 'Seleccione un supervisor'}
                             className="bg-slate-50 font-medium text-slate-900"
                             opciones={supervisoresList.map((s) => ({
                               value: s.id,
@@ -2098,7 +2106,8 @@ export const RutasPageView = ({
                             value={formData.coordinadorId}
                             onChange={(v) => cambiarCampo('coordinadorId', v)}
                             etiqueta="Coordinador"
-                            placeholder="Seleccione un coordinador"
+                            disabled={cargandoCatalogosRuta}
+                            placeholder={cargandoCatalogosRuta ? 'Cargando…' : 'Seleccione un coordinador'}
                             className="bg-slate-50 font-medium text-slate-900"
                             opciones={coordinadoresList.map((s) => ({
                               value: s.id,
