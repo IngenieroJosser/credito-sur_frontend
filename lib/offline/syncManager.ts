@@ -1,3 +1,4 @@
+import { podarLoNoAutorizado, type RespuestaIdsAutorizados } from './podar-no-autorizado'
 import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 import { logger } from '@/lib/logger'
 import { apiClient } from '@/lib/api/apiClient'
@@ -5,12 +6,7 @@ import { apiRequest } from '@/lib/api/api'
 import { getCachedSession, restoreOfflineSession } from '@/lib/auth/offlineAuth'
 import { decidirSobreLaCopia } from './dueno-de-la-copia'
 import { offlineQueue } from './offlineQueue'
-import {
-  offlineStore,
-  OfflinePrestamo,
-  OfflineCuota,
-  OfflineRuta,
-} from './offlineDb'
+import { offlineStore, OfflinePrestamo, OfflineCuota, OfflineRuta } from './offlineDb'
 import { trackOfflineEvent } from './offlineAnalytics'
 import { nombreDePersona } from '@/lib/nombre-de-persona'
 import type { Cliente } from '@/services/clientes-service'
@@ -377,7 +373,14 @@ export function mapearPrestamoDescargado(p: FilaPrestamoDescargable): OfflinePre
 // Varias partes de la app pueden pedir downloadAll simultáneamente (login,
 // ServiceWorkerRegister, importaciones × 3). Sin este guard se lanzaban 12+
 // peticiones paralelas escribiendo IndexedDB al mismo tiempo.
-let descargaEnCurso: Promise<{ clientes: number; prestamos: number; rutas: number; productos: number; cajas: number; usuarios: number }> | null = null
+let descargaEnCurso: Promise<{
+  clientes: number
+  prestamos: number
+  rutas: number
+  productos: number
+  cajas: number
+  usuarios: number
+}> | null = null
 
 export const syncManager = {
   /**
@@ -658,7 +661,9 @@ export const syncManager = {
       const EPOCA = '1970-01-01T00:00:00.000Z'
       const cursorDeArranque = desde || EPOCA
 
-      logger.log(`[Offline Sync] Iniciando descarga de clientes${incremental ? ' (incremental)' : ' (completa)'}...`)
+      logger.log(
+        `[Offline Sync] Iniciando descarga de clientes${incremental ? ' (incremental)' : ' (completa)'}...`,
+      )
 
       /*
        * ── Descarga por lotes, reanudable ───────────────────────────────────
@@ -736,9 +741,7 @@ export const syncManager = {
           undefined,
           { timeout: 30000, cacheTTL: 0 },
         )
-        return Array.isArray(data)
-          ? data
-          : ((data as { clientes?: Cliente[] }).clientes ?? [])
+        return Array.isArray(data) ? data : ((data as { clientes?: Cliente[] }).clientes ?? [])
       }
 
       const resultado = await descargarPorLotes({
@@ -748,9 +751,7 @@ export const syncManager = {
         limite: LIMITE,
         modo: 'cursor',
         alAvanzar: ({ lotes, recibidas }) => {
-          logger.log(
-            `[Offline Sync] clientes: lote ${lotes}, ${recibidas} filas recibidas`,
-          )
+          logger.log(`[Offline Sync] clientes: lote ${lotes}, ${recibidas} filas recibidas`)
         },
       })
 
@@ -770,8 +771,43 @@ export const syncManager = {
       }
 
       if (totalBorrados > 0) {
-        logger.log(`[Offline Sync] ${totalBorrados} clientes eliminados se quitaron de la copia local.`)
+        logger.log(
+          `[Offline Sync] ${totalBorrados} clientes eliminados se quitaron de la copia local.`,
+        )
       }
+
+      /*
+       * Y lo que dejó de estar autorizado SIN haber sido borrado.
+       *
+       * El delta solo sabe decir «cambió» y «se borró». Un cliente reasignado
+       * a otra ruta no es ninguna de las dos: deja de aparecer y su copia
+       * local sobrevive. Ver `podar-no-autorizado.ts` para el por qué de
+       * preguntar al revés.
+       */
+      await podarLoNoAutorizado({
+        copiaParcial: resultado.parcial,
+        pedirIds: async () => {
+          try {
+            return await apiRequest<RespuestaIdsAutorizados>(
+              'GET',
+              '/clients/ids-autorizados',
+              undefined,
+              { timeout: 30000, cacheTTL: 0 },
+            )
+          } catch (err) {
+            logger.warn(
+              `[Offline Sync] No se pudo pedir la lista autorizada: ${mensajeDeError(err, 'desconocido')}`,
+            )
+            return null
+          }
+        },
+        idsLocales: async () =>
+          (await offlineStore.getAll<{ id: string }>('clientes')).map((c) => c.id),
+        prestamosLocales: async () =>
+          await offlineStore.getAll<{ id: string; clienteId?: string | null }>('prestamos'),
+        borrar: (store, ids) => offlineStore.deleteMany(store, ids),
+        registrar: (m) => logger.log(m),
+      })
 
       await trackOfflineEvent('download', { storeName: 'clientes', recordCount: totalGuardados })
       logger.log(
@@ -952,9 +988,7 @@ export const syncManager = {
         limite: PRESTAMOS_POR_PAGINA,
         modo: 'cursor',
         alAvanzar: ({ lotes, recibidas }) => {
-          logger.log(
-            `[Offline Sync] creditos: lote ${lotes}, ${recibidas} filas recibidas`,
-          )
+          logger.log(`[Offline Sync] creditos: lote ${lotes}, ${recibidas} filas recibidas`)
         },
       })
 
@@ -973,9 +1007,7 @@ export const syncManager = {
         )
       }
       if (totalDescartados > 0) {
-        logger.log(
-          `[Offline Sync] ${totalDescartados} creditos no operativos no se guardaron.`,
-        )
+        logger.log(`[Offline Sync] ${totalDescartados} creditos no operativos no se guardaron.`)
       }
       logger.log(
         `[Offline Sync] Descarga de creditos completada: ${totalGuardados} registros en ${resultado.lotes} lotes${resultado.parcial ? ' (PARCIAL)' : ''}`,
@@ -1267,8 +1299,9 @@ export const syncManager = {
       logger.log('[Offline Sync] downloadAll ya en curso — esperando la descarga activa')
       return descargaEnCurso
     }
-    descargaEnCurso = this._ejecutarDownloadAll()
-      .finally(() => { descargaEnCurso = null })
+    descargaEnCurso = this._ejecutarDownloadAll().finally(() => {
+      descargaEnCurso = null
+    })
     return descargaEnCurso
   },
 
