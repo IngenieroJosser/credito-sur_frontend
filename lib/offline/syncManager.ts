@@ -1,3 +1,4 @@
+import { bajaLaCopiaPesadaSola, porqueDeLaPolitica } from './politica-de-sincronizacion'
 import { podarLoNoAutorizado, type RespuestaIdsAutorizados } from './podar-no-autorizado'
 import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 import { logger } from '@/lib/logger'
@@ -1287,7 +1288,7 @@ export const syncManager = {
     }
   },
 
-  async downloadAll(): Promise<{
+  async downloadAll(opciones?: { completa?: boolean }): Promise<{
     clientes: number
     prestamos: number
     rutas: number
@@ -1299,13 +1300,13 @@ export const syncManager = {
       logger.log('[Offline Sync] downloadAll ya en curso — esperando la descarga activa')
       return descargaEnCurso
     }
-    descargaEnCurso = this._ejecutarDownloadAll().finally(() => {
+    descargaEnCurso = this._ejecutarDownloadAll(opciones).finally(() => {
       descargaEnCurso = null
     })
     return descargaEnCurso
   },
 
-  async _ejecutarDownloadAll(): Promise<{
+  async _ejecutarDownloadAll(opciones?: { completa?: boolean }): Promise<{
     clientes: number
     prestamos: number
     rutas: number
@@ -1332,9 +1333,29 @@ export const syncManager = {
        */
       await this.asegurarQueLaCopiaEsDelUsuario()
 
+      /*
+       * ── La copia PESADA, solo para quien la necesita sin señal ───────────
+       *
+       * `clientes` y `prestamos` son miles de filas con la deuda completa de
+       * cada uno; los otros cuatro almacenes son decenas. La tabla de
+       * `politica-de-sincronizacion.ts` dice, por rol, si los dos pesados se
+       * bajan solos, y ahí está escrito el por qué de cada decisión.
+       *
+       * `completa: true` la salta: es lo que manda el botón de descargar de la
+       * cápsula offline, para que un administrador que SÍ va a quedarse sin
+       * conexión pueda pedir su copia.
+       */
+      const rol = getCachedSession()?.user?.rol
+      const bajarPesados = !!opciones?.completa || bajaLaCopiaPesadaSola(rol)
+      if (!bajarPesados) {
+        logger.log(
+          `[Offline Sync] Copia pesada omitida para ${String(rol)}: ${porqueDeLaPolitica(rol)} Sigue disponible a petición.`,
+        )
+      }
+
       const [clientes, prestamos, rutas, productos, cajas, usuarios] = await Promise.all([
-        this.downloadClientes(),
-        this.downloadPrestamos(),
+        bajarPesados ? this.downloadClientes() : Promise.resolve(0),
+        bajarPesados ? this.downloadPrestamos() : Promise.resolve(0),
         this.downloadRutas(),
         this.downloadProductos(),
         this.downloadCajas(),
