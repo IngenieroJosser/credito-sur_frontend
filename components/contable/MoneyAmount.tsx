@@ -94,7 +94,24 @@ export default function MoneyAmount({
           className="tabular-nums tracking-tight whitespace-nowrap inline-block will-change-transform"
           style={{ transform: `scale(${textScale})`, transformOrigin: 'left center' }}
         >
-          {desconocido ? '—' : (!isNeutro && (isPerdida ? '- ' : '+ '))+formatCurrency(abs)}
+          {/*
+           * El prefijo de signo SOLO existe cuando el valor no es cero.
+           *
+           * Aquí había `(!isNeutro && (isPerdida ? '- ' : '+ '))+formatCurrency(abs)`:
+           * con importe cero, `!isNeutro` es `false`, `false && (...)` ES el booleano
+           * `false`, y `false + '$ 0'` concatena a la cadena «false$ 0». Con importe
+           * distinto de cero el AND devuelve la cadena de signo y todo funcionaba,
+           * así que el defecto solo salía en los días sin movimientos —justo cuando
+           * las tarjetas de Ingresos, Gastos y Cuotas Iniciales valen $ 0.
+           *
+           * El cero real se pinta como `$ 0`, sin prefijo; el valor desconocido
+           * (null/undefined) como «—».
+           */}
+          {desconocido
+            ? '—'
+            : !isNeutro
+              ? (isPerdida ? '- ' : '+ ') + formatCurrency(abs)
+              : formatCurrency(abs)}
         </span>
       </span>
     </span>

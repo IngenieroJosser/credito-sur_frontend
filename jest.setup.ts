@@ -17,3 +17,18 @@ if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
     /* jsdom no desplaza nada: basta con que exista. */
   }
 }
+
+/**
+ * `ResizeObserver` lo usa `components/contable/MoneyAmount.tsx` para encoger
+ * la cifra cuando no cabe en la tarjeta. jsdom tampoco lo implementa: la
+ * alternativa de solo-se-si-existe ensuciaría el componente, y un mock vacío
+ * aquí basta —la escala del texto es cosmética, no parte de lo que se prueba.
+ */
+if (typeof window !== 'undefined' && typeof window.ResizeObserver === 'undefined') {
+  class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  ;(window as unknown as { ResizeObserver: unknown }).ResizeObserver = ResizeObserverMock
+}
