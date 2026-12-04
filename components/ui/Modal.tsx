@@ -100,16 +100,17 @@ export const Modal: React.FC<ModalProps> = ({
             en escritorio no significa nada. */}
         <div className={BARRA_DE_ARRASTRE} aria-hidden="true" />
 
-        {/* Cabecera con el azul de la marca: da identidad al dialogo y separa
-            con claridad el titulo del contenido, que antes eran dos bloques de
-            texto oscuro sobre el mismo blanco. */}
-        <div className="flex shrink-0 items-center justify-between gap-4 rounded-t-2xl bg-gradient-to-r from-primary to-primary-dark px-6 py-4">
-          <h3 className="min-w-0 truncate text-lg font-bold text-white">{title}</h3>
+        {/* Cabecera sobria: titulo oscuro sobre blanco y una linea que lo separa
+            del contenido. Antes llevaba el azul de la marca en degradado, que
+            chocaba con los demas dialogos escritos a mano (PagoModal,
+            EstadoCuentaModal), todos con la misma cabecera clara. */}
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-100 px-6 py-4">
+          <h3 className="min-w-0 truncate text-lg font-bold text-slate-900">{title}</h3>
           <Tooltip texto="Cerrar">
             <button
               onClick={onClose}
               aria-label="Cerrar"
-              className="shrink-0 rounded-full bg-white/10 p-2 text-white/80 transition-colors hover:bg-white/20 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              className="shrink-0 rounded-full bg-slate-100 p-2 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
             >
               <X className="w-5 h-5" />
             </button>
