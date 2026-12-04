@@ -14,6 +14,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Selector } from '@/components/ui/Selector'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { PIE_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 import { cn, formatCOPDesdeNumero, formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
 import { pagosService } from '@/services/pagos-service'
 import { prestamosService } from '@/services/prestamos-service'
@@ -67,7 +68,16 @@ export function PagoOficinaModal({ onClose, ...props }: Props & { onClose: () =>
     if (!enviando.current) onClose()
   }
   return (
-    <Modal title="Registrar pago en oficina" isOpen size="lg" onClose={cerrar}>
+    <Modal
+      title="Registrar pago en oficina"
+      isOpen
+      size="lg"
+      onClose={cerrar}
+      /* El contenido trae su propio desplazamiento y su propio pie: el cuerpo
+         del modal deja de desplazar para que el pie quede fijo abajo y los
+         botones no se corten en una pantalla baja. */
+      bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
+    >
       <PagoOficina {...props} enviandoRef={enviando} onCancelar={cerrar} />
     </Modal>
   )
@@ -178,75 +188,101 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
     }
   }
 
-  return (
-    <div className="space-y-5">
-      {/* Identificación del cliente. La cédula va en segundo nivel: identifica,
-          pero no compite con el nombre ni con la cifra que se va a registrar. */}
-      <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-4 py-3">
-        <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-primary ring-1 ring-slate-200"
-          aria-hidden
-        >
-          <UserRound className="h-5 w-5" />
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-slate-900">{cliente.nombres} {cliente.apellidos}</p>
-          {cliente.dni ? <p className="truncate text-xs font-medium text-slate-500">CC {cliente.dni}</p> : null}
-        </div>
-      </div>
+  // Clases del cuerpo que se desplaza: el contenido de arriba se mueve y el
+  // pie con las acciones se queda fijo abajo. El relleno y el espacio son más
+  // cortos en el móvil, donde cada píxel vertical cuenta.
+  const cuerpoQueDesplaza =
+    'min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5'
 
+  // Identificación del cliente. La cédula va en segundo nivel: identifica,
+  // pero no compite con el nombre ni con la cifra que se va a registrar.
+  const tarjetaDelCliente = (
+    <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-4 py-3">
+      <div
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-primary ring-1 ring-slate-200"
+        aria-hidden
+      >
+        <UserRound className="h-5 w-5" />
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-bold text-slate-900">{cliente.nombres} {cliente.apellidos}</p>
+        {cliente.dni ? <p className="truncate text-xs font-medium text-slate-500">CC {cliente.dni}</p> : null}
+      </div>
+    </div>
+  )
+
+  return (
+    /* Columna que llena el diálogo (o la página): arriba, lo que se puede
+       desplazar; abajo, el pie con las acciones, siempre a la vista. Antes los
+       botones viajaban dentro del contenido y en una ventana baja quedaban
+       cortados por el borde. */
+    <div className="flex min-h-0 flex-1 flex-col">
       {!carga ? (
-        <div role="status" className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-sm font-medium text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Consultando créditos…
+        <div className={cuerpoQueDesplaza}>
+          {tarjetaDelCliente}
+          <div role="status" className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-sm font-medium text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Consultando créditos…
+          </div>
         </div>
       ) : 'error' in carga ? (
-        <div role="alert" className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4">
-          <p className="flex items-start gap-2 text-sm font-medium text-amber-800">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>{carga.error}</span>
-          </p>
-          <button
-            type="button"
-            className={cn(BOTON_SECUNDARIO, 'sm:px-4')}
-            onClick={() => { setCarga(null); setConsulta((n) => n + 1) }}
-          >
-            <RefreshCw size={16} aria-hidden /> Reintentar
-          </button>
+        <div className={cuerpoQueDesplaza}>
+          {tarjetaDelCliente}
+          <div role="alert" className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4">
+            <p className="flex items-start gap-2 text-sm font-medium text-amber-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span>{carga.error}</span>
+            </p>
+            <button
+              type="button"
+              className={cn(BOTON_SECUNDARIO, 'sm:px-4')}
+              onClick={() => { setCarga(null); setConsulta((n) => n + 1) }}
+            >
+              <RefreshCw size={16} aria-hidden /> Reintentar
+            </button>
+          </div>
         </div>
       ) : creditos.length === 0 ? (
-        <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm font-medium text-slate-500">
-          Este cliente no tiene créditos activos o en mora con saldo pendiente.
-        </p>
+        <div className={cuerpoQueDesplaza}>
+          {tarjetaDelCliente}
+          <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm font-medium text-slate-500">
+            Este cliente no tiene créditos activos o en mora con saldo pendiente.
+          </p>
+        </div>
       ) : confirmacion ? (
-        <div
-          role="status"
-          className={cn(
-            'space-y-3 rounded-xl border px-4 py-5',
-            confirmacion.pendiente ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50',
-          )}
-        >
-          <p className={cn('flex items-center gap-2 text-sm font-bold', confirmacion.pendiente ? 'text-amber-800' : 'text-emerald-800')}>
-            {confirmacion.pendiente ? <Clock size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />}
-            {confirmacion.pendiente
-              ? `${modo === 'ABONO' ? 'Abono' : 'Pago'} pendiente de sincronización`
-              : `${modo === 'ABONO' ? 'Abono' : 'Pago'} registrado`}
-          </p>
-          <p className="break-words text-sm text-slate-600">
-            {credito?.numeroPrestamo} · {formatCurrency(importe)}
-          </p>
-          {typeof confirmacion.saldoNuevo === 'number' && Number.isFinite(confirmacion.saldoNuevo) && (
-            <p className="text-sm text-slate-600">
-              Saldo restante: <span className="font-bold text-slate-900">{formatCurrency(confirmacion.saldoNuevo)}</span>
+        <div className={cuerpoQueDesplaza}>
+          {tarjetaDelCliente}
+          <div
+            role="status"
+            className={cn(
+              'space-y-3 rounded-xl border px-4 py-5',
+              confirmacion.pendiente ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50',
+            )}
+          >
+            <p className={cn('flex items-center gap-2 text-sm font-bold', confirmacion.pendiente ? 'text-amber-800' : 'text-emerald-800')}>
+              {confirmacion.pendiente ? <Clock size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />}
+              {confirmacion.pendiente
+                ? `${modo === 'ABONO' ? 'Abono' : 'Pago'} pendiente de sincronización`
+                : `${modo === 'ABONO' ? 'Abono' : 'Pago'} registrado`}
             </p>
-          )}
-          {onCancelar && (
-            <button type="button" className={cn(BOTON_SECUNDARIO, 'w-full sm:w-auto')} onClick={onCancelar}>
-              Cerrar
-            </button>
-          )}
+            <p className="break-words text-sm text-slate-600">
+              {credito?.numeroPrestamo} · {formatCurrency(importe)}
+            </p>
+            {typeof confirmacion.saldoNuevo === 'number' && Number.isFinite(confirmacion.saldoNuevo) && (
+              <p className="text-sm text-slate-600">
+                Saldo restante: <span className="font-bold text-slate-900">{formatCurrency(confirmacion.saldoNuevo)}</span>
+              </p>
+            )}
+            {onCancelar && (
+              <button type="button" className={cn(BOTON_SECUNDARIO, 'w-full sm:w-auto')} onClick={onCancelar}>
+                Cerrar
+              </button>
+            )}
+          </div>
         </div>
       ) : (
-        <form className="space-y-5" onSubmit={registrar}>
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={registrar}>
+          <div className={cuerpoQueDesplaza}>
+            {tarjetaDelCliente}
           {/* Selección del crédito: primero el artículo o tipo de crédito, y
               debajo la referencia comercial con el saldo. Los dos créditos
               distintos de un mismo cliente se separan por esa referencia. */}
@@ -262,7 +298,11 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
               disabled={enviando}
               opciones={creditos.map((c) => ({
                 value: c.id,
-                label: `${nombreDelCredito(c)} · ${c.numeroPrestamo} · ${formatCurrency(c.montoPendiente)}`,
+                // El rótulo del campo lleva el nombre y la referencia, sin la
+                // cifra: en una línea que se trunca, el saldo al final se
+                // cortaba a la mitad («$ 1.2…»). Entero, ya aparece en la
+                // lista desplegable y en la tarjeta de abajo.
+                label: `${nombreDelCredito(c)} · ${c.numeroPrestamo}`,
                 contenido: (
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate font-semibold text-slate-900">{nombreDelCredito(c)}</span>
@@ -382,9 +422,11 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
               <span>{errorPago}</span>
             </p>
           ) : null}
+          </div>
 
-          {/* Acciones. El principal manda; el secundario, discreto. */}
-          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+          {/* Acciones ancladas al pie: siguen a la vista aunque el contenido
+              de arriba se desplace. El principal manda; el secundario, discreto. */}
+          <footer className={cn(PIE_HOJA_MODAL, 'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end')}>
             {onCancelar && (
               <button type="button" className={BOTON_SECUNDARIO} disabled={enviando} onClick={onCancelar}>
                 Cancelar
@@ -394,7 +436,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
               {enviando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Banknote size={18} aria-hidden />}
               {enviando ? 'Registrando…' : modo === 'ABONO' ? 'Registrar abono en efectivo' : 'Registrar pago en efectivo'}
             </button>
-          </div>
+          </footer>
         </form>
       )}
     </div>

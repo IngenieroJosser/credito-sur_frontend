@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { MODAL_Z_INDEX } from '@/components/ui/Portal';
 import Tooltip from '@/components/ui/Tooltip';
 import { useModalDialog } from '@/hooks/use-modal-dialog';
+import { cn } from '@/lib/utils';
 import {
   BARRA_DE_ARRASTRE,
   CUERPO_HOJA_MODAL,
@@ -21,6 +22,16 @@ interface ModalProps {
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   backdropClosable?: boolean;
+  /**
+   * Clases del cuerpo del diálogo.
+   *
+   * Por defecto `p-6`, que es como estaban ya todos los diálogos que usan este
+   * componente: pasar esto no cambia a ninguno. Se abre para el contenido que
+   * trae su propio desplazamiento y su propio pie (registrar pago en oficina):
+   * ahí el cuerpo deja de desplazar (`overflow-hidden`) y pasa a ser una
+   * columna que reparte el contenido que se mueve y el pie que se queda fijo.
+   */
+  bodyClassName?: string;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -30,7 +41,8 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   footer,
   size = 'md',
-  backdropClosable = false
+  backdropClosable = false,
+  bodyClassName
 }) => {
   const [mounted, setMounted] = useState(false);
   const mouseDownTargetRef = useRef<EventTarget | null>(null);
@@ -118,7 +130,7 @@ export const Modal: React.FC<ModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className={`${CUERPO_HOJA_MODAL} p-6`}>
+        <div className={cn(CUERPO_HOJA_MODAL, bodyClassName ?? 'p-6')}>
           {children}
         </div>
 
