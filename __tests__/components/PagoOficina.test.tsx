@@ -11,13 +11,16 @@ const consultar = jest.mocked(prestamosService.obtenerPrestamos)
 const registrar = jest.mocked(pagosService.registrarPago)
 const cliente = { id: 'cliente-1', nombres: 'Ana', apellidos: 'Prueba' }
 
-const prestamo = (id: string, estado: string) => ({
+const prestamo = (id: string, estado: string, extra: Record<string, unknown> = {}) => ({
   id, estado, clienteId: cliente.id, numeroPrestamo: id, montoPendiente: 50000,
-  producto: 'Préstamo', rutaNombre: 'Ruta Norte',
+  producto: 'Préstamo', rutaNombre: 'Ruta Norte', ...extra,
 })
 
 const unaPagina = (prestamos: ReturnType<typeof prestamo>[]) =>
   ({ prestamos, paginacion: { totalPaginas: 1 } } as unknown as Awaited<ReturnType<typeof consultar>>)
+
+/** Deja el modal en modo ABONO (el importe libre) con el crédito ya elegido. */
+const pasarAAbono = () => fireEvent.click(screen.getByRole('button', { name: 'Abono' }))
 
 beforeEach(() => {
   consultar.mockReset()
@@ -47,37 +50,62 @@ it('exige elegir el crédito y lo identifica en el pago, incluso si está en otr
   const articulo = await screen.findByRole('option', { name: /ART-003/ })
   expect(screen.queryByRole('option', { name: /PRES-002/ })).not.toBeInTheDocument()
   fireEvent.click(articulo)
+
+  // Un ABONO acepta importe libre. Misma regla que los demás roles: hasta un
+  // peso sobre el saldo (50.001) pasa; 50.002 sobre el saldo de 50.000 ya se
+  // bloquea; y por debajo del mínimo ($1.000) tampoco deja registrar.
+  pasarAAbono()
   const monto = screen.getByLabelText(/Monto recibido \(COP\)/)
-  // Misma regla que los demas roles: hasta un peso sobre el saldo (50.001) pasa;
-  // 50.002 sobre el saldo de 50.000 ya se bloquea.
+  const enviarAbono = screen.getByRole('button', { name: 'Registrar abono en efectivo' })
+  fireEvent.change(monto, { target: { value: '500' } })
+  expect(enviarAbono).toBeDisabled()
   fireEvent.change(monto, { target: { value: '50001' } })
-  expect(enviar).toBeEnabled()
+  expect(enviarAbono).toBeEnabled()
   fireEvent.change(monto, { target: { value: '50002' } })
-  expect(enviar).toBeDisabled()
+  expect(enviarAbono).toBeDisabled()
   fireEvent.change(monto, { target: { value: '30000' } })
-  fireEvent.click(enviar)
+  fireEvent.click(enviarAbono)
   await waitFor(() => expect(registrar).toHaveBeenCalledTimes(1))
   expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
     clienteId: cliente.id, prestamoId: 'ART-003', montoTotal: 30000, metodoPago: 'EFECTIVO',
-    idempotencyKey: expect.any(String),
+    tipoRegistro: 'ABONO', idempotencyKey: expect.any(String),
   }))
-  expect(await screen.findByText('Pago pendiente de sincronización')).toBeInTheDocument()
+  expect(await screen.findByText('Abono pendiente de sincronización')).toBeInTheDocument()
 })
 
-it('preselecciona el único crédito del cliente y registra con un importe con separadores de miles', async () => {
-  consultar.mockResolvedValueOnce(unaPagina([prestamo('ART-010', 'ACTIVO')]))
-  registrar.mockResolvedValueOnce({ esOffline: false, pago: { id: 'pago-1' }, descomposicion: { saldoNuevo: 40000 } } as Awaited<ReturnType<typeof registrar>>)
+it('un PAGO abre con la cuota del crédito precargada, bloqueada, y la envía como PAGO', async () => {
+  consultar.mockResolvedValueOnce(unaPagina([prestamo('ART-010', 'ACTIVO', { valorCuota: 12000 })]))
+  registrar.mockResolvedValueOnce({ esOffline: false, pago: { id: 'pago-1' }, descomposicion: { saldoNuevo: 38000 } } as Awaited<ReturnType<typeof registrar>>)
   render(<PagoOficinaModal cliente={cliente} onClose={jest.fn()} />)
 
   const selector = await screen.findByRole('combobox', { name: 'Crédito' })
   await waitFor(() => expect(selector).toHaveTextContent('ART-010'))
+  const monto = screen.getByLabelText(/Monto recibido \(COP\)/) as HTMLInputElement
+  await waitFor(() => expect(monto.value).toBe('12.000'))
+  expect(monto.readOnly).toBe(true)
   const enviar = screen.getByRole('button', { name: 'Registrar pago en efectivo' })
-  expect(enviar).toBeDisabled()
-  fireEvent.change(screen.getByLabelText(/Monto recibido \(COP\)/), { target: { value: '10.000' } })
   expect(enviar).toBeEnabled()
   fireEvent.click(enviar)
-  await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ prestamoId: 'ART-010', montoTotal: 10000 })))
+  await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
+    prestamoId: 'ART-010', montoTotal: 12000, tipoRegistro: 'PAGO',
+  })))
   expect(await screen.findByText('Pago registrado')).toBeInTheDocument()
+})
+
+it('un ABONO registra con un importe con separadores de miles', async () => {
+  consultar.mockResolvedValueOnce(unaPagina([prestamo('ART-020', 'ACTIVO')]))
+  registrar.mockResolvedValueOnce({ esOffline: false, pago: { id: 'pago-4' }, descomposicion: { saldoNuevo: 40000 } } as Awaited<ReturnType<typeof registrar>>)
+  render(<PagoOficinaModal cliente={cliente} onClose={jest.fn()} />)
+
+  const selector = await screen.findByRole('combobox', { name: 'Crédito' })
+  await waitFor(() => expect(selector).toHaveTextContent('ART-020'))
+  pasarAAbono()
+  fireEvent.change(screen.getByLabelText(/Monto recibido \(COP\)/), { target: { value: '10.000' } })
+  const enviar = screen.getByRole('button', { name: 'Registrar abono en efectivo' })
+  expect(enviar).toBeEnabled()
+  fireEvent.click(enviar)
+  await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ prestamoId: 'ART-020', montoTotal: 10000, tipoRegistro: 'ABONO' })))
+  expect(await screen.findByText('Abono registrado')).toBeInTheDocument()
 })
 
 it('un doble clic no registra el pago dos veces', async () => {
@@ -86,15 +114,17 @@ it('un doble clic no registra el pago dos veces', async () => {
   registrar.mockImplementationOnce(() => new Promise((resolver) => { confirmar = resolver }))
   render(<PagoOficinaModal cliente={cliente} onClose={jest.fn()} />)
 
-  const enviar = await screen.findByRole('button', { name: 'Registrar pago en efectivo' })
-  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Crédito' })).toHaveTextContent('ART-011'))
+  const selector = await screen.findByRole('combobox', { name: 'Crédito' })
+  await waitFor(() => expect(selector).toHaveTextContent('ART-011'))
+  pasarAAbono()
   fireEvent.change(screen.getByLabelText(/Monto recibido \(COP\)/), { target: { value: '5000' } })
+  const enviar = screen.getByRole('button', { name: 'Registrar abono en efectivo' })
   expect(enviar).toBeEnabled()
   fireEvent.click(enviar)
   fireEvent.click(enviar)
   expect(registrar).toHaveBeenCalledTimes(1)
   confirmar({ esOffline: false, pago: { id: 'pago-2' }, descomposicion: { saldoNuevo: 45000 } } as Awaited<ReturnType<typeof registrar>>)
-  expect(await screen.findByText('Pago registrado')).toBeInTheDocument()
+  expect(await screen.findByText('Abono registrado')).toBeInTheDocument()
 })
 
 it('ante un error de red muestra el error —no el éxito— y reintenta con la misma llave de idempotencia', async () => {
@@ -103,17 +133,20 @@ it('ante un error de red muestra el error —no el éxito— y reintenta con la 
   registrar.mockResolvedValueOnce({ esOffline: false, pago: { id: 'pago-3' }, descomposicion: { saldoNuevo: 30000 } } as Awaited<ReturnType<typeof registrar>>)
   render(<PagoOficinaModal cliente={cliente} onClose={jest.fn()} />)
 
-  const enviar = await screen.findByRole('button', { name: 'Registrar pago en efectivo' })
+  const selector = await screen.findByRole('combobox', { name: 'Crédito' })
+  await waitFor(() => expect(selector).toHaveTextContent('ART-012'))
+  pasarAAbono()
   fireEvent.change(screen.getByLabelText(/Monto recibido \(COP\)/), { target: { value: '20000' } })
+  const enviar = screen.getByRole('button', { name: 'Registrar abono en efectivo' })
   fireEvent.click(enviar)
 
   expect(await screen.findByRole('alert')).toBeInTheDocument()
-  expect(screen.queryByText('Pago registrado')).not.toBeInTheDocument()
+  expect(screen.queryByText('Abono registrado')).not.toBeInTheDocument()
   await waitFor(() => expect(enviar).toBeEnabled())
   fireEvent.click(enviar)
   await waitFor(() => expect(registrar).toHaveBeenCalledTimes(2))
   const primera = registrar.mock.calls[0][0].idempotencyKey
   const segunda = registrar.mock.calls[1][0].idempotencyKey
   expect(primera).toBe(segunda)
-  expect(await screen.findByText('Pago registrado')).toBeInTheDocument()
+  expect(await screen.findByText('Abono registrado')).toBeInTheDocument()
 })

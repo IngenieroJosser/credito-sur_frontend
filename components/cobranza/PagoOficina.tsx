@@ -14,7 +14,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Selector } from '@/components/ui/Selector'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
-import { cn, formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
+import { cn, formatCOPDesdeNumero, formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
 import { pagosService } from '@/services/pagos-service'
 import { prestamosService } from '@/services/prestamos-service'
 import type { PrestamoDelListado } from '@/types/domain'
@@ -22,6 +22,12 @@ import { MetodoPago } from '@/types/enums'
 
 type ClienteDeCobro = { id: string; nombres: string; apellidos: string; dni?: string | null }
 type Props = { cliente: ClienteDeCobro; onRegistrado?: () => void }
+
+/** Los dos modos de registro que ya usa el cobrador en la calle. */
+type ModoRegistro = 'PAGO' | 'ABONO'
+
+/** El mismo mínimo de abono que exige el backend y el modal del cobrador. */
+const MONTO_MINIMO_ABONO_COP = 1000
 
 const CAMPO =
   'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:bg-slate-50 disabled:text-slate-400'
@@ -40,6 +46,18 @@ const BOTON_SECUNDARIO =
  */
 const nombreDelCredito = (credito: PrestamoDelListado) =>
   credito.producto?.trim() || 'Crédito'
+
+/**
+ * Cuánto cubre un PAGO: la cuota del plan (la primera del listado). Se recorta
+ * al saldo por si el crédito ya está casi liquidado; si el listado no trae
+ * cuota, el pago cubre todo el saldo. El backend vuelve a decidir de todos
+ * modos, aquí solo es el valor con el que se abre el campo.
+ */
+const cuotaQueCubreUnPago = (credito: PrestamoDelListado | undefined) => {
+  if (!credito) return 0
+  const saldo = Math.trunc(credito.montoPendiente)
+  return Math.min(Math.trunc(Number(credito.valorCuota) || 0) || saldo, saldo)
+}
 
 export function PagoOficinaModal({ onClose, ...props }: Props & { onClose: () => void }) {
   const enviando = useRef(false)
@@ -64,6 +82,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   const idFormulario = useId()
   const [consulta, setConsulta] = useState(0)
   const [seleccion, setSeleccion] = useState('')
+  const [modo, setModo] = useState<ModoRegistro>('PAGO')
   const [monto, setMonto] = useState('')
   const [notas, setNotas] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -110,9 +129,22 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   // se deja pasar hasta un peso por encima del saldo para no frenar el pago por
   // diferencias de redondeo, y el backend sigue siendo quien valida el limite.
   const saldo = credito?.montoPendiente ?? 0
-  const montoValido = !!credito && Number.isSafeInteger(importe) && importe > 0 && importe <= saldo + 1
+  // Un abono tiene un mínimo; un pago, no (cubre la cuota del crédito).
+  const minimoDelModo = modo === 'ABONO' ? MONTO_MINIMO_ABONO_COP : 1
+  const montoValido =
+    !!credito && Number.isSafeInteger(importe) && importe >= minimoDelModo && importe <= saldo + 1
   const excedeSaldo = !!credito && Number.isSafeInteger(importe) && importe > saldo + 1
+  const abonoInsuficiente =
+    !!credito && modo === 'ABONO' && Number.isSafeInteger(importe) && importe > 0 && importe < MONTO_MINIMO_ABONO_COP
   const saldoEstimado = credito && montoValido ? Math.max(0, saldo - importe) : null
+
+  // El modo decide el importe de partida, igual que en el modal del cobrador:
+  // un PAGO abre con la cuota del crédito ya puesta (y el campo bloqueado), un
+  // ABONO empieza en blanco porque el importe lo decide quien cobra.
+  useEffect(() => {
+    if (!credito) { setMonto(''); return }
+    setMonto(modo === 'PAGO' ? formatCOPDesdeNumero(cuotaQueCubreUnPago(credito)) : '')
+  }, [credito, modo])
 
   async function registrar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -123,11 +155,12 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
     setErrorPago('')
     try {
       const pago = { clienteId: cliente.id, prestamoId: credito.id, montoTotal: importe,
-        metodoPago: MetodoPago.EFECTIVO, notas: notas.trim() || undefined }
+        metodoPago: MetodoPago.EFECTIVO, tipoRegistro: modo, notas: notas.trim() || undefined }
       const firma = JSON.stringify(pago)
       // La llave de idempotencia se ancla al CONTENIDO del pago: reintentar el
       // mismo envío tras un fallo de red reutiliza la llave y el servidor no
-      // lo cuenta dos veces; cambiar el importe sí genera un pago nuevo.
+      // lo cuenta dos veces; cambiar el importe o la forma de registro (PAGO o
+      // ABONO) sí genera un pago nuevo.
       if (intento.current?.firma !== firma) intento.current = { firma, llave: crypto.randomUUID() }
       const resultado = await pagosService.registrarPago({ ...pago, idempotencyKey: intento.current.llave })
       if (!resultado.esOffline && !resultado.pago) throw new Error('No se recibió confirmación del pago.')
@@ -194,7 +227,9 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
         >
           <p className={cn('flex items-center gap-2 text-sm font-bold', confirmacion.pendiente ? 'text-amber-800' : 'text-emerald-800')}>
             {confirmacion.pendiente ? <Clock size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />}
-            {confirmacion.pendiente ? 'Pago pendiente de sincronización' : 'Pago registrado'}
+            {confirmacion.pendiente
+              ? `${modo === 'ABONO' ? 'Abono' : 'Pago'} pendiente de sincronización`
+              : `${modo === 'ABONO' ? 'Abono' : 'Pago'} registrado`}
           </p>
           <p className="break-words text-sm text-slate-600">
             {credito?.numeroPrestamo} · {formatCurrency(importe)}
@@ -237,7 +272,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
                   </span>
                 ),
               }))}
-              onChange={(id) => { setSeleccion(id); setMonto(''); setErrorPago('') }}
+              onChange={(id) => { setSeleccion(id); setErrorPago('') }}
             />
           </div>
 
@@ -257,20 +292,63 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             </div>
           )}
 
-          {/* Registro del importe. */}
+          {/* Forma de registro. Un PAGO cubre la cuota del crédito y su
+              importe no se toca; un ABONO es un importe libre desde el mínimo,
+              igual que el modal del cobrador en la calle. */}
+          <div>
+            <FieldLabel id="pago-oficina-modo" required>Forma de registro</FieldLabel>
+            <div role="group" aria-labelledby="pago-oficina-modo" className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-pressed={modo === 'PAGO'}
+                disabled={!credito || enviando}
+                onClick={() => { setModo('PAGO'); setErrorPago('') }}
+                className={cn(
+                  'min-h-11 rounded-xl border text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                  modo === 'PAGO' ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+                )}
+              >
+                Pago
+              </button>
+              <button
+                type="button"
+                aria-pressed={modo === 'ABONO'}
+                disabled={!credito || enviando}
+                onClick={() => { setModo('ABONO'); setErrorPago('') }}
+                className={cn(
+                  'min-h-11 rounded-xl border text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                  modo === 'ABONO' ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+                )}
+              >
+                Abono
+              </button>
+            </div>
+            <p className="mt-2 text-xs font-medium text-slate-500">
+              El pago cubre la cuota del crédito; el abono es un importe libre.
+            </p>
+          </div>
+
+          {/* Registro del importe. En un PAGO el campo va bloqueado con la
+              cuota del crédito; en un ABONO se escribe, con un mínimo. */}
           <div>
             <FieldLabel htmlFor={`${idFormulario}-monto`} required>Monto recibido (COP)</FieldLabel>
+            {modo === 'ABONO' && (
+              <p className={cn('mb-2 text-xs font-bold', abonoInsuficiente ? 'text-rose-700' : 'text-slate-500')}>
+                Mínimo permitido: {formatCurrency(MONTO_MINIMO_ABONO_COP)}
+              </p>
+            )}
             <div className="relative">
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400" aria-hidden>$</span>
               <input
                 id={`${idFormulario}-monto`}
-                className={cn(CAMPO, 'pl-8 text-base font-semibold tabular-nums')}
+                className={cn(CAMPO, 'pl-8 text-base font-semibold tabular-nums', modo === 'PAGO' && 'bg-slate-50 text-slate-500')}
                 inputMode="numeric"
                 value={monto}
                 required
+                readOnly={modo === 'PAGO'}
                 placeholder="0"
                 disabled={!credito || enviando}
-                onChange={(e) => setMonto(formatCOPInputValue(e.target.value))}
+                onChange={modo === 'ABONO' ? (e) => { setMonto(formatCOPInputValue(e.target.value)); setErrorPago('') } : undefined}
               />
             </div>
             {excedeSaldo ? (
@@ -314,7 +392,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             )}
             <button type="submit" className={BOTON_PRINCIPAL} disabled={!montoValido || enviando}>
               {enviando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Banknote size={18} aria-hidden />}
-              {enviando ? 'Registrando…' : 'Registrar pago en efectivo'}
+              {enviando ? 'Registrando…' : modo === 'ABONO' ? 'Registrar abono en efectivo' : 'Registrar pago en efectivo'}
             </button>
           </div>
         </form>
