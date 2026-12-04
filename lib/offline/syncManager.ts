@@ -1,5 +1,5 @@
 import { bajaLaCopiaPesadaSola, porqueDeLaPolitica } from './politica-de-sincronizacion'
-import { podarLoNoAutorizado, type RespuestaIdsAutorizados } from './podar-no-autorizado'
+import type { RespuestaIdsAutorizados } from './podar-no-autorizado'
 import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 import { logger } from '@/lib/logger'
 import { apiClient } from '@/lib/api/apiClient'
@@ -8,11 +8,10 @@ import { getCachedSession, restoreOfflineSession } from '@/lib/auth/offlineAuth'
 import { decidirSobreLaCopia, firmaDelAlcance } from './dueno-de-la-copia'
 import { offlineQueue } from './offlineQueue'
 import { offlineStore, OfflinePrestamo, OfflineCuota, OfflineRuta } from './offlineDb'
-import type { CursorPrestamosOffline, PrestamoDeLaPagina } from './offlineDb'
+import type { IdentidadDescarga, PrestamoDeLaPagina } from './offlineDb'
 import { descargarCuotasPendientes } from './cuotas-pendientes'
 import { trackOfflineEvent } from './offlineAnalytics'
 import { nombreDePersona } from '@/lib/nombre-de-persona'
-import type { Cliente } from '@/services/clientes-service'
 import type { PrestamoDelListadoParcial } from '@/types/domain'
 import type { PaginatedRoutes } from '@/services/routes-service'
 import type { Producto } from '@/services/inventario-service'
@@ -26,8 +25,59 @@ import {
   limpiarMapeos,
   contieneTempIdSinResolver,
 } from './idRemap'
-import { descargarPorLotes } from './descarga-por-lotes'
-import { mapearClienteDescargado } from './mapear-cliente-descargado'
+import { mapearClienteDescargado, type FilaDeClienteDescargado } from './mapear-cliente-descargado'
+import { abrirVentana, avanzarVentana, idsReconciliables, type CursorCartera } from './cursor-cartera'
+
+type ClienteDelta = FilaDeClienteDescargado & { actualizadoEn?: string; eliminadoEn?: string | null }
+type ManifiestoCartera = RespuestaIdsAutorizados & { revisionesCuotas?: Record<string, unknown> }
+
+function sesionVigente(identidad: IdentidadDescarga) {
+  const sesion = getCachedSession()
+  return sesion?.token === identidad.token && sesion.user.id === identidad.usuarioId &&
+    firmaDelAlcance(sesion.user) === identidad.firma
+}
+
+function consultaDeVentana(cursor: CursorCartera): string {
+  const parametros = new URLSearchParams({
+    limit: String(TAMANO_PAGINA), desde: cursor.desde, cursorId: cursor.id,
+  })
+  if (cursor.hasta) parametros.set('hasta', cursor.hasta)
+  return parametros.toString()
+}
+
+function clienteDeLaPagina(fila: ClienteDelta) {
+  return { cliente: mapearClienteDescargado(fila), actualizadoEn: fila.actualizadoEn! }
+}
+
+function prestamoDeLaPagina(fila: PrestamoDelListadoParcial): PrestamoDeLaPagina | null {
+  if (!fila.id || !fila.actualizadoEn || !Number.isFinite(Date.parse(fila.actualizadoEn)) || fila.eliminadoEn) return null
+  const prestamo = mapearPrestamoDescargado(fila)
+  return ['ACTIVO', 'EN_MORA'].includes(prestamo.estado) ? { prestamo, actualizadoEn: fila.actualizadoEn } : null
+}
+
+async function recuperarFaltantes(
+  identidad: IdentidadDescarga,
+  entidad: string,
+  autorizados: Set<string> | null,
+  locales: { id: string }[],
+  recuperar: (ids: Set<string>, query: string) => Promise<boolean>,
+): Promise<boolean | undefined> {
+  if (!autorizados) return
+  const conocidos = new Set(locales.map(({ id }) => id))
+  const faltantes = [...autorizados].filter(id => !conocidos.has(id))
+  try {
+    for (let i = 0; i < faltantes.length; i += TAMANO_PAGINA) {
+      if (!sesionVigente(identidad)) return
+      const ids = faltantes.slice(i, i + TAMANO_PAGINA)
+      const query = new URLSearchParams({ ids: ids.join(','), limit: String(ids.length) })
+      if (!(await recuperar(new Set(ids), query.toString()))) return false
+    }
+    return true
+  } catch (error) {
+    logger.warn('[Offline Sync] Quedan IDs autorizados por recuperar:', entidad, mensajeDeError(error, 'Error desconocido'))
+    return false
+  }
+}
 
 /**
  * Lo que se puede sacar de un fallo de red para el registro de diagnostico.
@@ -157,7 +207,7 @@ export interface SyncResult {
  * motor de lotes tiene su propia salvaguarda en lotes, no en registros, y lo
  * parcial queda marcado en la copia en vez de solo avisado por el log.
  */
-const PRESTAMOS_POR_PAGINA = 100
+const TAMANO_PAGINA = 100
 
 /**
  * Una fila de `/loans/:id/cuotas` convertida en la copia local de una cuota.
@@ -546,285 +596,80 @@ export const syncManager = {
 
   // ─── Descargar datos para uso offline ────────────────────────
 
-  async downloadClientes(): Promise<number> {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      logger.warn('[Offline Sync] Sin conexión a internet, omitiendo descarga de clientes')
-      return 0
-    }
-
+  async downloadClientes(identidad: IdentidadDescarga): Promise<number> {
     try {
-      let token = localStorage.getItem('token')
-      if (!token) {
-        const restored = restoreOfflineSession()
-        token = restored?.token || null
-        if (!token) {
-          logger.warn('[Offline Sync] No hay token de autenticación disponible')
-          return 0
-        }
-      }
-
-      // Sincronización incremental: solo descargar lo que cambió desde la
-      // última vez. Igual que préstamos: primera vez completo, después delta.
-      const metaClientes = await offlineStore.getSyncMeta('clientes')
-      const desde = metaClientes?.lastSyncAt || null
-      const incremental = Boolean(desde)
-
-      /*
-       * ── Un solo camino: el delta, también la primera vez ─────────────────
-       *
-       * La descarga completa usaba el listado normal (`?page=`), y eso costaba
-       * caro por una razón medida: ese endpoint calcula en CADA página las
-       * estadísticas globales y la lista de IDs del scope, que la
-       * sincronización no mira. Medido contra 5.000 clientes:
-       *
-       *     listado completo, 100 filas .......  751 ms
-       *     listado completo,   1 fila  .......  412 ms   ← coste fijo
-       *     delta,            100 filas .......   14 ms
-       *
-       * O sea unos 400 ms por página de trabajo tirado, 51 páginas seguidas:
-       * la primera sincronización tardaba 117 s contra este mismo servidor.
-       *
-       * Con `desde` en la época se usa el camino del delta, que trae las
-       * mismas filas con un `select` escueto y pagina por CURSOR en vez de
-       * por `skip` -sin saltos si algo se modifica mientras se descarga-.
-       *
-       * Y el estado final es el mismo: en cuanto hay una segunda
-       * sincronización, todas van por aquí de todos modos.
-       */
-      const EPOCA = '1970-01-01T00:00:00.000Z'
-      const cursorDeArranque = desde || EPOCA
-
-      logger.log(
-        `[Offline Sync] Iniciando descarga de clientes${incremental ? ' (incremental)' : ' (completa)'}...`,
-      )
-
-      /*
-       * ── Descarga por lotes, reanudable ───────────────────────────────────
-       *
-       * Antes esto acumulaba TODAS las filas en memoria y guardaba una sola
-       * vez al final, con un tope de 20 páginas. Dos consecuencias medidas:
-       *
-       *   - con más de 2.000 clientes la copia quedaba incompleta a
-       *     propósito (la base de pruebas tiene 5.000);
-       *   - un corte a mitad -red, pestaña cerrada, batería- no dejaba nada
-       *     guardado, porque el único `put` venía al final.
-       *
-       * Ahora cada lote se guarda con su cursor en la misma transacción, así
-       * que lo traído se queda y la siguiente sincronización continúa donde
-       * se cortó. El motor está en `descarga-por-lotes.ts` y el porqué de
-       * cada decisión, ahí.
-       *
-       * Los dos caminos usan modos distintos porque el backend pagina
-       * distinto: el delta filtra por `desde` (cursor) y la descarga completa
-       * ordena por `creadoEn desc` y solo acepta `page`.
-       */
-      const LIMITE = 100
-      let totalGuardados = 0
-      let totalBorrados = 0
-      let primerLote = true
-
-      const guardarLote = async (
-        filas: (Cliente & { eliminadoEn?: string | null; actualizadoEn?: string })[],
-        cursor: string | null,
-        parcial: boolean,
-      ) => {
-        const { vivos, borradosIds } = separarBorrados(filas)
-        /*
-         * El mapeo vive en `mapearClienteDescargado` y omite a propósito los
-         * campos que el delta no trae, en vez de rellenarlos con `0`. El
-         * `|| 0` que había aquí ponía a cero la deuda y quitaba la ruta de
-         * cada cliente tocado por un incremental.
-         */
-        const clientes = vivos.map((f) => mapearClienteDescargado(f))
-
-        /*
-         * `overwrite` SOLO en el primer lote de una descarga completa: vacía
-         * el almacén una vez y los lotes siguientes se añaden. Hacerlo en
-         * todos los lotes borraría el anterior en cada paso y la copia
-         * acabaría con la última página.
-         */
-        const vaciarPrimero = !incremental && primerLote
-        primerLote = false
-
-        await offlineStore.saveManyConBorrados(
-          'clientes',
-          clientes,
-          borradosIds,
-          vaciarPrimero,
-          cursor,
-          parcial,
-        )
-
-        totalGuardados += clientes.length
-        totalBorrados += borradosIds.length
-      }
-
-      const pedirPagina = async (cursor: string | null, limite: number) => {
-        /*
-         * Siempre `page=1`: lo que avanza es el cursor. Con `page` creciente
-         * y `desde` fijo se saltarían filas en cuanto algo se modificara a
-         * mitad de la descarga, porque `skip` cuenta sobre un conjunto que ya
-         * cambió.
-         */
-        const sufijo = `?desde=${encodeURIComponent(cursor ?? cursorDeArranque)}&limit=${limite}&page=1`
-
-        const data = await apiRequest<Cliente[] | { clientes: Cliente[] }>(
-          'GET',
-          `/clients${sufijo}`,
-          undefined,
-          { timeout: 30000, cacheTTL: 0 },
-        )
-        return Array.isArray(data) ? data : ((data as { clientes?: Cliente[] }).clientes ?? [])
-      }
-
-      const resultado = await descargarPorLotes({
-        pedirPagina,
-        guardarLote,
-        cursorInicial: cursorDeArranque,
-        limite: LIMITE,
-        modo: 'cursor',
-        alAvanzar: ({ lotes, recibidas }) => {
-          logger.log(`[Offline Sync] clientes: lote ${lotes}, ${recibidas} filas recibidas`)
-        },
-      })
-
-      if (resultado.parcial) {
-        /*
-         * Que quede DICHO. Con `tope-de-lotes` el motor vuelve sin un último
-         * guardado, así que la marca de parcial se escribe aquí: lista vacía,
-         * cursor `null` -no avanzar- y `parcial` en `true`. Sin esto, la
-         * pantalla presentaría como completa una copia que no lo es.
-         */
-        if (resultado.motivo === 'tope-de-lotes') {
-          await offlineStore.saveManyConBorrados('clientes', [], [], false, null, true)
-        }
-        logger.warn(
-          `[Offline Sync] La copia de clientes quedó PARCIAL (${resultado.motivo}) tras ${resultado.lotes} lotes.`,
-        )
-      }
-
-      if (totalBorrados > 0) {
-        logger.log(
-          `[Offline Sync] ${totalBorrados} clientes eliminados se quitaron de la copia local.`,
-        )
-      }
-
-      await trackOfflineEvent('download', { storeName: 'clientes', recordCount: totalGuardados })
-      logger.log(
-        `[Offline Sync] Descarga de clientes completada: ${totalGuardados} registros en ${resultado.lotes} lotes${resultado.parcial ? ' (PARCIAL)' : ''}`,
-      )
-      return totalGuardados
-    } catch (err) {
-      const errorMessage = mensajeDeError(err, 'Error desconocido')
-      const statusCode = estadoDeError(err) ?? 'N/A'
-
-      if (statusCode === 401 || statusCode === 403) {
-        logger.log('[Offline Sync] Descarga de clientes omitida por permisos.')
-        return 0
-      }
-
-      const errorDetails = {
-        message: errorMessage,
-        statusCode,
-        ...detallesDeFallo(err),
-      }
-
-      try {
-        console.error(`[Offline Sync] Error descargando clientes: ${JSON.stringify(errorDetails)}`)
-      } catch {
-        console.error('[Offline Sync] Error descargando clientes (no-serialize)')
-      }
-
-      // Si es un error de red, no lanzar excepción para evitar que detenga otras descargas
-      const crudo = crudoDeFallo(err)
-      if (
-        statusCode === 0 ||
-        crudo.code === 'ERR_NETWORK' ||
-        crudo.message.includes('Network Error')
-      ) {
-        logger.warn(
-          '[Offline Sync] Error de red al descargar clientes. El servidor puede no estar disponible.',
-        )
-      }
-
-      return 0
-    }
-  },
-
-  async downloadPrestamos(): Promise<number> {
-    if (typeof navigator === 'undefined' || !navigator.onLine) return 0
-    if (!navigator.locks) return this._descargarPrestamosDeLaSesion()
-    return navigator.locks.request('credisur-descarga-prestamos', { ifAvailable: true }, lock =>
-      lock ? this._descargarPrestamosDeLaSesion() : 0,
-    )
-  },
-
-  async _descargarPrestamosDeLaSesion(): Promise<number> {
-    try {
-      const sesion = getCachedSession()
-      if (!sesion || !(await offlineStore.copiaVisibleParaLaSesion())) return 0
-      const identidad = {
-        usuarioId: sesion.user.id, token: sesion.token, firma: firmaDelAlcance(sesion.user),
-      }
-      const sesionVigente = () => getCachedSession()?.token === identidad.token
-      let esperado = (await offlineStore.getSyncMeta('prestamos'))?.cursorPrestamos
-      // Reabrir el borde entre ventanas recoge escrituras cercanas al corte
-      // sin volver a descargar cuotas de préstamos cuya marca no cambió.
-      const solapamientoMs = 60_000
-      const epoca = new Date(0).toISOString()
-      let cursor: CursorPrestamosOffline = esperado?.hasta ? esperado : {
-        id: '',
-        desde: esperado
-          ? new Date(Math.max(0, Date.parse(esperado.desde) - solapamientoMs)).toISOString()
-          : epoca,
-      }
+      let esperado = (await offlineStore.getSyncMeta('clientes'))?.cursorClientes
+      let cursor = abrirVentana(esperado)
       let total = 0
-
       for (let pagina = 0; pagina < 500; pagina++) {
-        if (!sesionVigente()) return total
-        const query = new URLSearchParams({
-          limit: String(PRESTAMOS_POR_PAGINA), desde: cursor.desde, cursorId: cursor.id,
-        })
-        if (cursor.hasta) query.set('hasta', cursor.hasta)
-        const { prestamos, deltaPrestamos } = await apiRequest<{
-          prestamos: PrestamoDelListadoParcial[]
-          deltaPrestamos?: { hasta: string }
-        }>('GET', '/loans?' + query, undefined, { cacheTTL: 0 })
-        const hasta = deltaPrestamos?.hasta
-        if (!hasta || !Number.isFinite(Date.parse(hasta)) ||
-          (cursor.hasta && hasta !== cursor.hasta) || !Array.isArray(prestamos)) {
-          throw new Error('El servidor no confirmó la ventana de créditos.')
+        if (!sesionVigente(identidad)) break
+        const respuesta = await apiRequest<{
+          clientes: ClienteDelta[]
+          deltaClientes?: { hasta: string }
+        }>('GET', '/clients?' + consultaDeVentana(cursor), undefined, { cacheTTL: 0 })
+        if (!Array.isArray(respuesta.clientes) || !respuesta.deltaClientes?.hasta) {
+          throw new Error('El servidor no confirmo la ventana de clientes')
         }
-        const vivos: PrestamoDeLaPagina[] = []
-        const borrados: string[] = []
-        for (const fila of prestamos) {
-          if (!fila.id || !fila.actualizadoEn || !Number.isFinite(Date.parse(fila.actualizadoEn))) {
-            throw new Error('La página de créditos no incluye sus marcas de sincronización.')
-          }
-          const prestamo = mapearPrestamoDescargado(fila)
-          if (!fila.eliminadoEn && ['ACTIVO', 'VENCIDO', 'EN_MORA', 'PENDIENTE'].includes(prestamo.estado)) {
-            vivos.push({ prestamo, actualizadoEn: fila.actualizadoEn })
-          } else {
-            borrados.push(fila.id)
-          }
-        }
-
-        const ultima = prestamos.at(-1)
-        const siguiente: CursorPrestamosOffline = ultima?.id && ultima.actualizadoEn &&
-          prestamos.length === PRESTAMOS_POR_PAGINA
-          ? { desde: ultima.actualizadoEn, id: ultima.id, hasta }
-          : { desde: hasta, id: '' }
-        if (!(await offlineStore.guardarPaginaPrestamos(identidad, esperado, siguiente, vivos, borrados))) return total
+        const siguiente = avanzarVentana(cursor, respuesta.deltaClientes.hasta, respuesta.clientes, TAMANO_PAGINA)
+        const vivos = respuesta.clientes.filter(fila => !fila.eliminadoEn)
+        const borrados = respuesta.clientes.filter(fila => fila.eliminadoEn).map(fila => fila.id!)
+        if (!(await offlineStore.guardarClientesCartera(
+          identidad, vivos.map(clienteDeLaPagina), borrados, { esperado, siguiente },
+        ))) break
         total += vivos.length
         esperado = cursor = siguiente
         if (!cursor.hasta) break
       }
-      if (!sesionVigente()) return total
+      return total
+    } catch (error) {
+      logger.warn('[Offline Sync] Delta de clientes incompleto:', mensajeDeError(error, 'Error desconocido'))
+      return 0
+    }
+  },
 
+  async downloadPrestamos(identidad: IdentidadDescarga): Promise<number> {
+    try {
+      let esperado = (await offlineStore.getSyncMeta('prestamos'))?.cursorPrestamos
+      let cursor = abrirVentana(esperado)
+      let total = 0
+      for (let pagina = 0; pagina < 500; pagina++) {
+        if (!sesionVigente(identidad)) break
+        const respuesta = await apiRequest<{
+          prestamos: PrestamoDelListadoParcial[]
+          deltaPrestamos?: { hasta: string }
+        }>('GET', '/loans?' + consultaDeVentana(cursor), undefined, { cacheTTL: 0 })
+        if (!Array.isArray(respuesta.prestamos) || !respuesta.deltaPrestamos?.hasta) {
+          throw new Error('El servidor no confirmo la ventana de creditos')
+        }
+        const siguiente = avanzarVentana(cursor, respuesta.deltaPrestamos.hasta, respuesta.prestamos, TAMANO_PAGINA)
+        const vivos: PrestamoDeLaPagina[] = []
+        const borrados: string[] = []
+        for (const fila of respuesta.prestamos) {
+          const copia = prestamoDeLaPagina(fila)
+          if (copia) vivos.push(copia)
+          else if (fila.id) borrados.push(fila.id)
+        }
+        if (!(await offlineStore.guardarPaginaPrestamos(identidad, esperado, siguiente, vivos, borrados))) break
+        total += vivos.length
+        esperado = cursor = siguiente
+        if (!cursor.hasta) break
+      }
+      await trackOfflineEvent('download', { storeName: 'prestamos', recordCount: total })
+      return total
+    } catch (error) {
+      logger.warn('[Offline Sync] Delta de creditos incompleto:', mensajeDeError(error, 'Error desconocido'))
+      return 0
+    }
+  },
+
+  async completarCuotas(identidad: IdentidadDescarga): Promise<void> {
+    if (!sesionVigente(identidad)) return
+    const cursor = (await offlineStore.getSyncMeta('prestamos'))?.cursorPrestamos
+    try {
       const resultado = await descargarCuotasPendientes(
         await offlineStore.cuotasPendientes(),
         async ids => {
-          if (!sesionVigente()) throw new Error('La sesión cambió durante la sincronización.')
+          if (!sesionVigente(identidad)) throw new Error('La sesion cambio durante la sincronizacion')
           return apiRequest<Record<string, Record<string, unknown>[]>>(
             'GET', '/loans/cuotas?ids=' + ids.map(encodeURIComponent).join(',') + '&origen=offline',
             undefined, { cacheTTL: 0 },
@@ -837,15 +682,12 @@ export const syncManager = {
           )
         },
       )
-      await offlineStore.terminarDescargaPrestamos(identidad, cursor)
-      await trackOfflineEvent('download', { storeName: 'prestamos', recordCount: total })
+      if (cursor) await offlineStore.terminarDescargaPrestamos(identidad, cursor)
       if (resultado.cuotas) {
         await trackOfflineEvent('download', { storeName: 'cuotas', recordCount: resultado.cuotas })
       }
-      return total
-    } catch (err) {
-      logger.warn('[Offline Sync] Descarga de créditos incompleta:', mensajeDeError(err, 'Error desconocido'))
-      return 0
+    } catch (error) {
+      logger.warn('[Offline Sync] Cuotas pendientes:', mensajeDeError(error, 'Error desconocido'))
     }
   },
 
@@ -1094,43 +936,103 @@ export const syncManager = {
       logger.log('[Offline Sync] downloadAll ya en curso — esperando la descarga activa')
       return descargaEnCurso
     }
-    descargaEnCurso = this._ejecutarDownloadAll(opciones).finally(() => {
+    const ejecutar = async () => {
+      if (typeof navigator === 'undefined' || !navigator.locks) return this._ejecutarDownloadAll(opciones)
+      return await navigator.locks.request('credisur-cartera', { ifAvailable: true }, async lock => lock
+        ? this._ejecutarDownloadAll(opciones)
+        : { clientes: 0, prestamos: 0, rutas: 0, productos: 0, cajas: 0, usuarios: 0 })
+    }
+    const enCurso = ejecutar().finally(() => {
       descargaEnCurso = null
     })
-    return descargaEnCurso
+    descargaEnCurso = enCurso
+    return enCurso
   },
 
-  async verificarAlcanceDeCartera(): Promise<void> {
-    if (!(await offlineStore.copiaVisibleParaLaSesion())) return
+  async verificarAlcanceDeCartera(identidad: IdentidadDescarga, recuperar: boolean): Promise<void> {
+    if (!(await offlineStore.copiaVisibleParaLaSesion()) || !sesionVigente(identidad)) return
     const [clientes, prestamos] = await Promise.all([
-      offlineStore.count('clientes'), offlineStore.count('prestamos'),
+      offlineStore.getAll<{ id: string }>('clientes'),
+      offlineStore.getAll<OfflinePrestamo>('prestamos'),
     ])
-    if (!clientes && !prestamos) return
+    if (!recuperar && !clientes.length && !prestamos.length) return
 
-    const usuario = getCachedSession()?.user.id
-    let alcance: RespuestaIdsAutorizados
-    try {
-      alcance = await apiRequest<RespuestaIdsAutorizados>(
-        'GET', '/clients/ids-autorizados', undefined, { timeout: 30000, cacheTTL: 0 },
-      )
-    } catch (err) {
-      const status = estadoDeError(err)
-      if ((status === 401 || status === 403) && usuario === await offlineStore.getDuenoDeLaCopia()) {
-        // Una denegación explícita invalida la copia, nunca la cola de pagos.
-        await offlineStore.clearAll()
-      } else {
-        logger.warn('[Offline Sync] No se pudo comprobar el alcance de la cartera local.')
+    const pedir = async (entidad: string, consultar: () => Promise<ManifiestoCartera>): Promise<ManifiestoCartera | null> => {
+      try {
+        return await consultar()
+      } catch (error) {
+        const estado = estadoDeError(error)
+        if (estado === 401 || estado === 403) return { ids: [], total: 0 }
+        logger.warn('[Offline Sync] No se pudo verificar el alcance:', entidad)
+        return null
       }
-      return
     }
-    if (usuario !== getCachedSession()?.user.id) return
-    await podarLoNoAutorizado({
-      pedirIds: async () => alcance,
-      idsLocales: async () => (await offlineStore.getAll<{ id: string }>('clientes')).map((c) => c.id),
-      prestamosLocales: () => offlineStore.getAll<OfflinePrestamo>('prestamos'),
-      borrar: (store, ids) => offlineStore.deleteMany(store, ids),
-      registrar: (m) => logger.log(m),
-    })
+    const [alcanceClientes, alcancePrestamos] = await Promise.all([
+      pedir('clients', () => apiRequest('GET', '/clients/ids-autorizados', undefined, { cacheTTL: 0 })),
+      pedir('loans', () => apiRequest('GET', '/loans/ids-autorizados', undefined, { cacheTTL: 0 })),
+    ])
+    if (!sesionVigente(identidad)) return
+    const clientesPermitidos = idsReconciliables(alcanceClientes)
+    const prestamosPermitidos = idsReconciliables(alcancePrestamos)
+    const rechazados = <T extends { id: string }>(locales: T[], permitidos: Set<string>) =>
+      locales.filter(({ id }) => !id.startsWith('temp-') && !permitidos.has(id)).map(({ id }) => id)
+
+    if (prestamosPermitidos) {
+      await offlineStore.deleteMany('prestamos', rechazados(prestamos, prestamosPermitidos), identidad)
+    } else if (clientesPermitidos) {
+      // Un backend anterior no expone el manifiesto de creditos.
+      await offlineStore.deleteMany('prestamos', prestamos
+        .filter(p => !p.id.startsWith('temp-') && p.clienteId && !clientesPermitidos.has(p.clienteId))
+        .map(p => p.id), identidad)
+    }
+    if (clientesPermitidos) {
+      await offlineStore.deleteMany('clientes', rechazados(clientes, clientesPermitidos), identidad)
+    }
+    if (!recuperar) return
+
+    const [metaClientes, metaPrestamos] = await Promise.all([
+      offlineStore.getSyncMeta('clientes'), offlineStore.getSyncMeta('prestamos'),
+    ])
+    const clientesCompletos = metaClientes?.cursorClientes && !metaClientes.cursorClientes.hasta
+    const prestamosCompletos = metaPrestamos?.cursorPrestamos && !metaPrestamos.cursorPrestamos.hasta
+    const [seRecuperaronClientes, seRecuperaronPrestamos] = await Promise.all([
+      recuperarFaltantes(identidad, 'clients', clientesCompletos ? clientesPermitidos : null, clientes, async (ids, query) => {
+        const { clientes: filas } = await apiRequest<{ clientes: ClienteDelta[] }>(
+          'GET', '/clients?' + query, undefined, { cacheTTL: 0 },
+        )
+        const vivos = filas.filter(fila => fila.id && ids.has(fila.id) &&
+          !fila.eliminadoEn && Number.isFinite(Date.parse(fila.actualizadoEn ?? '')))
+        const guardado = await offlineStore.guardarClientesCartera(identidad, vivos.map(clienteDeLaPagina), [])
+        return guardado && new Set(vivos.map(fila => fila.id)).size === ids.size
+      }),
+      recuperarFaltantes(identidad, 'loans', prestamosCompletos ? prestamosPermitidos : null, prestamos, async (ids, query) => {
+        const { prestamos: filas } = await apiRequest<{ prestamos: PrestamoDelListadoParcial[] }>(
+          'GET', '/loans?' + query, undefined, { cacheTTL: 0 },
+        )
+        const copias = filas.filter(fila => fila.id && ids.has(fila.id)).flatMap(fila => {
+          const copia = prestamoDeLaPagina(fila)
+          return copia ? [copia] : []
+        })
+        const guardado = await offlineStore.guardarPaginaPrestamos(identidad, undefined, undefined, copias, [])
+        return guardado && new Set(copias.map(fila => fila.prestamo.id)).size === ids.size
+      }),
+    ])
+    if (seRecuperaronClientes !== undefined) {
+      await offlineStore.marcarAlcancePendiente(identidad, 'clientes', !seRecuperaronClientes)
+    }
+    if (seRecuperaronPrestamos !== undefined) {
+      await offlineStore.marcarAlcancePendiente(identidad, 'prestamos', !seRecuperaronPrestamos)
+    }
+
+    if (prestamosPermitidos && alcancePrestamos?.revisionesCuotas) {
+      const revisiones = new Map<string, string>()
+      for (const id of prestamosPermitidos) {
+        const huella = alcancePrestamos.revisionesCuotas[id]
+        if (typeof huella !== 'string' || !/^(?:[a-f0-9]{32}|sin-cuotas)$/.test(huella)) return
+        revisiones.set(id, huella)
+      }
+      await offlineStore.marcarRevisionesDeCuotas(identidad, revisiones)
+    }
   },
 
   async _ejecutarDownloadAll(opciones?: { completa?: boolean }): Promise<{
@@ -1159,9 +1061,11 @@ export const syncManager = {
        * La cola de trabajo sin enviar no se toca: `clearAll` la conserva.
        */
       await this.asegurarQueLaCopiaEsDelUsuario()
-      if (!(await offlineStore.copiaVisibleParaLaSesion())) {
+      const sesion = getCachedSession()
+      if (!sesion || !(await offlineStore.copiaVisibleParaLaSesion())) {
         return { clientes: 0, prestamos: 0, rutas: 0, productos: 0, cajas: 0, usuarios: 0 }
       }
+      const identidad = { usuarioId: sesion.user.id, token: sesion.token, firma: firmaDelAlcance(sesion.user) }
 
       /*
        * ── La copia PESADA, solo para quien la necesita sin señal ───────────
@@ -1184,8 +1088,8 @@ export const syncManager = {
       }
 
       const [clientes, prestamos, rutas, productos, cajas, usuarios] = await Promise.all([
-        bajarPesados ? this.downloadClientes() : Promise.resolve(0),
-        bajarPesados ? this.downloadPrestamos() : Promise.resolve(0),
+        bajarPesados ? this.downloadClientes(identidad) : Promise.resolve(0),
+        bajarPesados ? this.downloadPrestamos(identidad) : Promise.resolve(0),
         this.downloadRutas(),
         this.downloadProductos(),
         this.downloadCajas(),
@@ -1193,7 +1097,11 @@ export const syncManager = {
       ])
       // La poda va después de ambas descargas: ninguna puede reinsertar créditos
       // al terminar mientras su cliente ya fue retirado.
-      await this.verificarAlcanceDeCartera()
+      try {
+        await this.verificarAlcanceDeCartera(identidad, bajarPesados)
+      } finally {
+        if (bajarPesados) await this.completarCuotas(identidad)
+      }
       return { clientes, prestamos, rutas, productos, cajas, usuarios }
     } catch (err) {
       console.error('[Offline Sync] Error critico en downloadAll:', err)

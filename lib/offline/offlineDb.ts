@@ -3,17 +3,12 @@ import { CLAVE_DUENO, firmaDelAlcance } from './dueno-de-la-copia';
 import { getCachedSession } from '@/lib/auth/offlineAuth';
 import { toBogotaDateTimeOffsetIso } from '@/lib/rutas-core';
 import type { CuotasPendientes } from './cuotas-pendientes';
+import type { CursorCartera } from './cursor-cartera';
 
 const PREFIJO_CUOTAS_PENDIENTES = 'cuota-pendiente:';
 const claveCuotas = (id: string) => PREFIJO_CUOTAS_PENDIENTES + id;
 
-export interface CursorPrestamosOffline {
-  desde: string;
-  id: string;
-  hasta?: string;
-}
-
-interface IdentidadDescarga {
+export interface IdentidadDescarga {
   usuarioId: string;
   firma: string;
   token: string;
@@ -27,6 +22,7 @@ export interface PrestamoDeLaPagina {
 // ─── Tipos para los stores offline ───────────────────────────────
 export interface OfflineCliente {
   id: string;
+  marcaClienteServidor?: string;
   codigo: string;
   dni: string;
   nombres: string;
@@ -61,6 +57,7 @@ export interface OfflineCliente {
 export interface OfflinePrestamo {
   id: string;
   marcaCuotasServidor?: string;
+  huellaCuotasServidor?: string;
   numeroPrestamo: string;
   clienteId: string;
   clienteNombre?: string;
@@ -171,7 +168,9 @@ export interface SyncMeta {
   key: string;
   lastSyncAt: string;
   recordCount: number;
-  cursorPrestamos?: CursorPrestamosOffline;
+  cursorPrestamos?: CursorCartera;
+  cursorClientes?: CursorCartera;
+  alcancePendiente?: boolean;
   revisionCuotas?: string;
   /**
    * La descarga se corto en el tope y la copia esta INCOMPLETA.
@@ -300,6 +299,19 @@ function sigueElDueno(fila: SyncMeta | undefined, identidad: IdentidadDescarga) 
 
 let dbPromise: Promise<IDBPDatabase<OfflineDB>> | null = null;
 
+function esMismoCursor(a?: CursorCartera, b?: CursorCartera): boolean {
+  return a?.desde === b?.desde && a?.id === b?.id && a?.hasta === b?.hasta;
+}
+
+function nuevaRevisionCuotas(id: string, marca: string): SyncMeta {
+  return {
+    key: claveCuotas(id),
+    lastSyncAt: marca,
+    recordCount: 0,
+    revisionCuotas: Array.from(crypto.getRandomValues(new Uint32Array(4))).join(':'),
+  };
+}
+
 export const getOfflineDb = async (): Promise<IDBPDatabase<OfflineDB>> => {
   if (!dbPromise) {
     dbPromise = openDB<OfflineDB>(DB_NAME, DB_VERSION, {
@@ -413,134 +425,43 @@ export const offlineStore = {
     });
   },
 
-  /**
-   * Guarda registros nuevos/actualizados y elimina borrados en una sola
-   * transacción IndexedDB. Evita la inconsistencia entre un saveMany y un
-   * deleteMany separados: si el proceso se interrumpe entre los dos, el store
-   * podría quedar con borrados que persisten o sin los nuevos registros.
-   *
-   * Y el CURSOR va en la misma transacción que los registros.
-   *
-   * ── Por qué, y qué pasaba ─────────────────────────────────────────────
-   *
-   * Antes esto escribía el cursor en "ahora" y la descarga incremental lo
-   * corregía después, con una segunda llamada, hacia el `actualizadoEn`
-   * máximo de lo recibido. O sea que entre las dos escrituras el cursor
-   * quedaba ADELANTADO respecto a la realidad: si en ese hueco se cerraba la
-   * pestaña o se perdía la señal, el cursor se quedaba en "ahora" para
-   * siempre y todo lo modificado durante la petición dejaba de existir para
-   * el aparato. No fallaba nada a la vista; simplemente faltaban registros.
-   *
-   * Ahora el que llama pasa el cursor correcto y se escribe junto con los
-   * puts y los deletes, en una transacción que abarca los dos almacenes. O
-   * entra todo o no entra nada.
-   *
-   * ── Los tres valores de `cursor`, y por que hacen falta tres ──────────
-   *
-   *   un texto      ese es el cursor nuevo;
-   *   `undefined`   «ahora»: la descarga fue completa y parte de cero;
-   *   `null`        NO AVANZAR: se conserva el cursor que ya hubiera.
-   *
-   * El `null` es el caso de una descarga TRUNCADA. El bucle de creditos corta
-   * en 5.000 y antes guardaba y avanzaba el cursor igual, asi que lo que no
-   * cupo no se volvia a pedir NUNCA: la siguiente sincronizacion preguntaba
-   * por lo cambiado DESPUES de ese momento. Con ~8.000 creditos en la base,
-   * eso dejaba fuera miles de forma permanente, y el aviso del log decia solo
-   * «puede faltar cartera».
-   */
-  async saveManyConBorrados<K extends StoreName>(
-    store: K,
-    /*
-     * Parcial A PROPOSITO, y solo cuando `overwrite` es `false`.
-     *
-     * Un delta no trae todos los campos, asi que el registro que llega es un
-     * trozo que se fusiona con lo guardado. En `overwrite = true` el almacen
-     * se vacia antes, asi que ahi el que llama TIENE que pasar registros
-     * completos: no hay nada con lo que fusionar y lo que falte queda sin
-     * guardar. Las descargas completas cumplen eso porque su endpoint si trae
-     * todos los campos.
-     */
-    vivos: Array<Partial<OfflineDB[K]['value']> & { id: string }>,
-    borradosIds: string[],
-    overwrite = false,
-    cursor?: string | null,
-    parcial = false,
-  ): Promise<void> {
+  async guardarClientesCartera(
+    identidad: IdentidadDescarga,
+    vivos: readonly { cliente: Partial<OfflineCliente> & { id: string }; actualizadoEn: string }[],
+    borrados: readonly string[],
+    avance?: { esperado: CursorCartera | undefined; siguiente: CursorCartera },
+  ): Promise<boolean> {
     const db = await getOfflineDb();
-
-    if (overwrite) {
-      await db.clear(store);
-      if (store === 'prestamos') await db.clear('cuotas');
+    const tx = db.transaction(['clientes', 'sync-meta'], 'readwrite');
+    const meta = tx.objectStore('sync-meta');
+    const anterior = await meta.get('clientes');
+    const cursor = anterior?.cursorClientes;
+    if (!sigueElDueno(await meta.get(CLAVE_DUENO), identidad) ||
+      (avance && !esMismoCursor(cursor, avance.esperado))) {
+      await tx.done;
+      return false;
     }
 
-    const previo = await db.get('sync-meta', store);
-
-    /*
-     * Una sola transacción IDB sobre los DOS almacenes: puts, deletes y
-     * cursor. Con `db.put('sync-meta', ...)` aparte -como estaba- había una
-     * transacción distinta y por tanto un hueco donde quedarse a medias.
-     */
-    const tx = db.transaction([store, 'sync-meta'], 'readwrite');
-    const almacen = tx.objectStore(store);
-    /*
-     * El unico `as` de este metodo, y el motivo.
-     *
-     * `put` pide el registro COMPLETO y aqui el tipo es parcial. Lo que se
-     * omite son siempre claves OPCIONALES del registro —los importes y el
-     * recuento, que el delta no manda—: las obligatorias las pone siempre
-     * quien mapea. TypeScript no puede distinguir «le faltan opcionales» de
-     * «le falta lo obligatorio», asi que la garantia la da el mapeador y lo
-     * vigila `mapear-cliente-descargado.test.ts`.
-     */
-    const guardar = (registro: Partial<OfflineDB[K]['value']>) =>
-      almacen.put(registro as OfflineDB[K]['value']);
-    for (const item of vivos) {
-      if (overwrite) {
-        await guardar(item);
-        continue;
-      }
-      /*
-       * Incremental: FUSIONAR, no reemplazar.
-       *
-       * `put` escribe el registro entero, y un delta no trae todos los
-       * campos: el `select` del servidor es escueto para no reventar su
-       * memoria. Reemplazando, cada cliente tocado por un delta perdía
-       * `montoTotal`, `montoMora` y `rutaId` —el último lo sacaba de la
-       * jornada del cobrador sin conexión, porque esa pantalla filtra su
-       * copia por `rutaId`—.
-       *
-       * Quien construye el registro ya omite lo que el servidor no mandó
-       * (ver `mapearClienteDescargado`), así que esparcirlo encima del previo
-       * conserva lo bueno y aplica lo nuevo.
-       */
-      const clave = (item as { id?: string }).id;
-      const previo = clave
-        ? ((await almacen.get(clave)) as typeof item | undefined)
-        : undefined;
-      await guardar(previo ? { ...previo, ...item } : item);
+    const clientes = tx.objectStore('clientes');
+    for (const { cliente, actualizadoEn } of vivos) {
+      const previo = await clientes.get(cliente.id);
+      if ((!avance && previo) ||
+        (previo?.marcaClienteServidor === actualizadoEn && previo.rutaId === cliente.rutaId)) continue;
+      await clientes.put({ ...previo, ...cliente, marcaClienteServidor: actualizadoEn } as OfflineCliente);
     }
-    for (const id of borradosIds) {
-      await almacen.delete(id);
+    for (const id of borrados) await clientes.delete(id);
+    if (avance) {
+      await meta.put({
+        ...anterior,
+        key: 'clientes',
+        lastSyncAt: avance.siguiente.desde,
+        recordCount: await clientes.count(),
+        cursorClientes: avance.siguiente,
+        parcial: Boolean(avance.siguiente.hasta || anterior?.alcancePendiente),
+      });
     }
-    const count = await almacen.count();
-    /*
-     * `null` conserva el cursor previo; `undefined` lo pone en «ahora».
-     * Distinguirlos importa: `cursor || ahora` trataba los dos igual y era
-     * justo lo que hacia avanzar el cursor tras una descarga truncada.
-     */
-    const lastSyncAt =
-      cursor === null
-        ? (previo?.lastSyncAt ?? toBogotaDateTimeOffsetIso(new Date(0)))
-        : (cursor ?? toBogotaDateTimeOffsetIso(new Date()));
-
-    await tx.objectStore('sync-meta').put({
-      ...previo,
-      key: store,
-      lastSyncAt,
-      recordCount: count,
-      parcial,
-    });
     await tx.done;
+    return true;
   },
 
   /**
@@ -551,11 +472,15 @@ export const offlineStore = {
    * aparato para siempre, porque no volveria a aparecer en ninguna respuesta
    * posterior.
    */
-  async deleteMany(store: StoreName, ids: string[]): Promise<void> {
+  async deleteMany(store: StoreName, ids: string[], identidad?: IdentidadDescarga): Promise<void> {
     if (ids.length === 0) return;
     const db = await getOfflineDb();
     if (store === 'prestamos') {
       const tx = db.transaction(['prestamos', 'cuotas', 'sync-meta'], 'readwrite');
+      if (identidad && !sigueElDueno(await tx.objectStore('sync-meta').get(CLAVE_DUENO), identidad)) {
+        await tx.done;
+        return;
+      }
       const cuotas = tx.objectStore('cuotas');
       const porPrestamo = cuotas.index('by-prestamoId');
       for (const id of ids) {
@@ -566,9 +491,13 @@ export const offlineStore = {
       await tx.done;
       return;
     }
-    const tx = db.transaction(store, 'readwrite');
+    const tx = db.transaction([store, 'sync-meta'], 'readwrite');
+    if (identidad && !sigueElDueno(await tx.objectStore('sync-meta').get(CLAVE_DUENO), identidad)) {
+      await tx.done;
+      return;
+    }
     for (const id of ids) {
-      await tx.store.delete(id);
+      await tx.objectStore(store).delete(id);
     }
     await tx.done;
   },
@@ -618,8 +547,8 @@ export const offlineStore = {
 
   async guardarPaginaPrestamos(
     identidad: IdentidadDescarga,
-    esperado: CursorPrestamosOffline | undefined,
-    siguiente: CursorPrestamosOffline,
+    esperado: CursorCartera | undefined,
+    siguiente: CursorCartera | undefined,
     vivos: readonly PrestamoDeLaPagina[],
     borrados: readonly string[],
   ): Promise<boolean> {
@@ -629,8 +558,7 @@ export const offlineStore = {
     const anterior = await meta.get('prestamos');
     const cursor = anterior?.cursorPrestamos;
     if (!sigueElDueno(await meta.get(CLAVE_DUENO), identidad) ||
-      cursor?.desde !== esperado?.desde || cursor?.id !== esperado?.id ||
-      cursor?.hasta !== esperado?.hasta) {
+      (siguiente && !esMismoCursor(cursor, esperado))) {
       await tx.done;
       return false;
     }
@@ -639,31 +567,29 @@ export const offlineStore = {
     const cuotas = tx.objectStore('cuotas');
     for (const { prestamo, actualizadoEn } of vivos) {
       const anterior = await prestamos.get(prestamo.id);
+      if (!siguiente && anterior) continue;
       if (anterior?.marcaCuotasServidor === actualizadoEn) continue;
       // Una revisión nueva invalida una respuesta de cuotas que siga en vuelo.
       await prestamos.put({ ...anterior, ...prestamo, marcaCuotasServidor: actualizadoEn });
-      await meta.put({
-        key: claveCuotas(prestamo.id),
-        lastSyncAt: actualizadoEn,
-        recordCount: 0,
-        revisionCuotas: Array.from(crypto.getRandomValues(new Uint32Array(4))).join(':'),
-      });
+      if (!anterior?.huellaCuotasServidor) {
+        await meta.put(nuevaRevisionCuotas(prestamo.id, actualizadoEn));
+      }
     }
     for (const id of borrados) {
       for (const clave of await cuotas.index('by-prestamoId').getAllKeys(id)) await cuotas.delete(clave);
       await prestamos.delete(id);
       await meta.delete(claveCuotas(id));
     }
-    const recordCount = await prestamos.count();
-    // El avance y las cuotas pendientes se guardan juntos, también si se corta la red.
-    await meta.put({
-      ...anterior,
-      key: 'prestamos',
-      lastSyncAt: siguiente.desde,
-      cursorPrestamos: siguiente,
-      recordCount,
-      parcial: true,
-    });
+    if (siguiente || anterior) {
+      await meta.put({
+        ...anterior,
+        key: 'prestamos',
+        lastSyncAt: siguiente?.desde ?? anterior?.lastSyncAt ?? new Date(0).toISOString(),
+        cursorPrestamos: siguiente ?? anterior?.cursorPrestamos,
+        recordCount: await prestamos.count(),
+        parcial: true,
+      });
+    }
     await tx.done;
     return true;
   },
@@ -675,6 +601,44 @@ export const offlineStore = {
     ));
     return filas.flatMap(({ key, revisionCuotas }) => revisionCuotas
       ? [{ id: key.slice(PREFIJO_CUOTAS_PENDIENTES.length), revision: revisionCuotas }] : []);
+  },
+
+  async marcarRevisionesDeCuotas(identidad: IdentidadDescarga, revisiones: ReadonlyMap<string, string>): Promise<void> {
+    const db = await getOfflineDb();
+    const tx = db.transaction(['prestamos', 'sync-meta'], 'readwrite');
+    const meta = tx.objectStore('sync-meta');
+    if (!sigueElDueno(await meta.get(CLAVE_DUENO), identidad)) {
+      await tx.done;
+      return;
+    }
+    const prestamos = tx.objectStore('prestamos');
+    let hayPendientes = false;
+    for (const [id, huella] of revisiones) {
+      const previo = await prestamos.get(id);
+      if (!previo || previo.huellaCuotasServidor === huella) continue;
+      await prestamos.put({ ...previo, huellaCuotasServidor: huella });
+      await meta.put(nuevaRevisionCuotas(id, previo.marcaCuotasServidor ?? new Date(0).toISOString()));
+      hayPendientes = true;
+    }
+    const anterior = await meta.get('prestamos');
+    if (hayPendientes && anterior) await meta.put({ ...anterior, parcial: true });
+    await tx.done;
+  },
+
+  async marcarAlcancePendiente(
+    identidad: IdentidadDescarga, store: 'clientes' | 'prestamos', pendiente: boolean,
+  ): Promise<void> {
+    const db = await getOfflineDb();
+    const tx = db.transaction('sync-meta', 'readwrite');
+    const meta = await tx.store.get(store);
+    if (meta && sigueElDueno(await tx.store.get(CLAVE_DUENO), identidad)) {
+      await tx.store.put({
+        ...meta,
+        alcancePendiente: pendiente,
+        parcial: store === 'clientes' ? Boolean(pendiente || meta.cursorClientes?.hasta) : (pendiente || meta.parcial),
+      });
+    }
+    await tx.done;
   },
 
   async confirmarCuotasPendientes(
@@ -703,7 +667,7 @@ export const offlineStore = {
 
   async terminarDescargaPrestamos(
     identidad: IdentidadDescarga,
-    esperado: CursorPrestamosOffline,
+    esperado: CursorCartera,
   ): Promise<void> {
     const db = await getOfflineDb();
     const tx = db.transaction('sync-meta', 'readwrite');
@@ -715,7 +679,7 @@ export const offlineStore = {
       const pendientes = await tx.store.count(IDBKeyRange.bound(
         PREFIJO_CUOTAS_PENDIENTES, PREFIJO_CUOTAS_PENDIENTES + '\uffff',
       ));
-      await tx.store.put({ ...anterior, parcial: pendientes > 0 });
+      await tx.store.put({ ...anterior, parcial: pendientes > 0 || Boolean(anterior.alcancePendiente) });
     }
     await tx.done;
   },

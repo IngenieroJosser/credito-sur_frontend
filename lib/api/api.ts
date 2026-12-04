@@ -116,7 +116,7 @@ export const apiRequest = async <T>(
 
     // 2. CACHE STORE / INVALIDATE (ahora asíncrono)
     if (isGET) {
-      await setCache(cacheKey, response.data, cacheTTL);
+      if (cacheTTL !== 0) await setCache(cacheKey, response.data, cacheTTL);
     } else {
       await invalidateCache();
       
