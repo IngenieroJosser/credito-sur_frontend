@@ -27,7 +27,7 @@ test('el coordinador cobra en el modal sin salir del listado, en móvil', async 
     if (path.endsWith('/clients')) return route.fulfill({ json: [cliente] })
     if (path.endsWith('/loans')) return route.fulfill({ json: { prestamos: creditos, paginacion: { totalPaginas: 1 } } })
     if (path.endsWith('/payments') && req.method() === 'POST') {
-      expect(req.postDataJSON()).toMatchObject({ clienteId: cliente.id, prestamoId: 'ART-002', montoTotal: 17000, metodoPago: 'EFECTIVO' })
+      expect(req.postDataJSON()).toMatchObject({ clienteId: cliente.id, prestamoId: 'ART-002', montoTotal: 17000, metodoPago: 'EFECTIVO', tipoRegistro: 'ABONO' })
       return route.fulfill({ status: 201, json: { pago: { id: 'pago-fixture' }, descomposicion: { saldoNuevo: 33000 } } })
     }
     return route.fulfill({ json: [] })
@@ -43,9 +43,12 @@ test('el coordinador cobra en el modal sin salir del listado, en móvil', async 
   await page.getByRole('option', { name: /ART-002/ }).click()
   await expect(modal.getByText('Caja de Oficina', { exact: true })).toBeVisible()
   expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  // Un importe libre exige pasar a ABONO: el PAGO abre con la cuota del crédito
+  // y su campo va bloqueado.
+  await modal.getByRole('button', { name: 'Abono' }).click()
   await modal.getByLabel('Monto recibido (COP)').fill('17000')
-  await modal.getByRole('button', { name: 'Registrar pago en efectivo' }).click()
-  await expect(modal.getByText('Pago registrado', { exact: true })).toBeVisible()
+  await modal.getByRole('button', { name: 'Registrar abono en efectivo' }).click()
+  await expect(modal.getByText('Abono registrado', { exact: true })).toBeVisible()
   await expect(modal.getByText(/Saldo restante:.*33\.000/)).toBeVisible()
   await expect(page).toHaveURL(/\/coordinador\/clientes$/)
 })
