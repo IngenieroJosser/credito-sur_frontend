@@ -106,9 +106,13 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   const creditos = carga && 'creditos' in carga ? carga.creditos : []
   const credito = creditos.find((c) => c.id === seleccion)
   const importe = parseCOPInputToNumber(monto)
-  const montoValido = !!credito && Number.isSafeInteger(importe) && importe > 0 && importe <= credito.montoPendiente
-  const excedeSaldo = !!credito && Number.isSafeInteger(importe) && importe > credito.montoPendiente
-  const saldoEstimado = credito && montoValido ? credito.montoPendiente - importe : null
+  // Misma regla que los demas roles (PagoModal / VistaCobrador del cobrador):
+  // se deja pasar hasta un peso por encima del saldo para no frenar el pago por
+  // diferencias de redondeo, y el backend sigue siendo quien valida el limite.
+  const saldo = credito?.montoPendiente ?? 0
+  const montoValido = !!credito && Number.isSafeInteger(importe) && importe > 0 && importe <= saldo + 1
+  const excedeSaldo = !!credito && Number.isSafeInteger(importe) && importe > saldo + 1
+  const saldoEstimado = credito && montoValido ? Math.max(0, saldo - importe) : null
 
   async function registrar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -271,7 +275,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             </div>
             {excedeSaldo ? (
               <p role="alert" className="mt-2 flex items-center gap-1.5 text-sm font-medium text-rose-700">
-                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden /> El pago no puede superar el saldo pendiente.
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden /> El monto no puede exceder el saldo pendiente del préstamo ({formatCurrency(saldo)}).
               </p>
             ) : saldoEstimado !== null ? (
               <p className="mt-2 text-sm font-medium text-slate-600">

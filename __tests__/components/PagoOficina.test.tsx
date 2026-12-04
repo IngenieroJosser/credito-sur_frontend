@@ -48,7 +48,11 @@ it('exige elegir el crédito y lo identifica en el pago, incluso si está en otr
   expect(screen.queryByRole('option', { name: /PRES-002/ })).not.toBeInTheDocument()
   fireEvent.click(articulo)
   const monto = screen.getByLabelText(/Monto recibido \(COP\)/)
+  // Misma regla que los demas roles: hasta un peso sobre el saldo (50.001) pasa;
+  // 50.002 sobre el saldo de 50.000 ya se bloquea.
   fireEvent.change(monto, { target: { value: '50001' } })
+  expect(enviar).toBeEnabled()
+  fireEvent.change(monto, { target: { value: '50002' } })
   expect(enviar).toBeDisabled()
   fireEvent.change(monto, { target: { value: '30000' } })
   fireEvent.click(enviar)
