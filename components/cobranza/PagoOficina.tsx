@@ -1,12 +1,20 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Banknote, CheckCircle2, RefreshCw } from 'lucide-react'
+import {
+  AlertCircle,
+  Banknote,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  RefreshCw,
+  UserRound,
+} from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Selector } from '@/components/ui/Selector'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
-import { formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
+import { cn, formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
 import { pagosService } from '@/services/pagos-service'
 import { prestamosService } from '@/services/prestamos-service'
 import type { PrestamoDelListado } from '@/types/domain'
@@ -14,21 +22,43 @@ import { MetodoPago } from '@/types/enums'
 
 type ClienteDeCobro = { id: string; nombres: string; apellidos: string; dni?: string | null }
 type Props = { cliente: ClienteDeCobro; onRegistrado?: () => void }
-const campo = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900'
-const boton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50'
+
+const CAMPO =
+  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:bg-slate-50 disabled:text-slate-400'
+const BOTON_PRINCIPAL =
+  'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white transition-colors hover:bg-primary-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none'
+const BOTON_SECUNDARIO =
+  'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-50 sm:flex-none'
+
+/**
+ * El nombre con el que se reconoce un crédito sin mirar su identificador.
+ *
+ * `producto` es el artículo comprado o el tipo de crédito («Televisor»,
+ * «Préstamo en efectivo»): lo que la persona ve en el mostrador. El
+ * `numeroPrestamo` —PRES-000018, ART-000047— es la referencia comercial que
+ * lo distingue de otro crédito igual; se muestra al lado, nunca encima.
+ */
+const nombreDelCredito = (credito: PrestamoDelListado) =>
+  credito.producto?.trim() || 'Crédito'
 
 export function PagoOficinaModal({ onClose, ...props }: Props & { onClose: () => void }) {
   const enviando = useRef(false)
+  // Mientras el pago viaja, ni el aspa del modal ni Cancelar cierran: el
+  // registro ya salió y cerrar dejaría la operación a medias sin poder verla.
+  const cerrar = () => {
+    if (!enviando.current) onClose()
+  }
   return (
-    <Modal title="Registrar pago en oficina" isOpen size="lg"
-      onClose={() => { if (!enviando.current) onClose() }}>
-      <PagoOficina {...props} enviandoRef={enviando} />
+    <Modal title="Registrar pago en oficina" isOpen size="lg" onClose={cerrar}>
+      <PagoOficina {...props} enviandoRef={enviando} onCancelar={cerrar} />
     </Modal>
   )
 }
 
-export function PagoOficina({ cliente, onRegistrado, enviandoRef }: Props & {
+export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: Props & {
   enviandoRef?: { current: boolean }
+  /** Si se pasa, se pinta el botón Cancelar (el modal lo cierra; la página no). */
+  onCancelar?: () => void
 }) {
   const [carga, setCarga] = useState<{ creditos: PrestamoDelListado[] } | { error: string } | null>(null)
   const idFormulario = useId()
@@ -77,6 +107,8 @@ export function PagoOficina({ cliente, onRegistrado, enviandoRef }: Props & {
   const credito = creditos.find((c) => c.id === seleccion)
   const importe = parseCOPInputToNumber(monto)
   const montoValido = !!credito && Number.isSafeInteger(importe) && importe > 0 && importe <= credito.montoPendiente
+  const excedeSaldo = !!credito && Number.isSafeInteger(importe) && importe > credito.montoPendiente
+  const saldoEstimado = credito && montoValido ? credito.montoPendiente - importe : null
 
   async function registrar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -89,6 +121,9 @@ export function PagoOficina({ cliente, onRegistrado, enviandoRef }: Props & {
       const pago = { clienteId: cliente.id, prestamoId: credito.id, montoTotal: importe,
         metodoPago: MetodoPago.EFECTIVO, notas: notas.trim() || undefined }
       const firma = JSON.stringify(pago)
+      // La llave de idempotencia se ancla al CONTENIDO del pago: reintentar el
+      // mismo envío tras un fallo de red reutiliza la llave y el servidor no
+      // lo cuenta dos veces; cambiar el importe sí genera un pago nuevo.
       if (intento.current?.firma !== firma) intento.current = { firma, llave: crypto.randomUUID() }
       const resultado = await pagosService.registrarPago({ ...pago, idempotencyKey: intento.current.llave })
       if (!resultado.esOffline && !resultado.pago) throw new Error('No se recibió confirmación del pago.')
@@ -107,66 +142,193 @@ export function PagoOficina({ cliente, onRegistrado, enviandoRef }: Props & {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="border-b border-slate-200 pb-3">
-        <p className="break-words font-semibold text-slate-900">{cliente.nombres} {cliente.apellidos}</p>
-        {cliente.dni && <p className="text-sm text-slate-600">CC {cliente.dni}</p>}
+    <div className="space-y-5">
+      {/* Identificación del cliente. La cédula va en segundo nivel: identifica,
+          pero no compite con el nombre ni con la cifra que se va a registrar. */}
+      <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-4 py-3">
+        <div
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-primary ring-1 ring-slate-200"
+          aria-hidden
+        >
+          <UserRound className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold text-slate-900">{cliente.nombres} {cliente.apellidos}</p>
+          {cliente.dni ? <p className="truncate text-xs font-medium text-slate-500">CC {cliente.dni}</p> : null}
+        </div>
       </div>
-      {!carga ? <p role="status" className="text-sm text-slate-600">Consultando créditos…</p>
-        : 'error' in carga ? (
-          <div role="alert" className="space-y-2">
-            <p className="text-sm text-rose-700">{carga.error}</p>
-            <button type="button" className={boton} onClick={() => { setCarga(null); setConsulta((n) => n + 1) }}>
-              <RefreshCw size={16} /> Reintentar
+
+      {!carga ? (
+        <div role="status" className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-sm font-medium text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Consultando créditos…
+        </div>
+      ) : 'error' in carga ? (
+        <div role="alert" className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4">
+          <p className="flex items-start gap-2 text-sm font-medium text-amber-800">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span>{carga.error}</span>
+          </p>
+          <button
+            type="button"
+            className={cn(BOTON_SECUNDARIO, 'sm:px-4')}
+            onClick={() => { setCarga(null); setConsulta((n) => n + 1) }}
+          >
+            <RefreshCw size={16} aria-hidden /> Reintentar
+          </button>
+        </div>
+      ) : creditos.length === 0 ? (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm font-medium text-slate-500">
+          Este cliente no tiene créditos activos o en mora con saldo pendiente.
+        </p>
+      ) : confirmacion ? (
+        <div
+          role="status"
+          className={cn(
+            'space-y-3 rounded-xl border px-4 py-5',
+            confirmacion.pendiente ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50',
+          )}
+        >
+          <p className={cn('flex items-center gap-2 text-sm font-bold', confirmacion.pendiente ? 'text-amber-800' : 'text-emerald-800')}>
+            {confirmacion.pendiente ? <Clock size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />}
+            {confirmacion.pendiente ? 'Pago pendiente de sincronización' : 'Pago registrado'}
+          </p>
+          <p className="break-words text-sm text-slate-600">
+            {credito?.numeroPrestamo} · {formatCurrency(importe)}
+          </p>
+          {typeof confirmacion.saldoNuevo === 'number' && Number.isFinite(confirmacion.saldoNuevo) && (
+            <p className="text-sm text-slate-600">
+              Saldo restante: <span className="font-bold text-slate-900">{formatCurrency(confirmacion.saldoNuevo)}</span>
+            </p>
+          )}
+          {onCancelar && (
+            <button type="button" className={cn(BOTON_SECUNDARIO, 'w-full sm:w-auto')} onClick={onCancelar}>
+              Cerrar
+            </button>
+          )}
+        </div>
+      ) : (
+        <form className="space-y-5" onSubmit={registrar}>
+          {/* Selección del crédito: primero el artículo o tipo de crédito, y
+              debajo la referencia comercial con el saldo. Los dos créditos
+              distintos de un mismo cliente se separan por esa referencia. */}
+          <div>
+            <FieldLabel htmlFor={`${idFormulario}-credito`} required>Crédito</FieldLabel>
+            <Selector
+              id={`${idFormulario}-credito`}
+              value={seleccion}
+              className="w-full"
+              etiqueta="Crédito"
+              placeholder="Selecciona el crédito que se va a pagar"
+              required
+              disabled={enviando}
+              opciones={creditos.map((c) => ({
+                value: c.id,
+                label: `${nombreDelCredito(c)} · ${c.numeroPrestamo} · ${formatCurrency(c.montoPendiente)}`,
+                contenido: (
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate font-semibold text-slate-900">{nombreDelCredito(c)}</span>
+                    <span className="truncate text-xs font-medium text-slate-500">
+                      {c.numeroPrestamo} · Saldo {formatCurrency(c.montoPendiente)}
+                    </span>
+                  </span>
+                ),
+              }))}
+              onChange={(id) => { setSeleccion(id); setMonto(''); setErrorPago('') }}
+            />
+          </div>
+
+          {/* Resumen de la operación. Una sola tarjeta, sin repetir bordes ni
+              iconos: el saldo pendiente manda y el resto es contexto. */}
+          {credito && (
+            <div className="overflow-hidden rounded-xl border border-slate-200">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 bg-slate-50 px-4 py-3">
+                <span className="text-sm font-semibold text-slate-600">Saldo pendiente</span>
+                <span className="text-xl font-black tabular-nums text-primary">{formatCurrency(credito.montoPendiente)}</span>
+              </div>
+              <dl className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                <DatoDeResumen etiqueta="Ruta" valor={credito.rutaNombre || '—'} />
+                <DatoDeResumen etiqueta="Destino del efectivo" valor="Caja de Oficina" />
+                <DatoDeResumen etiqueta="Método de pago" valor="Efectivo" />
+              </dl>
+            </div>
+          )}
+
+          {/* Registro del importe. */}
+          <div>
+            <FieldLabel htmlFor={`${idFormulario}-monto`} required>Monto recibido (COP)</FieldLabel>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400" aria-hidden>$</span>
+              <input
+                id={`${idFormulario}-monto`}
+                className={cn(CAMPO, 'pl-8 text-base font-semibold tabular-nums')}
+                inputMode="numeric"
+                value={monto}
+                required
+                placeholder="0"
+                disabled={!credito || enviando}
+                onChange={(e) => setMonto(formatCOPInputValue(e.target.value))}
+              />
+            </div>
+            {excedeSaldo ? (
+              <p role="alert" className="mt-2 flex items-center gap-1.5 text-sm font-medium text-rose-700">
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden /> El pago no puede superar el saldo pendiente.
+              </p>
+            ) : saldoEstimado !== null ? (
+              <p className="mt-2 text-sm font-medium text-slate-600">
+                Saldo resultante estimado: <span className="font-bold text-slate-900">{formatCurrency(saldoEstimado)}</span>
+              </p>
+            ) : null}
+          </div>
+
+          {/* Nota opcional. */}
+          <div>
+            <FieldLabel htmlFor={`${idFormulario}-nota`}>Nota (opcional)</FieldLabel>
+            <textarea
+              id={`${idFormulario}-nota`}
+              className={cn(CAMPO, 'resize-none')}
+              rows={2}
+              value={notas}
+              disabled={enviando}
+              placeholder="Observación del pago (opcional)"
+              onChange={(e) => setNotas(e.target.value)}
+            />
+          </div>
+
+          {errorPago ? (
+            <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span>{errorPago}</span>
+            </p>
+          ) : null}
+
+          {/* Acciones. El principal manda; el secundario, discreto. */}
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+            {onCancelar && (
+              <button type="button" className={BOTON_SECUNDARIO} disabled={enviando} onClick={onCancelar}>
+                Cancelar
+              </button>
+            )}
+            <button type="submit" className={BOTON_PRINCIPAL} disabled={!montoValido || enviando}>
+              {enviando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Banknote size={18} aria-hidden />}
+              {enviando ? 'Registrando…' : 'Registrar pago en efectivo'}
             </button>
           </div>
-        ) : creditos.length === 0 ? <p className="text-sm text-slate-600">Este cliente no tiene créditos activos o en mora con saldo pendiente.</p>
-          : confirmacion ? (
-            <div role="status" className={confirmacion.pendiente ? 'text-amber-800' : 'text-emerald-800'}>
-              <p className="flex items-center gap-2 font-semibold"><CheckCircle2 size={18} />
-                {confirmacion.pendiente ? 'Pago pendiente de sincronización' : 'Pago registrado'}
-              </p>
-              <p className="mt-1 break-words text-sm">{credito?.numeroPrestamo} · {formatCurrency(importe)}</p>
-              {typeof confirmacion.saldoNuevo === 'number' && Number.isFinite(confirmacion.saldoNuevo) && (
-                <p className="mt-1 text-sm">Saldo restante: {formatCurrency(confirmacion.saldoNuevo)}</p>
-              )}
-            </div>
-          ) : (
-            <form className="space-y-4" onSubmit={registrar}>
-              <div>
-                <FieldLabel htmlFor={`${idFormulario}-credito`} required>Crédito</FieldLabel>
-                <Selector id={`${idFormulario}-credito`} value={seleccion} className="w-full"
-                  etiqueta="Crédito" placeholder="Selecciona el crédito que se va a pagar" required disabled={enviando}
-                  opciones={creditos.map((c) => ({
-                    value: c.id,
-                    label: `${c.numeroPrestamo} · ${c.producto} · ${formatCurrency(c.montoPendiente)}`,
-                  }))}
-                  onChange={(id) => { setSeleccion(id); setMonto(''); setErrorPago('') }}
-                />
-              </div>
-              {credito && <dl className="flex flex-wrap justify-between gap-2 border-y border-slate-200 py-3 text-sm">
-                <div><dt className="text-slate-600">Ruta</dt><dd className="font-semibold">{credito.rutaNombre}</dd></div>
-                <div><dt className="text-slate-600">Saldo pendiente</dt><dd className="font-semibold">{formatCurrency(credito.montoPendiente)}</dd></div>
-                <div><dt className="text-slate-600">Destino del efectivo</dt><dd className="font-semibold">Caja de Oficina</dd></div>
-              </dl>}
-              <div>
-                <FieldLabel htmlFor={`${idFormulario}-monto`} required>Monto recibido (COP)</FieldLabel>
-                <input id={`${idFormulario}-monto`} className={campo} inputMode="numeric" value={monto} required placeholder="0"
-                  disabled={!credito || enviando} onChange={(e) => setMonto(formatCOPInputValue(e.target.value))} />
-              </div>
-              {credito && importe > credito.montoPendiente && (
-                <p role="alert" className="text-sm text-rose-700">El pago no puede superar el saldo pendiente.</p>
-              )}
-              <label className="block space-y-1 text-sm font-semibold">
-                <span>Nota (opcional)</span>
-                <textarea className={campo} rows={2} value={notas} disabled={enviando} onChange={(e) => setNotas(e.target.value)} />
-              </label>
-              {errorPago && <p role="alert" className="text-sm text-rose-700">{errorPago}</p>}
-              <button type="submit" className={boton} disabled={!montoValido || enviando}>
-                <Banknote size={18} /> {enviando ? 'Registrando…' : 'Registrar pago en efectivo'}
-              </button>
-            </form>
-          )}
+        </form>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Una pareja etiqueta/valor del resumen. `div` envolviendo `dt`/`dd` porque el
+ * `dl` es un grid: agrupa las dos celdas para que el borde entre columnas caiga
+ * donde debe.
+ */
+function DatoDeResumen({ etiqueta, valor }: { etiqueta: string; valor: string }) {
+  return (
+    <div className="min-w-0 px-4 py-2.5">
+      <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{etiqueta}</dt>
+      <dd className="truncate text-sm font-semibold text-slate-900">{valor}</dd>
     </div>
   )
 }
