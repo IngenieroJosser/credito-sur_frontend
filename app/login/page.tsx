@@ -283,23 +283,7 @@ const LoginPage = () => {
         }
       }
 
-      // ── Descarga background para modo offline ──────────────────────────
-      // Fire & Forget: no bloquea la redirección. Descarga clientes,
-      // préstamos, rutas, cajas, productos y usuarios en IndexedDB para
-      // que estén disponibles si el usuario pierde internet más adelante.
-      import('@/lib/offline/syncManager')
-        .then(({ syncManager }) => {
-          logger.log('[PWA] Iniciando descarga de datos offline en background...');
-          return syncManager.downloadAll();
-        })
-        .then((counts) => {
-          logger.log('[PWA] Datos offline actualizados:', counts);
-        })
-        .catch(() => {
-          // Silencioso: no afecta el login
-        });
-      // ───────────────────────────────────────────────────────────────────
-
+      // ServiceWorkerRegister inicia la copia offline al montar en el destino.
 
       const userName = result.usuario?.nombres || formData.nombres;
       const rol = result.usuario?.rol || 'Usuario';

@@ -8,6 +8,8 @@ import { getCachedSession, restoreOfflineSession } from '@/lib/auth/offlineAuth'
 import { decidirSobreLaCopia, firmaDelAlcance } from './dueno-de-la-copia'
 import { offlineQueue } from './offlineQueue'
 import { offlineStore, OfflinePrestamo, OfflineCuota, OfflineRuta } from './offlineDb'
+import type { CursorPrestamosOffline, PrestamoDeLaPagina } from './offlineDb'
+import { descargarCuotasPendientes } from './cuotas-pendientes'
 import { trackOfflineEvent } from './offlineAnalytics'
 import { nombreDePersona } from '@/lib/nombre-de-persona'
 import type { Cliente } from '@/services/clientes-service'
@@ -141,29 +143,6 @@ export interface SyncResult {
  * sacarlo sin otra peticion. Nadie lo lee de la copia local.
  */
 /**
- * Cuantos prestamos como maximo se le piden las cuotas, y cuantos caben en UNA peticion.
- *
- * `CUOTAS_POR_LOTE` paso de 5 a 100 porque cambio su significado: antes eran peticiones en
- * paralelo (una por credito) y ahora son creditos dentro de una sola peticion. El tope del
- * endpoint es 300.
- *
- * El techo es por un admin: `GET /loans` acota por cobrador
- * (`collectorLoanScope`), asi que un cobrador baja solo los creditos de su ruta
- * —decenas— pero un admin podria traerse los 500 del limite. Con 200 se cubre el caso
- * real y no se dispara el numero de peticiones.
- */
-/*
- * Se bajan las cuotas de TODOS los creditos que se guardaron, sin tope.
- *
- * Aqui habia `CUOTAS_MAX_PRESTAMOS = 200`, elegido «porque cubre el caso
- * real». No lo cubre: deja al credito 201 en adelante sin cuotas offline y
- * sin que nada lo diga, y la app esta hecha para trabajar sin señal. Como el
- * endpoint acepta 300 ids por peticion y aqui se mandan de 100 en 100, bajar
- * mil creditos son diez peticiones, una sola vez, al descargar.
- */
-const CUOTAS_POR_LOTE = 100
-
-/**
  * Cuantos creditos se piden por pagina.
  *
  * 100, no 200, y esto importaba mas de lo que parecia. El controlador recorta
@@ -216,16 +195,6 @@ export function mapearCuotaDescargada(
 }
 
 /**
- * Baja las cuotas de varios prestamos, de a `CUOTAS_POR_LOTE` peticiones.
- *
- * Por que una peticion por prestamo: `GET /loans` NO devuelve el arreglo `cuotas` y no
- * tiene ningun flag para pedirlo; la fila del listado solo trae los conteos ya
- * calculados. Las cuotas completas estan en `/loans/:id` y en `/loans/:id/cuotas`, las
- * dos por credito. Se usa la segunda, que es la mas liviana.
- *
- * Un fallo en un prestamo no tumba el resto: se queda sin sus cuotas y ya.
- */
-/**
  * Separar lo que sigue vivo de lo que el servidor dio por borrado.
  *
  * Con la sincronizacion incremental la respuesta trae las dos cosas: lo que
@@ -255,43 +224,6 @@ export function separarBorrados<T extends { id?: string; eliminadoEn?: string | 
   return { vivos, borradosIds }
 }
 
-async function descargarCuotasDePrestamos(ids: string[]): Promise<OfflineCuota[]> {
-  const cuotas: OfflineCuota[] = []
-
-  // Sin token no hay autenticación: retornar vacío en lugar de generar 401s
-  if (typeof window === 'undefined') return cuotas
-  const token = localStorage.getItem('token')
-  if (!token) {
-    logger.warn('[Offline Sync] Sin token al descargar cuotas, omitiendo.')
-    return cuotas
-  }
-
-  for (let i = 0; i < ids.length; i += CUOTAS_POR_LOTE) {
-    const lote = ids.slice(i, i + CUOTAS_POR_LOTE)
-
-    // UNA petición por lote, no una por crédito. Medido antes del cambio: abrir un tablero
-    // disparaba 104 peticiones a `/loans/:id/cuotas` —el 82% de todas las de la pantalla— y
-    // con el límite de 300 por minuto bastaban dos tableros para agotarlo.
-    const respuesta = await apiRequest<Record<string, unknown[]>>(
-      'GET',
-      `/loans/cuotas?ids=${lote.map(encodeURIComponent).join(',')}`,
-      undefined,
-      { timeout: 30000, cacheTTL: 0 },
-    ).catch(() => ({}) as Record<string, unknown[]>)
-
-    for (const prestamoId of lote) {
-      const filas = respuesta?.[prestamoId]
-      if (!Array.isArray(filas)) continue
-      for (const fila of filas) {
-        if (fila && typeof fila === 'object') {
-          cuotas.push(mapearCuotaDescargada(fila as Record<string, unknown>, prestamoId))
-        }
-      }
-    }
-  }
-
-  return cuotas
-}
 
 /**
  * Lo que entra a `mapearPrestamoDescargado`.
@@ -820,207 +752,99 @@ export const syncManager = {
   },
 
   async downloadPrestamos(): Promise<number> {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return 0
+    if (typeof navigator === 'undefined' || !navigator.onLine) return 0
+    if (!navigator.locks) return this._descargarPrestamosDeLaSesion()
+    return navigator.locks.request('credisur-descarga-prestamos', { ifAvailable: true }, lock =>
+      lock ? this._descargarPrestamosDeLaSesion() : 0,
+    )
+  },
 
+  async _descargarPrestamosDeLaSesion(): Promise<number> {
     try {
-      let token = localStorage.getItem('token')
-      if (!token) {
-        const restored = restoreOfflineSession()
-        token = restored?.token || null
-        if (!token) return 0
+      const sesion = getCachedSession()
+      if (!sesion || !(await offlineStore.copiaVisibleParaLaSesion())) return 0
+      const identidad = {
+        usuarioId: sesion.user.id, token: sesion.token, firma: firmaDelAlcance(sesion.user),
       }
-
-      /*
-       * Se piden TODAS las paginas, no una de 500.
-       *
-       * Antes era `GET /loans?limit=500`, y el backend recorta cualquier
-       * `limit` por encima de 200 (`getAllLoans`: `Math.min(..., 200)`). O
-       * sea que la copia local se quedaba en 200 creditos SIEMPRE, en
-       * silencio: ni un aviso, ni una pagina siguiente. Para un cobrador con
-       * su ruta daba igual; para la oficina, o para un cobrador de una ruta
-       * grande, faltaba cartera sin que nada lo dijera.
-       */
-      /*
-       * Solo lo que cambio desde la ultima bajada.
-       *
-       * Antes se traia la cartera entera en cada arranque y se REEMPLAZABA
-       * el almacen. Con una conexion mala -la de un cobrador en zona sin
-       * cobertura- eso es la diferencia entre una peticion de unos kilobytes
-       * y bajarse todo otra vez.
-       *
-       * `desde` sale del propio almacen (`lastSyncAt`, que `saveMany` ya
-       * guardaba). La primera vez no hay, y entonces se baja todo.
-       */
-      const metaPrestamos = await offlineStore.getSyncMeta('prestamos')
-      const desde = metaPrestamos?.lastSyncAt || null
-      const incremental = Boolean(desde)
-      const sufijoDesde = desde ? `&desde=${encodeURIComponent(desde)}` : ''
-
-      /*
-       * ── Descarga por lotes, reanudable ───────────────────────────────────
-       *
-       * Antes: acumular hasta 5.000 creditos en memoria, paginar con `page`
-       * sobre un `desde` fijo, y guardar una sola vez al final. Tres fallos a
-       * la vez:
-       *
-       *   - el bucle cortaba en la primera pagina (ver PRESTAMOS_POR_PAGINA);
-       *   - con `page` creciente y `desde` fijo, `skip` cuenta sobre un
-       *     conjunto que cambia mientras se descarga, asi que se saltan
-       *     filas;
-       *   - un corte a mitad no dejaba NADA guardado.
-       *
-       * Ahora se pagina por cursor -el servidor ordena por `actualizadoEn`
-       * ascendente cuando viene `desde`, asi que el delta es un prefijo- y
-       * cada lote se guarda con su cursor en la misma transaccion.
-       */
-      const EPOCA = '1970-01-01T00:00:00.000Z'
-      const cursorDeArranque = desde || EPOCA
-      let totalGuardados = 0
-      let totalBorrados = 0
-      let totalDescartados = 0
-      let primerLote = true
-      /*
-       * Los ids de lo que SI se guardo, para bajarles las cuotas despues. Hay
-       * que acumularlos lote a lote: con la descarga troceada ya no existe una
-       * lista final de todo lo guardado.
-       */
-      const idsGuardados: string[] = []
-
-      const guardarLote = async (
-        filas: PrestamoDelListadoParcial[],
-        cursor: string | null,
-        parcial: boolean,
-      ) => {
-        /*
-         * Lo borrado se QUITA, no se guarda. Con `desde` el servidor incluye
-         * las filas con `eliminadoEn`; guardarlas como las demas dejaria un
-         * credito borrado en la oficina saliendo en la ruta del cobrador, y
-         * podria cobrarse.
-         */
-        const { vivos, borradosIds } = separarBorrados(filas)
-        const mapeados = vivos.map(mapearPrestamoDescargado)
-
-        /*
-         * Solo lo operativo. Un FINALIZADO o un ARCHIVADO no se cobra, y
-         * guardarlo ocuparia sitio en el telefono sin servir para nada.
-         */
-        const operativos = mapeados.filter(
-          (pr) =>
-            pr.estado === 'ACTIVO' ||
-            pr.estado === 'VENCIDO' ||
-            pr.estado === 'EN_MORA' ||
-            pr.estado === 'PENDIENTE',
-        )
-        totalDescartados += mapeados.length - operativos.length
-
-        /*
-         * Los NO operativos que ya estuvieran guardados hay que quitarlos: un
-         * credito que se finalizo desde la ultima sincronizacion llega en el
-         * delta con su estado nuevo, y si solo se filtrara, la copia local se
-         * quedaria con la version vieja —ACTIVO— para siempre.
-         */
-        const aQuitar = [
-          ...borradosIds,
-          ...mapeados.filter((pr) => !operativos.includes(pr)).map((pr) => pr.id),
-        ]
-
-        const vaciarPrimero = !incremental && primerLote
-        primerLote = false
-
-        await offlineStore.saveManyConBorrados(
-          'prestamos',
-          operativos,
-          aQuitar,
-          vaciarPrimero,
-          cursor,
-          parcial,
-        )
-
-        totalGuardados += operativos.length
-        totalBorrados += aQuitar.length
-        for (const pr of operativos) if (pr.id) idsGuardados.push(pr.id)
+      const sesionVigente = () => getCachedSession()?.token === identidad.token
+      let esperado = (await offlineStore.getSyncMeta('prestamos'))?.cursorPrestamos
+      // Reabrir el borde entre ventanas recoge escrituras cercanas al corte
+      // sin volver a descargar cuotas de préstamos cuya marca no cambió.
+      const solapamientoMs = 60_000
+      const epoca = new Date(0).toISOString()
+      let cursor: CursorPrestamosOffline = esperado?.hasta ? esperado : {
+        id: '',
+        desde: esperado
+          ? new Date(Math.max(0, Date.parse(esperado.desde) - solapamientoMs)).toISOString()
+          : epoca,
       }
+      let total = 0
 
-      const resultado = await descargarPorLotes({
-        pedirPagina: async (cursor, limite) => {
-          const data = await apiRequest<{ prestamos?: PrestamoDelListadoParcial[] }>(
-            'GET',
-            `/loans?limit=${limite}&page=1&desde=${encodeURIComponent(cursor ?? cursorDeArranque)}`,
-            undefined,
-            { timeout: 30000, cacheTTL: 0 },
-          )
-          return data.prestamos || []
-        },
-        guardarLote,
-        cursorInicial: cursorDeArranque,
-        limite: PRESTAMOS_POR_PAGINA,
-        modo: 'cursor',
-        alAvanzar: ({ lotes, recibidas }) => {
-          logger.log(`[Offline Sync] creditos: lote ${lotes}, ${recibidas} filas recibidas`)
-        },
-      })
-
-      if (resultado.parcial) {
-        if (resultado.motivo === 'tope-de-lotes') {
-          await offlineStore.saveManyConBorrados('prestamos', [], [], false, null, true)
+      for (let pagina = 0; pagina < 500; pagina++) {
+        if (!sesionVigente()) return total
+        const query = new URLSearchParams({
+          limit: String(PRESTAMOS_POR_PAGINA), desde: cursor.desde, cursorId: cursor.id,
+        })
+        if (cursor.hasta) query.set('hasta', cursor.hasta)
+        const { prestamos, deltaPrestamos } = await apiRequest<{
+          prestamos: PrestamoDelListadoParcial[]
+          deltaPrestamos?: { hasta: string }
+        }>('GET', '/loans?' + query, undefined, { cacheTTL: 0 })
+        const hasta = deltaPrestamos?.hasta
+        if (!hasta || !Number.isFinite(Date.parse(hasta)) ||
+          (cursor.hasta && hasta !== cursor.hasta) || !Array.isArray(prestamos)) {
+          throw new Error('El servidor no confirmó la ventana de créditos.')
         }
-        logger.warn(
-          `[Offline Sync] La copia de creditos quedo PARCIAL (${resultado.motivo}) tras ${resultado.lotes} lotes.`,
-        )
-      }
+        const vivos: PrestamoDeLaPagina[] = []
+        const borrados: string[] = []
+        for (const fila of prestamos) {
+          if (!fila.id || !fila.actualizadoEn || !Number.isFinite(Date.parse(fila.actualizadoEn))) {
+            throw new Error('La página de créditos no incluye sus marcas de sincronización.')
+          }
+          const prestamo = mapearPrestamoDescargado(fila)
+          if (!fila.eliminadoEn && ['ACTIVO', 'VENCIDO', 'EN_MORA', 'PENDIENTE'].includes(prestamo.estado)) {
+            vivos.push({ prestamo, actualizadoEn: fila.actualizadoEn })
+          } else {
+            borrados.push(fila.id)
+          }
+        }
 
-      if (totalBorrados > 0) {
-        logger.log(
-          `[Offline Sync] ${totalBorrados} creditos se quitaron de la copia local (borrados o ya no operativos).`,
-        )
+        const ultima = prestamos.at(-1)
+        const siguiente: CursorPrestamosOffline = ultima?.id && ultima.actualizadoEn &&
+          prestamos.length === PRESTAMOS_POR_PAGINA
+          ? { desde: ultima.actualizadoEn, id: ultima.id, hasta }
+          : { desde: hasta, id: '' }
+        if (!(await offlineStore.guardarPaginaPrestamos(identidad, esperado, siguiente, vivos, borrados))) return total
+        total += vivos.length
+        esperado = cursor = siguiente
+        if (!cursor.hasta) break
       }
-      if (totalDescartados > 0) {
-        logger.log(`[Offline Sync] ${totalDescartados} creditos no operativos no se guardaron.`)
-      }
-      logger.log(
-        `[Offline Sync] Descarga de creditos completada: ${totalGuardados} registros en ${resultado.lotes} lotes${resultado.parcial ? ' (PARCIAL)' : ''}`,
+      if (!sesionVigente()) return total
+
+      const resultado = await descargarCuotasPendientes(
+        await offlineStore.cuotasPendientes(),
+        async ids => {
+          if (!sesionVigente()) throw new Error('La sesión cambió durante la sincronización.')
+          return apiRequest<Record<string, Record<string, unknown>[]>>(
+            'GET', '/loans/cuotas?ids=' + ids.map(encodeURIComponent).join(',') + '&origen=offline',
+            undefined, { cacheTTL: 0 },
+          )
+        },
+        async (pendiente, filas) => {
+          if (!filas.every(fila => fila?.prestamoId === pendiente.id && typeof fila.id === 'string')) return false
+          return offlineStore.confirmarCuotasPendientes(
+            identidad, pendiente, filas.map(fila => mapearCuotaDescargada(fila, pendiente.id)),
+          )
+        },
       )
-
-      await trackOfflineEvent('download', { storeName: 'prestamos', recordCount: totalGuardados })
-
-      // Aqui habia un bucle que leia `p.cuotas` de cada fila del listado. Ese arreglo
-      // NO existe: `GET /loans` solo manda los conteos ya calculados
-      // (`cuotasPagadas`, `cuotasTotales`, `cuotasVencidas`). Asi que el bucle nunca
-      // corria, el almacen `cuotas` no se llenaba NUNCA, y encima el
-      // `saveMany('prestamos', ..., true)` de arriba lo borra en cada login.
-      //
-      // Se veia en el detalle de prestamo sin conexion: la tabla de cuotas salia
-      // vacia siempre. Ahora se bajan de verdad, una peticion por credito y de a
-      // cinco, solo para los que se guardan (ya filtrados a los estados operativos).
-      // De TODOS los que se guardaron, sin recortar: un credito sin sus
-      // cuotas no se puede cobrar sin señal, que es para lo que existe esto.
-      const idsParaCuotas = idsGuardados
-      const allCuotas = await descargarCuotasDePrestamos(idsParaCuotas)
-
-      if (allCuotas.length > 0) {
-        await offlineStore.saveMany('cuotas', allCuotas)
-        await trackOfflineEvent('download', { storeName: 'cuotas', recordCount: allCuotas.length })
+      await offlineStore.terminarDescargaPrestamos(identidad, cursor)
+      await trackOfflineEvent('download', { storeName: 'prestamos', recordCount: total })
+      if (resultado.cuotas) {
+        await trackOfflineEvent('download', { storeName: 'cuotas', recordCount: resultado.cuotas })
       }
-
-      return totalGuardados
+      return total
     } catch (err) {
-      const statusCode = estadoDeError(err) ?? 'N/A'
-      if (statusCode === 401 || statusCode === 403) {
-        logger.log('[Offline Sync] Descarga de préstamos omitida por permisos.')
-        return 0
-      }
-
-      const errorDetails = {
-        message: mensajeDeError(err, 'Error desconocido'),
-        statusCode,
-        ...detallesDeFallo(err),
-      }
-
-      try {
-        console.error(`[Offline Sync] Error descargando préstamos: ${JSON.stringify(errorDetails)}`)
-      } catch {
-        console.error('[Offline Sync] Error descargando préstamos (no-serialize)')
-      }
+      logger.warn('[Offline Sync] Descarga de créditos incompleta:', mensajeDeError(err, 'Error desconocido'))
       return 0
     }
   },

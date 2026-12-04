@@ -2,6 +2,27 @@ import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { CLAVE_DUENO, firmaDelAlcance } from './dueno-de-la-copia';
 import { getCachedSession } from '@/lib/auth/offlineAuth';
 import { toBogotaDateTimeOffsetIso } from '@/lib/rutas-core';
+import type { CuotasPendientes } from './cuotas-pendientes';
+
+const PREFIJO_CUOTAS_PENDIENTES = 'cuota-pendiente:';
+const claveCuotas = (id: string) => PREFIJO_CUOTAS_PENDIENTES + id;
+
+export interface CursorPrestamosOffline {
+  desde: string;
+  id: string;
+  hasta?: string;
+}
+
+interface IdentidadDescarga {
+  usuarioId: string;
+  firma: string;
+  token: string;
+}
+
+export interface PrestamoDeLaPagina {
+  prestamo: OfflinePrestamo;
+  actualizadoEn: string;
+}
 
 // ─── Tipos para los stores offline ───────────────────────────────
 export interface OfflineCliente {
@@ -39,6 +60,7 @@ export interface OfflineCliente {
  */
 export interface OfflinePrestamo {
   id: string;
+  marcaCuotasServidor?: string;
   numeroPrestamo: string;
   clienteId: string;
   clienteNombre?: string;
@@ -149,6 +171,8 @@ export interface SyncMeta {
   key: string;
   lastSyncAt: string;
   recordCount: number;
+  cursorPrestamos?: CursorPrestamosOffline;
+  revisionCuotas?: string;
   /**
    * La descarga se corto en el tope y la copia esta INCOMPLETA.
    *
@@ -261,6 +285,18 @@ const DB_NAME = 'creditsur-offline';
  * esquema viejo y las consultas por ese índice fallan.
  */
 const DB_VERSION = 2;
+
+function sigueLaSesion(identidad: IdentidadDescarga) {
+  const sesion = getCachedSession();
+  return sesion?.token === identidad.token && sesion.user.id === identidad.usuarioId &&
+    firmaDelAlcance(sesion.user) === identidad.firma;
+}
+
+function sigueElDueno(fila: SyncMeta | undefined, identidad: IdentidadDescarga) {
+  const dueno = fila as (SyncMeta & { usuarioId?: string; firmaAlcance?: string }) | undefined;
+  return dueno?.usuarioId === identidad.usuarioId && dueno.firmaAlcance === identidad.firma &&
+    sigueLaSesion(identidad);
+}
 
 let dbPromise: Promise<IDBPDatabase<OfflineDB>> | null = null;
 
@@ -519,12 +555,13 @@ export const offlineStore = {
     if (ids.length === 0) return;
     const db = await getOfflineDb();
     if (store === 'prestamos') {
-      const tx = db.transaction(['prestamos', 'cuotas'], 'readwrite');
+      const tx = db.transaction(['prestamos', 'cuotas', 'sync-meta'], 'readwrite');
       const cuotas = tx.objectStore('cuotas');
       const porPrestamo = cuotas.index('by-prestamoId');
       for (const id of ids) {
         for (const clave of await porPrestamo.getAllKeys(id)) await cuotas.delete(clave);
         await tx.objectStore('prestamos').delete(id);
+        await tx.objectStore('sync-meta').delete(claveCuotas(id));
       }
       await tx.done;
       return;
@@ -577,6 +614,110 @@ export const offlineStore = {
   async getSyncMeta(store: StoreName): Promise<SyncMeta | undefined> {
     const db = await getOfflineDb();
     return db.get('sync-meta', store);
+  },
+
+  async guardarPaginaPrestamos(
+    identidad: IdentidadDescarga,
+    esperado: CursorPrestamosOffline | undefined,
+    siguiente: CursorPrestamosOffline,
+    vivos: readonly PrestamoDeLaPagina[],
+    borrados: readonly string[],
+  ): Promise<boolean> {
+    const db = await getOfflineDb();
+    const tx = db.transaction(['prestamos', 'cuotas', 'sync-meta'], 'readwrite');
+    const meta = tx.objectStore('sync-meta');
+    const anterior = await meta.get('prestamos');
+    const cursor = anterior?.cursorPrestamos;
+    if (!sigueElDueno(await meta.get(CLAVE_DUENO), identidad) ||
+      cursor?.desde !== esperado?.desde || cursor?.id !== esperado?.id ||
+      cursor?.hasta !== esperado?.hasta) {
+      await tx.done;
+      return false;
+    }
+
+    const prestamos = tx.objectStore('prestamos');
+    const cuotas = tx.objectStore('cuotas');
+    for (const { prestamo, actualizadoEn } of vivos) {
+      const anterior = await prestamos.get(prestamo.id);
+      if (anterior?.marcaCuotasServidor === actualizadoEn) continue;
+      // Una revisión nueva invalida una respuesta de cuotas que siga en vuelo.
+      await prestamos.put({ ...anterior, ...prestamo, marcaCuotasServidor: actualizadoEn });
+      await meta.put({
+        key: claveCuotas(prestamo.id),
+        lastSyncAt: actualizadoEn,
+        recordCount: 0,
+        revisionCuotas: Array.from(crypto.getRandomValues(new Uint32Array(4))).join(':'),
+      });
+    }
+    for (const id of borrados) {
+      for (const clave of await cuotas.index('by-prestamoId').getAllKeys(id)) await cuotas.delete(clave);
+      await prestamos.delete(id);
+      await meta.delete(claveCuotas(id));
+    }
+    const recordCount = await prestamos.count();
+    // El avance y las cuotas pendientes se guardan juntos, también si se corta la red.
+    await meta.put({
+      ...anterior,
+      key: 'prestamos',
+      lastSyncAt: siguiente.desde,
+      cursorPrestamos: siguiente,
+      recordCount,
+      parcial: true,
+    });
+    await tx.done;
+    return true;
+  },
+
+  async cuotasPendientes(): Promise<CuotasPendientes[]> {
+    const db = await getOfflineDb();
+    const filas = await db.getAll('sync-meta', IDBKeyRange.bound(
+      PREFIJO_CUOTAS_PENDIENTES, PREFIJO_CUOTAS_PENDIENTES + '\uffff',
+    ));
+    return filas.flatMap(({ key, revisionCuotas }) => revisionCuotas
+      ? [{ id: key.slice(PREFIJO_CUOTAS_PENDIENTES.length), revision: revisionCuotas }] : []);
+  },
+
+  async confirmarCuotasPendientes(
+    identidad: IdentidadDescarga,
+    pendiente: CuotasPendientes,
+    filas: readonly OfflineCuota[],
+  ): Promise<boolean> {
+    const db = await getOfflineDb();
+    const tx = db.transaction(['prestamos', 'cuotas', 'sync-meta'], 'readwrite');
+    const meta = tx.objectStore('sync-meta');
+    const clave = claveCuotas(pendiente.id);
+    const actual = await meta.get(clave);
+    const prestamo = await tx.objectStore('prestamos').get(pendiente.id);
+    if (!prestamo || actual?.revisionCuotas !== pendiente.revision ||
+      !sigueElDueno(await meta.get(CLAVE_DUENO), identidad)) {
+      await tx.done;
+      return false;
+    }
+    const cuotas = tx.objectStore('cuotas');
+    for (const id of await cuotas.index('by-prestamoId').getAllKeys(pendiente.id)) await cuotas.delete(id);
+    for (const fila of filas) await cuotas.put(fila);
+    await meta.delete(clave);
+    await tx.done;
+    return true;
+  },
+
+  async terminarDescargaPrestamos(
+    identidad: IdentidadDescarga,
+    esperado: CursorPrestamosOffline,
+  ): Promise<void> {
+    const db = await getOfflineDb();
+    const tx = db.transaction('sync-meta', 'readwrite');
+    const anterior = await tx.store.get('prestamos');
+    const cursor = anterior?.cursorPrestamos;
+    if (anterior && cursor?.desde === esperado.desde && cursor.id === esperado.id &&
+      cursor.hasta === esperado.hasta && !cursor.hasta &&
+      sigueElDueno(await tx.store.get(CLAVE_DUENO), identidad)) {
+      const pendientes = await tx.store.count(IDBKeyRange.bound(
+        PREFIJO_CUOTAS_PENDIENTES, PREFIJO_CUOTAS_PENDIENTES + '\uffff',
+      ));
+      await tx.store.put({ ...anterior, parcial: pendientes > 0 });
+    }
+    await tx.done;
   },
 
   /**
@@ -681,16 +822,10 @@ export const offlineStore = {
    */
   async clearAll(): Promise<void> {
     const db = await getOfflineDb();
-    await Promise.all([
-      db.clear('clientes'),
-      db.clear('prestamos'),
-      db.clear('cuotas'),
-      db.clear('rutas'),
-      db.clear('productos'),
-      db.clear('cajas'),
-      db.clear('usuarios'),
-      db.clear('sync-meta'),
-    ]);
+    const stores = ['clientes', 'prestamos', 'cuotas', 'rutas', 'productos', 'cajas', 'usuarios', 'sync-meta'] as const;
+    const tx = db.transaction(stores, 'readwrite');
+    await Promise.all(stores.map(store => tx.objectStore(store).clear()));
+    await tx.done;
   },
 
   // Contar registros
