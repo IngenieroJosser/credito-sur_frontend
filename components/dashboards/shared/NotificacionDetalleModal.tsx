@@ -41,7 +41,7 @@ import { tipoAmortizacionDeSolicitud, totalDeSolicitud } from '@/lib/aprobacione
 import { etiquetaTipoInteres, OPCIONES_TIPO_INTERES } from '@/lib/creditos/tipos-interes'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import type { NotificacionParaDetalle } from '@/services/notificaciones-service'
-import { derivarPlazoMeses, repartoConInteresConocido } from '@/lib/creditos/preview-credito'
+import { repartoConInteresConocido } from '@/lib/creditos/preview-credito'
 import TipoCreditoIndicador from '@/components/creditos/TipoCreditoIndicador'
 import { formatFechaBogota, formatFechaHumanaBogota } from '@/lib/format-date'
 import { Selector } from '@/components/ui/Selector'

@@ -14,6 +14,10 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "public/**",
+    // Salida generada: el informe de cobertura trae su propio JavaScript
+    // empaquetado, con `eslint-disable` que no tapan nada porque sus reglas no
+    // estan activas aqui. Eran los tres unicos avisos del repositorio.
+    "coverage/**",
   ]),
   {
     plugins: { "unused-imports": unusedImports },
