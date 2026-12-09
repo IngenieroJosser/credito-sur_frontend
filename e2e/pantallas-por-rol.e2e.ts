@@ -56,6 +56,29 @@ for (const rol of ROLES) {
       let limitados = 0
       const limitadosPorEndpoint = new Map<string, number>()
       const indicios: string[] = []
+      /*
+       * Cuántas peticiones hace cada pantalla, por endpoint.
+       *
+       * Hace falta para poder hablar de peticiones redundantes con cifras: el
+       * recuento de 429 dice que el limitador cortó, no CUÁNTAS veces se pidió
+       * lo mismo. Se agrupa por «método + ruta», con los ids sustituidos por
+       * `:id`, porque lo que interesa es el endpoint, no el registro.
+       */
+      const peticionesPorEndpoint = new Map<string, number>()
+      const peticionesPorPantalla = new Map<string, number>()
+      let pantallaEnCurso = '(login)'
+      const PATRON_ID =
+        /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/gi
+      page.on('request', (r) => {
+        const url = new URL(r.url())
+        if (!url.pathname.includes('/api-credisur/')) return
+        const endpoint = `${r.method()} ${url.pathname.replace(PATRON_ID, '/:id')}`
+        peticionesPorEndpoint.set(endpoint, (peticionesPorEndpoint.get(endpoint) ?? 0) + 1)
+        peticionesPorPantalla.set(
+          pantallaEnCurso,
+          (peticionesPorPantalla.get(pantallaEnCurso) ?? 0) + 1,
+        )
+      })
       page.on('response', (r) => {
         if (r.status() !== 429) return
 
@@ -70,6 +93,7 @@ for (const rol of ROLES) {
         if (EXCLUIDAS.has(pantalla)) continue
 
         const antes = recorrido.length
+        pantallaEnCurso = pantalla
         let codigo = 0
         try {
           const respuesta = await page.goto(pantalla, {
@@ -123,9 +147,17 @@ for (const rol of ROLES) {
       // El informe sale siempre, pase o falle: es lo que deja ver qué pantallas
       // redirigen por permisos y cuáles se atendieron de verdad.
       const cargaron = resumen.filter((r) => r.estado === 'cargó').length
+      const totalPeticiones = [...peticionesPorEndpoint.values()].reduce((a, b) => a + b, 0)
       console.log(
-        `[${rol}] ${cargaron} pantallas cargaron, ${resumen.length - cargaron} redirigieron, ${limitados} respuestas 429`,
+        `[${rol}] ${cargaron} pantallas cargaron, ${resumen.length - cargaron} redirigieron, ` +
+          `${totalPeticiones} peticiones al API, ${limitados} respuestas 429`,
       )
+      const masPedidos = [...peticionesPorEndpoint.entries()]
+        .map(([endpoint, cantidad]) => ({ endpoint, cantidad }))
+        .sort((a, b) => b.cantidad - a.cantidad || a.endpoint.localeCompare(b.endpoint))
+      for (const pedido of masPedidos.slice(0, 12)) {
+        console.log(`  # ${pedido.endpoint}: ${pedido.cantidad} peticiones`)
+      }
       const endpointsLimitados = [...limitadosPorEndpoint.entries()]
         .map(([endpoint, cantidad]) => ({ endpoint, cantidad }))
         .sort((a, b) => b.cantidad - a.cantidad || a.endpoint.localeCompare(b.endpoint))
@@ -141,7 +173,22 @@ for (const rol of ROLES) {
       mkdirSync('test-results', { recursive: true })
       writeFileSync(
         `test-results/hallazgos-${rol}.json`,
-        JSON.stringify({ rol, resumen, hallazgos, indicios, endpointsLimitados }, null, 1),
+        JSON.stringify(
+          {
+            rol,
+            resumen,
+            hallazgos,
+            indicios,
+            endpointsLimitados,
+            totalPeticiones,
+            peticionesPorEndpoint: masPedidos,
+            peticionesPorPantalla: [...peticionesPorPantalla.entries()]
+              .map(([pantalla, cantidad]) => ({ pantalla, cantidad }))
+              .sort((a, b) => b.cantidad - a.cantidad),
+          },
+          null,
+          1,
+        ),
       )
 
       const texto = hallazgos
