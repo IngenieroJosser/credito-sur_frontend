@@ -145,7 +145,13 @@ describe('la regla del backend sigue siendo la que se documentó', () => {
  */
 describe('el pago recibido en la oficina se dice', () => {
   const pagos = path.join(BACKEND, 'src', 'payments', 'payments.service.ts')
-  const rutas = path.join(BACKEND, 'src', 'routes', 'routes.service.ts')
+  /*
+   * La traduccion vive en `proyeccion-visitas.ts`, no en `routes.service.ts`:
+   * la proyeccion de la jornada se saco del servicio a su propio modulo porque
+   * no toca la base de datos ni abre transaccion. La regla no cambio, cambio de
+   * archivo, y esta prueba lo noto —que es para lo que esta—.
+   */
+  const rutas = path.join(BACKEND, 'src', 'routes', 'proyeccion-visitas.ts')
   const origen = path.join(BACKEND, 'src', 'payments', 'origen-de-gestion.ts')
 
   it('existen los tres archivos que lo sostienen', () => {
