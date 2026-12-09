@@ -3328,7 +3328,16 @@ const VistaCobrador = () => {
 
                             onClick={() => toggleGrupo(key)}
 
-                            className="w-full flex items-center gap-4 group"
+                            /*
+                             * `min-h-11`: el area tactil llega a 44 px.
+                             *
+                             * La cabecera que pliega el grupo medía 28 px de
+                             * alto -el relleno de la pastilla de dentro- y se
+                             * pulsa durante la jornada. Lo que crece es el
+                             * hueco alrededor de las lineas divisorias; la
+                             * pastilla se ve igual.
+                             */
+                            className="w-full flex items-center gap-4 group min-h-11"
                           >
                             <div className="h-px flex-1 bg-slate-200"></div>
 

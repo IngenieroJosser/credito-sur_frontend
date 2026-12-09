@@ -763,7 +763,13 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
               {showSidebar && (
                 <button
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
-                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors lg:hidden"
+                  /*
+                   * El menu movil: 44 px de area tactil.
+                   * Medía 36 (`p-2` + icono de 20) y es EL control de
+                   * navegacion en el telefono. El icono sigue siendo de 20:
+                   * lo que crece es la caja que recibe el toque.
+                   */
+                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors lg:hidden min-h-11 min-w-11 inline-flex items-center justify-center"
                 >
                   {isMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
                 </button>
@@ -806,7 +812,8 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
                 <div className="relative">
                   <button
                     onClick={() => setShowNotifications(!showNotifications)}
-                    className="p-2.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all relative group"
+                    /* La campana medía 40 px (`p-2.5` + icono de 20). */
+                    className="p-2.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all relative group min-h-11 min-w-11 inline-flex items-center justify-center"
                   >
                     <Bell
                       className={`h-5 w-5 transition-transform ${isBellRinging ? 'bell-ringing' : ''}`}
