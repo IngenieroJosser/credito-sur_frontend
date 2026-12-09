@@ -2679,19 +2679,19 @@ const ModuloContableContent = () => {
                           </div>
                           {resumenUtilidadModal.saldoEnMora > 0 && (
                             <div className="flex items-center justify-between">
-                              <div className="text-xs text-slate-600">En Mora (20% de <span className="font-medium">{resumenUtilidadModal.saldoEnMora.toLocaleString('es-CO', {style:'currency',currency:'COP',maximumFractionDigits:0})}</span>)</div>
+                              <div className="text-xs text-slate-600">En Mora (20% de <span className="font-medium">{formatCurrency(resumenUtilidadModal.saldoEnMora)}</span>)</div>
                               <MoneyAmount value={resumenUtilidadModal.provisionEnMora} meaning="expense" amountClassName="text-xs font-bold text-amber-700" />
                             </div>
                           )}
                           {resumenUtilidadModal.saldoIncumplido > 0 && (
                             <div className="flex items-center justify-between">
-                              <div className="text-xs text-slate-600">Incumplido (60% de <span className="font-medium">{resumenUtilidadModal.saldoIncumplido.toLocaleString('es-CO', {style:'currency',currency:'COP',maximumFractionDigits:0})}</span>)</div>
+                              <div className="text-xs text-slate-600">Incumplido (60% de <span className="font-medium">{formatCurrency(resumenUtilidadModal.saldoIncumplido)}</span>)</div>
                               <MoneyAmount value={resumenUtilidadModal.provisionIncumplida} meaning="expense" amountClassName="text-xs font-bold text-orange-700" />
                             </div>
                           )}
                           {resumenUtilidadModal.saldoPerdida > 0 && (
                             <div className="flex items-center justify-between">
-                              <div className="text-xs text-slate-600">Pérdida (100% de <span className="font-medium">{resumenUtilidadModal.saldoPerdida.toLocaleString('es-CO', {style:'currency',currency:'COP',maximumFractionDigits:0})}</span>)</div>
+                              <div className="text-xs text-slate-600">Pérdida (100% de <span className="font-medium">{formatCurrency(resumenUtilidadModal.saldoPerdida)}</span>)</div>
                               <MoneyAmount value={resumenUtilidadModal.provisionPerdida} meaning="expense" amountClassName="text-xs font-bold text-red-700" />
                             </div>
                           )}
