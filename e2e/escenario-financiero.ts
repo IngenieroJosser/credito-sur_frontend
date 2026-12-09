@@ -80,6 +80,12 @@ export type OpcionesDeEscenario = {
    * creado el 17, la cuota 1 vence el 18. Para que SI toque hoy, empieza ayer.
    */
   diasAtras?: number
+  /**
+   * La ruta donde colgar al cliente. Sin esto se toma la primera que devuelva
+   * `GET /routes`, que es la del usuario que pide y no tiene por que ser la del
+   * cobrador que se quiere probar.
+   */
+  rutaId?: string
 }
 
 type Respuesta = { estado: number; cuerpo: Record<string, unknown> | null }
@@ -218,6 +224,7 @@ export async function montarEscenarioFinanciero(
     tasaInteres = 20,
     frecuenciaPago = 'DIARIO',
     diasAtras = 1,
+    rutaId: rutaPedida,
   } = opciones
   const json = pedidor(pedir, token)
 
@@ -230,13 +237,18 @@ export async function montarEscenarioFinanciero(
    * equivocada no da error: da `undefined`, que se vuelve lista vacia y deja
    * la prueba saltandose sola «porque no hay rutas» con dos rutas activas.
    */
-  const rutas = await json('GET', '/routes')
-  const listaRutas = comoLista(rutas.cuerpo) as { id?: string }[]
-  const rutaId = listaRutas[0]?.id
+  let rutaId = rutaPedida
+  let estadoRutas = 0
+  if (!rutaId) {
+    const rutas = await json('GET', '/routes')
+    estadoRutas = rutas.estado
+    const listaRutas = comoLista(rutas.cuerpo) as { id?: string }[]
+    rutaId = listaRutas[0]?.id
+  }
   if (!rutaId) {
     return {
       escenario: null,
-      motivo: `no hay ninguna ruta en la base (${rutas.estado})`,
+      motivo: `no hay ninguna ruta en la base (${estadoRutas})`,
     }
   }
 

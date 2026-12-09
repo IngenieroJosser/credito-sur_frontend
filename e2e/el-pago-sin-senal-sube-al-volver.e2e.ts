@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { entrarComo } from './sesion'
+import { contarCola } from './cola-offline'
 import { valorEfectivo } from '../lib/backend-de-pruebas'
 import {
   estadoDelCredito,
@@ -45,91 +46,6 @@ import {
  * credito -ver `escenario-financiero.ts`- y puede correr seguido sin agotar
  * nada ni depender del orden de las demas.
  */
-
-/** Cuántas operaciones hay en la cola local, por estado. */
-const contarCola = async (
-  page: import('@playwright/test').Page,
-): Promise<{
-  total: number
-  pendientes: number
-  completadas: number
-  fallidas: number
-}> =>
-  // La pantalla navega al guardar, y eso destruye el contexto a mitad de la
-  // lectura. No es un fallo: se reintenta una vez ya asentada.
-  page.evaluate(
-    () =>
-      new Promise<{
-  total: number
-  pendientes: number
-  completadas: number
-  fallidas: number
-}>((resolve) => {
-        const req = indexedDB.open('creditsur-offline')
-        req.onerror = () => resolve({ total: -1, pendientes: -1, completadas: -1, fallidas: -1 })
-        req.onsuccess = () => {
-          try {
-            const db = req.result
-            const tx = db.transaction('offline-queue', 'readonly')
-            const todo = tx.objectStore('offline-queue').getAll()
-            todo.onsuccess = () => {
-              const filas = todo.result as { status?: string }[]
-              resolve({
-                total: filas.length,
-                pendientes: filas.filter(
-                  (f) => f.status === 'pending' || f.status === 'syncing',
-                ).length,
-                completadas: filas.filter((f) => f.status === 'completed')
-                  .length,
-                fallidas: filas.filter((f) => f.status === 'failed').length,
-              })
-            }
-            todo.onerror = () => resolve({ total: -1, pendientes: -1, completadas: -1, fallidas: -1 })
-          } catch {
-            resolve({ total: -1, pendientes: -1, completadas: -1, fallidas: -1 })
-          }
-        }
-      }),
-  ).catch(async () => {
-    await page.waitForLoadState('domcontentloaded').catch(() => {})
-    return page
-      .evaluate(
-        () =>
-          new Promise<{
-  total: number
-  pendientes: number
-  completadas: number
-  fallidas: number
-}>((resolve) => {
-            const req = indexedDB.open('creditsur-offline')
-            req.onerror = () => resolve({ total: -1, pendientes: -1, completadas: -1, fallidas: -1 })
-            req.onsuccess = () => {
-              try {
-                const tx = req.result.transaction('offline-queue', 'readonly')
-                const todo = tx.objectStore('offline-queue').getAll()
-                todo.onsuccess = () => {
-                  const filas = todo.result as { status?: string }[]
-                  resolve({
-                    total: filas.length,
-                    pendientes: filas.filter(
-                      (f) => f.status === 'pending' || f.status === 'syncing',
-                    ).length,
-                    completadas: filas.filter(
-                      (f) => f.status === 'completed',
-                    ).length,
-                    fallidas: filas.filter((f) => f.status === 'failed')
-                      .length,
-                  })
-                }
-                todo.onerror = () => resolve({ total: -1, pendientes: -1, completadas: -1, fallidas: -1 })
-              } catch {
-                resolve({ total: -1, pendientes: -1, completadas: -1, fallidas: -1 })
-              }
-            }
-          }),
-      )
-      .catch(() => ({ total: -1, pendientes: -1, completadas: -1, fallidas: -1 }))
-  })
 
 /**
  * Cuantos conflictos de sincronizacion tiene registrados el BACKEND.
