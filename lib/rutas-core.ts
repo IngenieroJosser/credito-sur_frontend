@@ -1017,8 +1017,17 @@ export const shouldMarkVisitaAsPagado = (params: {
 }): boolean => {
   // Regla compartida: una visita se marca como pagada si:
   // - el saldoTotal ya es 0 (o menor), o
-  // - ya venía en estado "pagado", o
-  // - recaudadoHoy cubre el monto exigible (con tolerancia de 1 unidad).
+  // - recaudadoHoy cubre el monto exigible COMPLETO.
+  //
+  // Sin tolerancia, y a proposito: el commit 1208fe63 («mostrar cuota restante
+  // con pagos parciales», 18 de abril de 2026) cambio `>= cuota - 1` por
+  // `>= cuota` justo para que un abono de un peso de menos dejara de salir
+  // pagado. El comentario seguia anunciando la tolerancia vieja, que es peor
+  // que no tener comentario: quien lo leyera creeria que 49.999 de 50.000
+  // cuenta como pagado.
+  //
+  // El `estadoActual` que recibe no se usa en el calculo: entra en el parametro
+  // porque los diez sitios que llaman lo pasan, y quitarlo los tocaria todos.
   const saldoTotal = Number(params?.saldoTotal || 0)
   if (saldoTotal <= 0) return true
 
