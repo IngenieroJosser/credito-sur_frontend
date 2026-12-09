@@ -106,3 +106,40 @@ Son cuatro flujos (cobrador, admin ×2, supervisor) sobre una base aislada con
 103 clientes de prueba, y la pasada completa de un rol. No se midió sobre la
 base desplegada —no se hacen pruebas de carga contra Render— ni con los siete
 roles a la vez. Una sonda solo ve lo que se ejecuta delante de ella.
+
+## Pasada final del §7 (09-12-2026): las siete cargas y las 112 pantallas
+
+Medido sobre `next build` + `next start` fresco, contra la base aislada.
+
+| rol | pantalla de inicio | peticiones | endpoints distintos | repetidos |
+|---|---|---|---|---|
+| SUPER_ADMINISTRADOR | `/admin` | 10 | 10 | ninguno |
+| ADMIN | `/admin` | 10 | 10 | ninguno |
+| COORDINADOR | `/coordinador` | 17 | 13 | 3× `/loans`, 2× `/clients`, 2× `/loans/cuotas` |
+| SUPERVISOR | `/supervisor` | 16 | 13 | 2× `/clients`, 2× `/loans`, 2× `/loans/cuotas` |
+| COBRADOR | `/cobranzas` | 22 | 17 | 3× `/loans/cuotas`, 2× `/routes`, 2× `/clients`, 2× `/loans` |
+| CONTADOR | `/contador` | 12 | 10 | 2× `/routes`, 2× `/accounting/ledger/movimientos` |
+| PUNTO_DE_VENTA | `/punto-de-venta` | 6 | 6 | ninguno |
+
+Y la pasada de las 112 pantallas con los siete roles (`pantallas-por-rol`), que
+es la que dice si alguna se rompe o si el limitador salta:
+
+| rol | cargaron | redirigieron | peticiones | respuestas 429 |
+|---|---|---|---|---|
+| SUPER_ADMINISTRADOR | 65 | 46 | 904 | **0** |
+| ADMIN | 65 | 46 | 900 | **0** |
+| COORDINADOR | 33 | 78 | 1.126 | **0** |
+| SUPERVISOR | 25 | 86 | 1.107 | **0** |
+| COBRADOR | 18 | 93 | 1.304 | **0** |
+| CONTADOR | 30 | 81 | 819 | **0** |
+| PUNTO_DE_VENTA | 22 | 89 | 785 | **0** |
+
+**10 de 10 pruebas**, ninguna pantalla rota y ni un solo 429, que era el punto
+de partida de todo este frente (los 3.688 «429» del informe original).
+
+Los repetidos que quedan en la tabla de arriba **no son redundancia**: son
+peticiones secuenciales al mismo endpoint con parámetros distintos —otra página,
+otros ids—, y las que de verdad se solapaban las sirve ya con una sola llamada
+el `Map` de GET en vuelo. Lo que no se puede quitar sin cambiar el producto es
+el arranque del armazón, que son unas 7 de esas 10 peticiones base y existe
+precisamente para que el cobrador tenga la copia local antes de perder la señal.
