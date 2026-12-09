@@ -1,72 +1,101 @@
-# Sin red, la jornada del cobrador no trae a todos los clientes
+# Sin red, la jornada del cobrador no traía a todos los clientes
 
-**Hallazgo abierto**, medido el 09-12-2026 sobre `next build` + `next start`
-contra la base aislada. No se arregla en esta intervención: se deja medido,
-localizado y con las hipótesis descartadas, porque arreglarlo toca
-`VistaCobrador.tsx` —la pantalla del dinero— y hace falta decidir primero qué
-lista es la correcta.
+**Arreglado el 09-12-2026.** Lo que sigue es el hallazgo, la causa medida, el
+arreglo y la diferencia que queda —con su motivo—, porque la cifra de la tabla
+de abajo volverá a mirarse.
 
-## Lo medido
+## Lo medido antes del arreglo
 
-Mismo cobrador, misma ruta, mismo día, misma sesión. Se entra con señal, se
-corta la red y se recarga (arranque en frío, que es el caso real):
+Mismo cobrador, misma ruta, mismo día, misma sesión, sobre `next build` +
+`next start` contra la base aislada. Se entra con señal, se corta la red y se
+recarga (arranque en frío, que es el caso real):
 
 | | con señal | sin red |
 |---|---|---|
-| Tarjetas en **Mi Ruta** (la jornada) | **23** | **3** |
-| Tarjetas en **Mis clientes** | — | 42 |
-| Filtros pulsados | `HOY`, `Todo` | `HOY`, `Todo` (los mismos) |
+| Tarjetas en **Mi Ruta** (la jornada) | **23-25** | **3** |
+| Clientes de la ruta en la copia local | — | 114 |
+| Créditos operativos en la copia | — | 98 |
+| Cuotas en la copia | — | 1.010 |
 
-Y pulsar los filtros no lo cambia: sin red, `Todo` → 3, `Día` → 3, `Mi Ruta`
-→ 3. O sea que **no es el filtro visible**.
+Los datos estaban en el teléfono; el que los perdía era el cálculo.
 
-## No es la copia local: los datos están
+## La causa, medida
 
-Leída la base `creditsur-offline` desde el navegador justo antes de cortar la
-red:
+La reconstrucción sin red elegía la cuota del día con
+`cuotas.find(q => q.estado !== 'PAGADA')`: un `find` sobre **el orden en que
+IndexedDB devuelve las filas**, que no es el cronológico. Sonda sobre los 98
+créditos de la ruta:
 
-```
-clientes: 103   (todos con rutaId)
-rutas: 1
-prestamos: 88   (ninguno con rutaId)
-cuotas: 1.010
-```
+| | apuntan a una cuota futura | a hoy o antes |
+|---|---|---|
+| con el `find` sin ordenar | **95** | 3 |
+| con la primera sin pagar por fecha | 56 | **42** |
 
-Así que el cobrador tiene en el teléfono los 103 clientes de su ruta y las
-1.010 cuotas, y la pantalla le muestra 3.
+Y una visita con fecha futura la saca `isVisitaExigibleHoy`, con razón. Así que
+39 clientes a los que sí les tocaba desaparecían por el orden en que una base
+de datos devolvió unas filas.
 
-## Dónde está, y qué queda por decidir
+El segundo defecto era más silencioso: sin cuota, la fecha de la visita se
+rellenaba con la cadena `'Offline'`, y la regla compara fechas **como texto**
+—`'Offline' > '2026-12-09'` es cierto—, así que esos clientes también se iban
+al futuro.
 
-La reconstrucción sin red está en `components/dashboards/VistaCobrador.tsx`, en
-el `catch` del cargador de la ruta (alrededor de la línea 1313). Hace:
+## El arreglo
 
-1. `offlineClientes.filter(c => c.rutaId === miRuta.id)` → los 103 pasan;
-2. por cada cliente, `offlinePrestamos.find(...)` con estado operativo —y en la
-   copia hay 88 préstamos para 103 clientes, así que algunos se quedan sin
-   préstamo—;
-3. por cada préstamo, `offlineCuotas.find(cq => cq.prestamoId === p.id && cq.estado !== 'PAGADA')`;
-4. y el resultado entero va a `setVisitasBase`.
+La reconstrucción salió del `catch` de `VistaCobrador.tsx` a
+`lib/offline/reconstruir-jornada.ts`, donde se puede probar y comparar con el
+servidor. La referencia canónica es el backend:
 
-De 103 visitas construidas se pintan 3, así que el recorte ocurre **después**
-del mapeo, en la regla que decide quién sale en la lista de la jornada
-(`debeMostrarseEnListaDeRuta`), alimentada con los campos que esa
-reconstrucción rellena: `proximaVisita` sale de la cuota —o de la cadena
-literal `'Offline'` cuando no hay cuota— y `periodoRuta` se deriva de la
-frecuencia del préstamo.
+- la obligación del día es la **cuota exigible**: la primera sin pagar por
+  fecha de vencimiento, desempate por `numeroCuota`;
+- el monto que se pide es **lo que queda** de esa cuota, no su valor nominal
+  —la misma regla que con señal, `map-daily-visits-to-visitas.ts:152-154`—;
+- el estado lo decide `shouldMarkVisitaAsPagado`, la misma regla que el resto
+  de la ruta: un abono parcial no deja la visita en «pagado»;
+- los pagos que siguen en la cola cuentan como recaudo del día, porque tras un
+  arranque en frío son lo único que se sabe;
+- **no** se decide ahí quién sale en la lista: eso lo sigue haciendo
+  `debeMostrarseEnListaDeRuta`, igual que con señal;
+- **no** se meten todos los clientes de IndexedDB: solo los de la ruta del
+  cobrador y solo con un crédito operativo en la copia.
 
-Lo que hay que decidir antes de tocar nada: **qué lista es la correcta**. Con
-señal la jornada la decide el servidor (`GET /routes/:id/daily-visits`); sin
-señal la decide el navegador con otros campos. Igualarlas es el arreglo, y
-elegir cuál manda no es una decisión técnica.
+Lo fijan 23 pruebas en `__tests__/lib/offline/reconstruir-jornada.test.ts`,
+comprobadas al revés: devolviendo `cuotaExigible` al `find` sin ordenar, 4
+fallan.
 
-## Por qué importa
+## Lo medido después, y la diferencia que queda
 
-Es el único rol que trabaja en la calle y es el camino del dinero: un cobrador
-que recarga sin cobertura ve 3 de 23 clientes. No falla nada a la vista —la app
-arranca, la jornada se ve, los botones funcionan—, simplemente faltan clientes,
-que es la clase de fallo que no se nota hasta el cierre.
+Misma corrida, mismo día (09-12-2026):
 
-Lo que **sí** está comprobado y sigue en pie:
+| | cifra |
+|---|---|
+| Obligaciones del día según el backend (`GET /routes/:id/daily-visits`) | **44** |
+| de ellas, con recaudo ya registrado hoy (cuota `PARCIAL`) | 17 |
+| de ellas, sin recaudo hoy | 27 |
+| Tarjetas con señal | **28-29** |
+| Tarjetas sin red (antes 3) | **45-46** |
+
+O sea: **con señal** la pantalla pinta las obligaciones del día **menos las
+que ya se cobraron hoy** (27 de 44); **sin red** pinta el conjunto completo.
+
+Esa diferencia tiene una causa concreta y no se puede cerrar con los datos que
+hay en el teléfono: mientras una cuota está `PARCIAL`, el backend deja su
+`fechaPago` en `null` —comprobado en las 18 cuotas `PARCIAL` de la copia, todas
+con `montoPagado` > 0 y `fechaPago: null`—, así que la copia local sabe *cuánto*
+se abonó pero no *qué día*. Contar ese abono como recaudo de hoy escondería a
+un cliente que quizá sí hay que visitar, que es justo el fallo que acabamos de
+arreglar. Por eso el abono se declara en `montoPagado` de la visita —y rebaja
+el monto que se pide— pero **no** entra en `recaudadoDelDia`.
+
+La diferencia sobra, no falta: sin red el cobrador ve a alguien a quien la
+oficina ya le cobró, nunca deja de ver a alguien que debe. Y la pantalla avisa
+de que está en modo local.
+
+Cerrarla del todo pide que la copia local lleve los pagos del día (un almacén
+de pagos, o `fechaPago` en las cuotas parciales desde el backend): es trabajo
+de datos, no de esta pantalla, y queda anotado como riesgo residual.
+
+## Lo que sigue comprobado
 
 - la app arranca sin red tras un F5 (`e2e/sin-senal.e2e.ts`);
 - la jornada activada con señal sigue dejando cobrar tras el arranque en frío
@@ -74,3 +103,10 @@ Lo que **sí** está comprobado y sigue en pie:
   dos cifras en cada corrida para que esta diferencia no se pierda de vista;
 - un pago hecho sin red sube al volver la señal y baja el saldo exactamente una
   cuota (`e2e/el-pago-sin-senal-sube-al-volver.e2e.ts`).
+
+Nota de medición: esa prueba recarga **dos veces** con señal antes de cortar la
+red. La segunda es necesaria y no es adorno: tras cada `next build` el service
+worker es nuevo, y si la primera recarga corre antes de que tome el control su
+respuesta no entra a la caché; al recargar sin red el navegador recibe entonces
+el documento de reserva de next-pwa (`document: '/contingencia'` en
+`next.config.ts`) y la prueba falla por la caché, no por el producto.

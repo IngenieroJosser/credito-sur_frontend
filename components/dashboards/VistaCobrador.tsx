@@ -123,7 +123,9 @@ import { exportService } from '@/services/export-service'
 import NuevoClienteModal from '@/components/clientes/NuevoClienteModal'
 
 import RutaProvisionalModal from '@/components/dashboards/shared/RutaProvisionalModal'
-import { VisitaRuta, EstadoVisita, PeriodoRuta, mapNivelRiesgo } from '@/lib/types/cobranza'
+import { VisitaRuta, EstadoVisita, mapNivelRiesgo } from '@/lib/types/cobranza'
+import { reconstruirJornadaOffline } from '@/lib/offline/reconstruir-jornada'
+import { offlineQueue } from '@/lib/offline/offlineQueue'
 import type { CrearCreditoModalData } from '@/lib/creditos/crear-prestamo-payload'
 import { type EventoDeJornada } from '@/types/obligacion-jornada'
 import type { CuotaOperativa, VisitaParcial } from '@/lib/types/cobranza'
@@ -188,7 +190,6 @@ import {
   shouldMarkVisitaAsPagado,
   shouldShowVisitaEnRutaHoy,
   toBogotaDateTimeOffsetIso,
-  frecuenciaToPeriodoRuta,
   hoyEnBogota,
   getBogotaNowKey,
 } from '@/lib/rutas-core'
@@ -1336,99 +1337,31 @@ const VistaCobrador = () => {
 
             // Filtrar clientes de esta ruta
 
-            const dataParaMapear = offlineClientes.filter((c) => c.rutaId === miRuta.id)
-
-            const visitasOffline: VisitaRuta[] = dataParaMapear.map((c, idx: number) => {
-              // Buscar préstamo activo para el cliente (solo estados operativos)
-
-              const p = offlinePrestamos.find(
-                (lp) =>
-                  lp.clienteId === c.id &&
-                  (lp.estado === 'ACTIVO' ||
-                    lp.estado === 'VENCIDO' ||
-                    lp.estado === 'EN_MORA' ||
-                    lp.estado === 'PENDIENTE'),
-              )
-
-              const proximaCuota = p
-                ? offlineCuotas.find((cq) => cq.prestamoId === p.id && cq.estado !== 'PAGADA')
-                : null
-
-              return {
-                id: `offline-${c.id}`,
-
-                cliente: `${c.nombres || ''} ${c.apellidos || ''}`.trim(),
-
-                direccion: c.direccion || 'Sin dirección (Offline)',
-
-                telefono: c.telefono || '',
-
-                horaSugerida: '08:00 AM',
-
-                // `valorCuota` es lo que manda `GET /loans` y lo que guarda la
-                // copia local; `montoCuota` se conserva por si la fila vino de
-                // otro origen.
-                //
-                // El comentario que habia aqui decia que el almacen `cuotas`
-                // estaba vacio. Ya no lo esta: `descargarCuotasDePrestamos` lo
-                // llena con las cuotas de los 200 primeros creditos. Se corrige
-                // porque de ese supuesto colgaba la linea de abajo.
-                montoCuota: Number(proximaCuota?.monto || p?.valorCuota || 0),
-
-                saldoTotal: Number(p?.saldoPendiente || 0),
-
-                estado:
-                  proximaCuota?.estado === 'VENCIDA'
-                    ? 'en_mora'
-                    : proximaCuota?.estado === 'PAGADA' || proximaCuota?.estado === 'PAGADO'
-                      ? 'pagado'
-                      : 'pendiente',
-
-                proximaVisita: proximaCuota?.fechaVencimiento || 'Offline',
-
-                ordenVisita: idx + 1,
-
-                prioridad: 'media',
-
-                // `mapNivelRiesgo` y no `.toLowerCase()`: el destino es una union
-                // cerrada, y bajar a minusculas un valor cualquiera producia un nivel
-                // que la pantalla no sabe pintar. El helper ya existia.
-                nivelRiesgo: mapNivelRiesgo(c.nivelRiesgo),
-
-                cobradorId: userSession.id,
-
-                periodoRuta: frecuenciaToPeriodoRuta(p?.frecuenciaPago || 'DIARIO') as PeriodoRuta,
-
-                clienteId: c.id,
-
-                prestamoId: p?.id,
-
-                /**
-                 * La cuota, que ya estaba calculada aqui arriba y no se
-                 * devolvia. Sin esto el cobrador NO PODIA COBRAR sin señal.
-                 *
-                 * `resolveCuotaIdLocal` busca `cuotaId`, `cuotaObjetivoId`,
-                 * `cuotaObjetivo.id`, `proximaCuota.id` y
-                 * `cuotaObjetivoPrestamoId`. Esta visita no traia ninguno de
-                 * los cinco, asi que devolvia cadena vacia y la guarda del
-                 * registro de pago cortaba con «Cuota no identificada… Recarga
-                 * la ruta e intentalo de nuevo» —justo lo que no se puede
-                 * hacer en la calle sin red—.
-                 *
-                 * Solo pasaba en arranque EN FRIO sin conexion: si la ruta se
-                 * habia cargado antes con señal, las visitas venian del
-                 * servidor y si traian la cuota. Por eso no saltaba en las
-                 * pruebas, que siempre entran con red.
-                 *
-                 * Se devuelve solo `cuotaId` y no la cuota entera: el `estado`
-                 * de `OfflineCuota` es `string` y el de `CuotaOperativa` una
-                 * union cerrada, asi que pasarla tal cual pedia un cast que
-                 * apagaria la comprobacion justo en la pantalla del dinero.
-                 * Con el id basta para desbloquear el cobro.
-                 */
-                cuotaId: proximaCuota?.id,
-              }
+            /*
+             * La reconstruccion vive en `lib/offline/reconstruir-jornada.ts`.
+             *
+             * Estaba aqui, y aqui no se podia probar ni comparar con lo que
+             * hace el servidor. Medido el 09-12-2026: con señal 23-25 tarjetas
+             * y sin señal 3, teniendo la copia local los 114 clientes de la
+             * ruta, 98 creditos operativos y 1.010 cuotas. La causa y las dos
+             * cifras estan escritas en ese archivo.
+             */
+            const { visitas: visitasOffline, huecos } = reconstruirJornadaOffline({
+              clientes: offlineClientes,
+              prestamos: offlinePrestamos,
+              cuotas: offlineCuotas,
+              cola: await offlineQueue.getAll(),
+              rutaId: miRuta.id,
+              cobradorId: userSession.id,
+              hoyBogotaKey,
             })
+
+            logger.log(
+              `[Offline] jornada reconstruida: ${visitasOffline.length} obligaciones de ` +
+                `${huecos.clientesDeLaRuta} clientes de la ruta ` +
+                `(${huecos.sinCreditoOperativo} sin credito operativo, ` +
+                `${huecos.sinCuotasEnLaCopia} sin cuotas en la copia)`,
+            )
 
             setVisitasBase(visitasOffline)
 
@@ -1436,16 +1369,28 @@ const VistaCobrador = () => {
 
             setVisitasOrden(visitasOffline.map((v) => v.id))
 
-            // KPIs Offline básicos
-
-            const totalMora = visitasOffline.filter((v) => v.estado === 'en_mora').length
+            /*
+             * Los KPIs sin señal salen de los mismos numeros que las tarjetas.
+             *
+             * `recaudo` estaba fijo en 0, y esa es una cifra que miente en
+             * cuanto el cobrador registra un pago sin red: la pantalla le
+             * decia que no habia recaudado nada. Ahora sale de los pagos que
+             * siguen en la cola, que es lo unico que se sabe sin servidor.
+             * La meta canonica la calcula el backend; aqui no hay backend, y
+             * esto es lo mejor que se puede afirmar sin inventar.
+             */
+            const recaudoLocal = visitasOffline.reduce(
+              (sum, v) => sum + Number(v.recaudadoDelDia || 0),
+              0,
+            )
+            const metaLocal = visitasOffline.reduce((sum, v) => sum + Number(v.montoCuota || 0), 0)
 
             if (puedeActualizarHoy()) setRutaStats({
-              recaudo: 0,
+              recaudo: recaudoLocal,
 
-              meta: visitasOffline.reduce((sum, v) => sum + v.montoCuota, 0),
+              meta: metaLocal,
 
-              eficiencia: 0,
+              eficiencia: metaLocal > 0 ? (recaudoLocal / metaLocal) * 100 : 0,
 
               gastos: 0,
 

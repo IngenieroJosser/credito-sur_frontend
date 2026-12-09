@@ -190,6 +190,20 @@ test.describe('Cobrar sin señal con la jornada activada', () => {
     // Un momento para que baje la copia local de la ruta y sus créditos.
     await page.waitForTimeout(6_000)
 
+    /*
+     * Una recarga MAS, ya con el service worker al mando.
+     *
+     * La de arriba pudo correr antes de que el worker tomara el control, y
+     * entonces su respuesta no entro a la cache: al recargar sin red el
+     * navegador recibia el documento de reserva de next-pwa
+     * (`document: '/contingencia'` en next.config.ts) en vez de la ruta, y la
+     * prueba fallaba por la cache, no por la autorizacion. Pasa tras cada
+     * `next build`, porque el worker es nuevo.
+     */
+    await page.reload({ timeout: 90_000 })
+    await expect(botonPago(page)).toBeEnabled({ timeout: 90_000 })
+    await page.waitForTimeout(3_000)
+
     const tarjetasConRed = await page
       .getByRole('button', { name: /^Ver detalle de / })
       .count()
