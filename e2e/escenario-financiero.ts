@@ -326,19 +326,19 @@ export async function montarEscenarioFinanciero(
   }
 
   /*
-   * El saldo no siempre esta leido al instante.
+   * Aqui habia una espera con cinco reintentos, puesta porque `GET /loans/:id`
+   * «a veces devolvia saldo 0 justo despues de aprobar». Medido el 09-12-2026,
+   * eso era falso: en 79 lecturas seguidas del mismo credito, 68 dieron 200 con
+   * el saldo correcto y 11 dieron 429 del limitador de peticiones, cuyo cuerpo
+   * no trae `saldoPendiente`. El cero lo ponia el lector de aqui, no el
+   * servidor: `Number(undefined ?? undefined ?? 0)`. `saldoPendiente` se
+   * escribe dentro de la transaccion que crea el credito y aprobar no lo toca,
+   * asi que no hay nada que esperar.
    *
-   * Medido el 09-12-2026: a veces `GET /loans/:id` justo despues de aprobar
-   * devolvia `saldoPendiente: 0`, y el fixture se rendia diciendo «el credito
-   * nacio sin saldo pendiente». Un par de reintentos cortos lo resuelven, y
-   * si de verdad nace sin saldo se dice, en vez de devolver un escenario con
-   * el que la prueba mediria otra cosa.
+   * El arreglo esta en `estadoDelCredito`, que ahora falla cuando la respuesta
+   * no es un credito en vez de devolver ceros.
    */
-  let estado = await estadoDelCredito(pedir, token, prestamoId)
-  for (let intento = 0; intento < 5 && estado.saldoPendiente <= 0; intento++) {
-    await dormir(400)
-    estado = await estadoDelCredito(pedir, token, prestamoId)
-  }
+  const estado = await estadoDelCredito(pedir, token, prestamoId)
   if (estado.saldoPendiente <= 0) {
     return {
       escenario: null,
@@ -372,6 +372,20 @@ export async function estadoDelCredito(
   const json = pedidor(pedir, token)
   const r = await json('GET', `/loans/${prestamoId}`)
   const c = (r.cuerpo ?? {}) as Record<string, unknown>
+  /*
+   * Un cuerpo que no es el credito no se lee como ceros.
+   *
+   * Un 429 del limitador trae `{ message, statusCode }`, y leer `saldoPendiente`
+   * de ahi daba 0: la prueba concluia «el credito nacio sin saldo» o, peor,
+   * comparaba un saldo de antes contra un cero de despues. Es la misma regla que
+   * el producto ya tiene: un cero en dinero no es un hueco.
+   */
+  if (r.estado !== 200 || c.saldoPendiente === undefined) {
+    throw new Error(
+      `GET /loans/${prestamoId} no devolvio un credito (estado ${r.estado}): ` +
+        `${JSON.stringify(r.cuerpo).slice(0, 200)}`,
+    )
+  }
   const cuotas = Array.isArray(c.cuotas)
     ? (c.cuotas as { estado?: string; monto?: unknown }[])
     : []
