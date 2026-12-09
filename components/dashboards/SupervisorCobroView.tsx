@@ -2,6 +2,7 @@
 import Tooltip from '@/components/ui/Tooltip'
 import { LeyendaDeNivelDeMora } from '@/components/dashboards/shared/LeyendaDeNivelDeMora'
 import { formatFechaBogota } from '@/lib/format-date'
+import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
 
 
 import type { DailyVisitsResponse } from '@/services/rutas-service'
@@ -774,7 +775,7 @@ const SupervisorCobroView = ({ rutaId }: { rutaId?: string }) => {
         ...prev,
         recaudo,
         meta,
-        eficiencia: meta > 0 ? Number(((recaudo / meta) * 100).toFixed(1)) : 0,
+        eficiencia: redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta })) ?? 0,
         pendiente: periodoCards === 'HOY' ? Math.max(0, meta - recaudo) : undefined,
         pendientes: Math.max(0, meta - recaudo),
         gastos: Number(saldo?.gastosDelDia ?? 0),

@@ -2,6 +2,7 @@ import type { Pago, PrestamoParcial } from '@/types/domain'
 import type { DailyVisitsResponse } from '@/services/rutas-service'
 import type { CuotaOperativa, VisitaRuta } from '@/lib/types/cobranza'
 import type { Cuota } from '@/services/prestamos-service'
+import { eficienciaDeLaJornada } from '@/lib/eficiencia-de-recaudo'
 import {
   resolveRutaDailySummary,
   shouldShowVisitaEnRutaHoy,
@@ -481,7 +482,10 @@ export async function buildRutaHoyOperativa({
 
   const pendiente = Math.max(0, meta - recaudo)
 
-  const eficiencia = meta > 0 ? Number(((recaudo / meta) * 100).toFixed(2)) : recaudo > 0 ? 100 : 0
+  // Sin techo y sin 100 inventado sin meta (`lib/eficiencia-de-recaudo`).
+  const eficiencia = Number(
+    (eficienciaDeLaJornada({ recaudo, meta }) ?? 0).toFixed(2),
+  )
 
   // Logs de validación
   console.table(

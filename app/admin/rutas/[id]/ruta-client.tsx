@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 
 import { isUuid } from '@/lib/utils'
+import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
 
 import { useRouter } from 'next/navigation'
 
@@ -1092,9 +1093,11 @@ const RutaClientLoaded = ({
         const eficiencia =
           periodoCards === 'HOY'
             ? statsRutaHoy.eficiencia
-            : meta > 0
-              ? Math.min(100, Math.max(0, Number(((recaudoFinal / meta) * 100).toFixed(1))))
-              : Number(estadisticas?.avanceDiario ?? 0)
+            // Sin techo: la regla comun esta en `lib/eficiencia-de-recaudo`.
+            // Aqui recortaba a 100, asi que una ruta que recaudo MAS de su meta
+            // del periodo se veia igual que una que la cumplio justa.
+            : (redondearUnDecimal(eficienciaDeLaJornada({ recaudo: recaudoFinal, meta })) ??
+              Number(estadisticas?.avanceDiario ?? 0))
 
         setRutaStatsCards({
           recaudo: recaudoFinal,
@@ -2067,12 +2070,9 @@ Qué visitas se ven
                   ...prev,
                   meta: statsHoy.meta,
                   pendiente: Math.max(0, statsHoy.meta - recaudo),
-                  eficiencia:
-                    statsHoy.meta > 0
-                      ? Number(((recaudo / statsHoy.meta) * 100).toFixed(1))
-                      : recaudo > 0
-                        ? 100
-                        : 0,
+                  // No se inventa 100 cuando no hay meta: eso decia «lo
+                  // recaudo todo» donde no habia nada que cobrar.
+                  eficiencia: redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta: statsHoy.meta })) ?? 0,
                   gastosProvisionales: prev.gastosProvisionales,
                 }
               })

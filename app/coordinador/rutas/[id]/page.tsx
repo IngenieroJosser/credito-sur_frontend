@@ -4,6 +4,7 @@ import {
   nivelMoraLabel,
 } from '@/lib/display-labels'
 import { formatFechaBogota } from '@/lib/format-date'
+import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
 import { datosParaRegistro, mensajeDeError } from '@/lib/mensaje-de-error'
 
 import { clienteComoObjeto } from '@/types/obligacion-jornada'
@@ -689,7 +690,9 @@ const LegacyDetalleRutaPage = () => {
 
             pendienteDelDia: statsRutaHoy.pendiente,
 
-            avanceDiario: progresoAvance > 100 ? 100 : progresoAvance,
+            // Sin techo (ver `lib/eficiencia-de-recaudo`): recortar aqui
+            // hacia que una ruta por encima de su meta se viera cumplida justa.
+            avanceDiario: progresoAvance,
           },
         })
 
@@ -1043,8 +1046,13 @@ const LegacyDetalleRutaPage = () => {
 
           gastos: Number(saldo?.gastosDelDia ?? 0),
 
-          efectividad:
-            esperado > 0 ? Math.round((recaudoDia / esperado) * 100) : recaudoDia > 0 ? 100 : 0,
+          // Ni redondeo a entero ni 100 inventado sin meta: esta cifra la
+          // imprime el modal de cierre de ruta, que decia «Efectividad 100 %»
+          // en verde donde la meta era cero.
+          // El campo del historial esta tipado `number` y lo lee media docena
+          // de sitios; el 0 se queda ahi y quien SI tiene la meta delante
+          // —el modal de cierre— escribe «Sin meta» en vez de un porcentaje.
+          efectividad: redondearUnDecimal(eficienciaDeLaJornada({ recaudo: recaudoDia, meta: esperado })) ?? 0,
 
           visitados: todasVisitas.filter(
             (v) => (v.recaudadoDelDia || 0) > 0 || v.estado === 'pagado',

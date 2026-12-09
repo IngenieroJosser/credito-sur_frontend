@@ -193,6 +193,7 @@ import {
   hoyEnBogota,
   getBogotaNowKey,
 } from '@/lib/rutas-core'
+import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
 import { mapAsignacionesToVisitasLite } from '@/lib/ruta-visitas-mapper'
 import {
   applyRecaudoHoyToVisitas,
@@ -1908,10 +1909,13 @@ const VistaCobrador = () => {
       return estado !== 'pagado'
     }).length
 
-    const efectividadRaw =
-      meta > 0 ? Number(((recaudo / meta) * 100).toFixed(1)) : recaudo > 0 ? 100 : 0
-
-    const efectividad = Math.min(100, Math.max(0, efectividadRaw))
+    /*
+     * La division esta en `lib/eficiencia-de-recaudo`. Aqui habia dos defectos
+     * a la vez: `Math.min(100, ...)` recortaba el numero —una jornada que
+     * recaudo mas de su meta se veia igual que una justa— y
+     * `recaudo > 0 ? 100 : 0` inventaba 100 % cuando no habia meta.
+     */
+    const efectividad = redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta })) ?? 0
 
     return {
       visitasExigiblesHoy,
@@ -1935,7 +1939,7 @@ const VistaCobrador = () => {
       ...rutaStats,
       recaudo,
       meta,
-      eficiencia: meta > 0 ? Number(((recaudo / meta) * 100).toFixed(1)) : recaudo > 0 ? 100 : 0,
+      eficiencia: redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta })) ?? 0,
       pendiente: Math.max(0, meta - recaudo),
       pendientes: Math.max(0, meta - recaudo),
       totalVisitas: kpisHoy.visitasOperativasHoy.length,
@@ -2694,7 +2698,7 @@ const VistaCobrador = () => {
   const confirmarFinalizarRuta = useCallback(async () => {
     const meta = Number(kpisHoy.meta || 0)
     const recaudo = Number(kpisHoy.recaudo || 0)
-    const efectividad = meta > 0 ? Number(((recaudo / meta) * 100).toFixed(1)) : 0
+    const efectividad = redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta })) ?? 0
     const clientesFaltantes = Number(kpisHoy.pendientes || 0)
     const clientesAusentes = Number(kpisHoy.ausentes || 0)
 

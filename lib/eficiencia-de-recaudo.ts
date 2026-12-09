@@ -16,6 +16,59 @@
  * separadas a proposito.
  */
 
+/**
+ * La eficiencia de la JORNADA de una ruta: recaudo sobre meta, en porcentaje.
+ *
+ * Existe porque esa misma division estaba escrita SIETE veces —la tarjeta de
+ * la ruta, la vista del cobrador (dos), el detalle de admin, el de coordinador
+ * (dos) y el panel de admin— y no decian lo mismo. Medido el 09-12-2026:
+ *
+ *  - CUATRO recortaban el numero a 100 (`Math.min(100, ...)` o
+ *    `> 100 ? 100 : ...`). Con recaudo 150.000 contra meta 100.000 la tarjeta
+ *    mostraba «100,00 %» y el rotulo OPTIMO; la cifra real es 150 %.
+ *  - CINCO inventaban `100` cuando la meta era CERO y habia algun recaudo. El
+ *    modal de cierre de ruta imprime esa cifra sin comprobar la meta, asi que
+ *    decia «Efectividad 100 %» en verde donde no habia nada que cobrar.
+ *  - Una redondeaba a entero y otra a un decimal, sobre la misma jornada.
+ *
+ * Aqui no se recorta y no se inventa:
+ *
+ *  - `null` significa «no aplicable»: la meta era cero. Lo escribe
+ *    `textoDeEficiencia` como «Sin meta», que es lo cierto; «0 %» se lee como
+ *    «no recaudo nada» y «100 %» como «lo recaudo todo», y las dos mienten.
+ *  - sin techo: si se recaudo el 150 % de la meta, la cifra es 150. El techo
+ *    es cosa de la BARRA, y para eso esta `anchoDeBarraDeEficiencia`.
+ *
+ * Es la misma semantica que el backend ya aplica en
+ * `src/reports/meta-recaudo.ts` (`computeEficienciaRecaudo`), que es la fuente
+ * canonica del periodo. Esta funcion no la sustituye: cuando el servidor manda
+ * la cifra, manda la del servidor.
+ */
+export function eficienciaDeLaJornada(params: {
+  recaudo?: unknown
+  meta?: unknown
+}): number | null {
+  const meta = Number(params?.meta || 0)
+  if (!(meta > 0)) return null
+
+  const recaudo = Number(params?.recaudo || 0)
+  return (recaudo / meta) * 100
+}
+
+/**
+ * Un decimal, conservando el «no aplicable».
+ *
+ * El redondeo NO es lo mismo que el techo. Varias pantallas imprimen el campo
+ * de eficiencia tal cual, y sin redondear salian quince decimales
+ * (`36.508050936575316`); se vio al correr las pruebas de
+ * `resolveRutaHoyKpiStats`. Asi que la regla no redondea —no le toca— y quien
+ * guarda la cifra en un campo que se imprime usa esto.
+ */
+export function redondearUnDecimal(valor: number | null): number | null {
+  if (valor === null || !Number.isFinite(valor)) return null
+  return Number(valor.toFixed(1))
+}
+
 export const CORTE_EFICIENCIA_BUENA = 80
 export const CORTE_EFICIENCIA_REGULAR = 60
 

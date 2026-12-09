@@ -7,6 +7,7 @@ import {
 import { isPagoCierrePendiente, isPagoConfirmadoParaRecaudo } from '@/lib/ruta-recaudos'
 import type { SaldoDisponibleRuta } from '@/services/contabilidad-service'
 import { logger } from '@/lib/logger'
+import { eficienciaDeLaJornada } from '@/lib/eficiencia-de-recaudo'
 import {
   frecuenciaToPeriodoRuta,
   getPagoBogotaDateKey,
@@ -270,8 +271,9 @@ export function computeHistorialResumenCompartido(
     total,
     visitados,
     recaudo,
-    efectividad:
-      esperado > 0 ? Number(((recaudo / esperado) * 100).toFixed(2)) : recaudo > 0 ? 100 : 0,
+    efectividad: Number(
+      (eficienciaDeLaJornada({ recaudo, meta: esperado }) ?? 0).toFixed(2),
+    ),
   }
 }
 
@@ -1200,7 +1202,12 @@ export const buildHistorialDiaFromBackend = (params: {
 
   const total = filteredVisitas.length
 
-  const efectividad = meta > 0 ? Number(((recaudo / meta) * 100).toFixed(2)) : recaudo > 0 ? 100 : 0
+  // Sin techo y sin inventar 100 sin meta: la regla esta en
+  // `lib/eficiencia-de-recaudo`. Aqui `recaudo > 0 ? 100 : 0` decia «lo
+  // recaudo todo» cuando la jornada no tenia meta.
+  const efectividad = Number(
+    (eficienciaDeLaJornada({ recaudo, meta }) ?? 0).toFixed(2),
+  )
 
   // El resumen sale del backend; lo local solo puede sumar lo que él no vio.
   //

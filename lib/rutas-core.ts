@@ -3,6 +3,7 @@ import type { ObligacionDeJornada } from '@/types/obligacion-jornada'
 import { mapFrecuenciaToPeriodo, type PeriodoRuta } from '@/lib/types/cobranza'
 import type { ClienteCierrePendiente } from '@/types/rutas/cierre-pendiente'
 import type { CuotaOperativa, EstadoVisita, VisitaParcial } from '@/lib/types/cobranza'
+import { eficienciaDeLaJornada } from '@/lib/eficiencia-de-recaudo'
 import type { PrestamoParcial, RutaDeLista } from '@/types/domain'
 import type { ContextoRegularizacion } from '@/types/rutas/cierre-pendiente'
 import {
@@ -1268,10 +1269,23 @@ export const resolveRutaHoyKpiStats = (
   const recaudo = usarUi ? recaudoUi : Math.max(recaudoUi, recaudoBackend)
   const meta = usarUi ? pendienteUi + recaudo : Math.max(metaBackend, recaudo)
   const pendiente = usarUi ? pendienteUi : Math.max(0, meta - recaudo)
+  /*
+   * Sin techo. Aqui habia `Math.min(100, ...)`, y este resolvedor alimenta el
+   * KPI de la jornada de varias pantallas: una ruta que recaudaba por encima
+   * de su meta se veia igual que una que la cumplia justa. El techo es de la
+   * BARRA (`anchoDeBarraDeEficiencia`), no del numero.
+   */
+  const eficienciaSinRecortar = eficienciaDeLaJornada({ recaudo, meta })
+  /*
+   * Se quita el TECHO, no el redondeo. El redondeo a un decimal es contrato de
+   * esta funcion: varias pantallas imprimen este campo tal cual, y sin el
+   * salian quince decimales (`36.508050936575316`). Lo vigilan dos pruebas de
+   * `__tests__/lib/rutas-core.test.ts`, que es como se vio.
+   */
   const eficiencia =
-    meta > 0
-      ? Math.min(100, Math.max(0, Number(((recaudo / meta) * 100).toFixed(1))))
-      : Math.max(0, Number(backend?.eficiencia || 0))
+    eficienciaSinRecortar === null
+      ? Math.max(0, Number(backend?.eficiencia || 0))
+      : Number(eficienciaSinRecortar.toFixed(1))
 
   return { meta, pendiente, recaudo, eficiencia }
 }

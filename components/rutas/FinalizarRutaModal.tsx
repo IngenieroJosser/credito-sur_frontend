@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, ArrowRight, CheckCircle2, Info, ShieldAlert, XCircle } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
+import { EFICIENCIA_SIN_META } from '@/lib/eficiencia-de-recaudo'
 import { MODAL_Z_INDEX, Portal } from '@/components/dashboards/shared/CobradorElements'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { BARRA_DE_ARRASTRE, FONDO_HOJA_MODAL } from '@/lib/ui/hoja-modal'
@@ -91,7 +92,14 @@ export function FinalizarRutaModal({
   const tieneAusentes = ausentes > 0
   const requiereDobleConfirmacion = tieneSaldoCaja || tienePendientes || tieneAusentes
   const ningunCobro = cobrados === 0 && recaudadoHoy <= 0 && programados > 0
-  const alCien = efectividad >= 100
+  /*
+   * Sin meta no se escribe un porcentaje. Este modal imprimia
+   * `${efectividad}%` sin mirar la meta, y la pantalla que lo alimenta ponia
+   * 100 cuando la meta era cero: decia «Efectividad 100 %» en verde donde no
+   * habia nada que cobrar. Con la meta delante, lo cierto es «Sin meta».
+   */
+  const hayMeta = metaCobro > 0
+  const alCien = hayMeta && efectividad >= 100
 
   const metricas = [
     { label: 'Saldo caja ruta', value: formatCurrency(saldoCajaRuta), tone: tieneSaldoCaja ? 'text-red-600' : 'text-blue-600', strong: tieneSaldoCaja },
@@ -102,7 +110,7 @@ export function FinalizarRutaModal({
     { label: 'Cobrados', value: String(cobrados), tone: cobrados > 0 ? 'text-emerald-600' : 'text-slate-700' },
     { label: 'Pendiente $', value: formatCurrency(pendienteCobro), tone: pendienteCobro > 0 ? 'text-amber-600' : 'text-emerald-600', strong: pendienteCobro > 0 },
     { label: 'Recaudo neto', value: formatCurrency(recaudoNeto), tone: recaudoNeto > 0 ? 'text-emerald-600' : 'text-slate-700' },
-    { label: 'Efectividad', value: `${efectividad}%`, tone: alCien ? 'text-emerald-600' : 'text-orange-600', strong: !alCien },
+    { label: 'Efectividad', value: hayMeta ? `${efectividad}%` : EFICIENCIA_SIN_META, tone: !hayMeta ? 'text-slate-500' : alCien ? 'text-emerald-600' : 'text-orange-600', strong: hayMeta && !alCien },
     { label: 'Pendientes', value: pendientes === 0 ? 'Ninguno' : `${pendientes} cliente${pendientes === 1 ? '' : 's'}`, tone: pendientes > 0 ? 'text-amber-600' : 'text-emerald-600', strong: pendientes > 0 },
     { label: 'Ausentes', value: ausentes === 0 ? 'Ninguno' : `${ausentes} cliente${ausentes === 1 ? '' : 's'}`, tone: ausentes > 0 ? 'text-amber-600' : 'text-slate-700', strong: ausentes > 0 },
   ]
