@@ -1,5 +1,6 @@
 'use client'
 import Tooltip from '@/components/ui/Tooltip'
+import { LeyendaDeNivelDeMora } from '@/components/dashboards/shared/LeyendaDeNivelDeMora'
 import { formatFechaBogota } from '@/lib/format-date'
 
 
@@ -2487,49 +2488,7 @@ Qué visitas se ven
 
                             </div>
 
-                            <div className="flex flex-wrap gap-2 text-[10px] font-black text-slate-600 bg-white p-3 rounded-xl border border-slate-200 shadow-sm uppercase tracking-tighter">
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-50 rounded-lg border border-emerald-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-
-                                <span>Mínimo</span>
-
-                              </div>
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 rounded-lg border border-blue-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-
-                                <span>Leve</span>
-
-                              </div>
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-yellow-50 rounded-lg border border-yellow-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
-
-                                <span>Precaución</span>
-
-                              </div>
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-amber-50 rounded-lg border border-amber-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-amber-500"></div>
-
-                                <span>Moderado</span>
-
-                              </div>
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-rose-50 rounded-lg border border-rose-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-rose-500"></div>
-
-                                <span>Crítico</span>
-
-                              </div>
-
-                            </div>
+                            <LeyendaDeNivelDeMora />
 
 
 
