@@ -117,13 +117,28 @@ export function eventosSuscritos(): string[] {
 }
 
 jest.mock('@/hooks/useRealtimeData', () => ({
+  /*
+   * El doble es un HOOK de verdad, con su `useEffect` y su limpieza, y no un
+   * registro suelto. La diferencia se midió: con un registro que nunca se da de
+   * baja, la prueba de desmontaje decía que quedaban suscripciones vivas
+   * -tres cargas después de salir- cuando lo que seguía vivo era el doble. Un
+   * doble que no se desuscribe no puede comprobar que el producto sí lo hace.
+   */
   useRealtimeData: (eventos: string[], manejador: (carga?: unknown) => void) => {
-    /* Se registra en cada render; el componente pasa callbacks estables. */
-    for (const evento of eventos) {
-      const lista = suscripcionesDeSocket.get(evento) ?? []
-      if (!lista.includes(manejador)) lista.push(manejador)
-      suscripcionesDeSocket.set(evento, lista)
-    }
+    React.useEffect(() => {
+      for (const evento of eventos) {
+        const lista = suscripcionesDeSocket.get(evento) ?? []
+        lista.push(manejador)
+        suscripcionesDeSocket.set(evento, lista)
+      }
+      return () => {
+        for (const evento of eventos) {
+          const lista = (suscripcionesDeSocket.get(evento) ?? []).filter((m) => m !== manejador)
+          if (lista.length > 0) suscripcionesDeSocket.set(evento, lista)
+          else suscripcionesDeSocket.delete(evento)
+        }
+      }
+    }, [eventos.join('|'), manejador])
   },
 }))
 
