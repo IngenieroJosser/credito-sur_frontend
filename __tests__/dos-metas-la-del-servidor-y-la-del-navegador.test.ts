@@ -47,8 +47,7 @@ function metaDelServidor(cuotas: CuotaOperativa[]): number {
     const pago = String(c?.fechaPago || '')
 
     const venceEnElRango = vto >= INICIO && vto <= FIN
-    const moraArrastrada =
-      ['PENDIENTE', 'PARCIAL', 'VENCIDA'].includes(estado) && vto < INICIO
+    const moraArrastrada = ['PENDIENTE', 'PARCIAL', 'VENCIDA'].includes(estado) && vto < INICIO
     const pagadaViejaCobradaDentro =
       estado === 'PAGADA' && vto < INICIO && pago >= INICIO && pago <= FIN
 
@@ -62,6 +61,55 @@ function metaDelNavegador(cuotas: CuotaOperativa[]): number {
   const hastaFin = computeMontoExigibleHastaHoyFromCuotas(cuotas, FIN)
   const hastaAntes = computeMontoExigibleHastaHoyFromCuotas(cuotas, ANTES_DEL_INICIO)
   return Math.max(0, hastaFin - hastaAntes)
+}
+
+/**
+ * La regla que el proyecto YA tiene decidida, extendida del día al periodo.
+ *
+ * No es una preferencia: está escrita en
+ * `credito-sur_backend/src/routes/routes.service.ts:3253-3259`, sobre
+ * `computeMetaOperativaVisita`, y es la que ve el cobrador en su pantalla:
+ *
+ *   «Meta del día de una visita: lo que había que cobrarle ANTES de cobrar. Es
+ *   `pendiente exigible + lo ya recaudado hoy`, no solo el pendiente. Si se
+ *   tomara solo el pendiente, cada abono le iría achicando la meta al cobrador
+ *   y su efectividad (recaudo / meta) saldría inflada.»
+ *
+ * Sus cuatro decisiones, leídas de `computePendienteOperativoPrestamo` y
+ * `computeCuotaObjetivo` (`proyeccion-visitas.ts:359-371`):
+ *
+ *   1. la base es `montoCuota ?? monto` MENOS `montoPagado`;
+ *   2. se vuelve a sumar lo recaudado DENTRO del periodo que se mide;
+ *   3. la fecha que manda es la EFECTIVA, así que una prórroga mueve la cuota
+ *      de periodo;
+ *   4. no se suma interés de mora, y es acumulativa hasta la fecha, así que la
+ *      mora de periodos anteriores entra.
+ *
+ * Esta función la implementa para un periodo. Está aquí para que la propuesta
+ * sea comprobable y no una afirmación: **no cambia ninguna fórmula en uso**.
+ */
+function metaSegunLaReglaYaDecidida(cuotas: CuotaOperativa[]): number {
+  return cuotas.reduce((suma, c) => {
+    const estado = String(c?.estado || '').toUpperCase()
+    if (['ANULADA', 'ANULADO'].includes(estado)) return suma
+
+    // Decisión 3: la fecha efectiva, no `fechaVencimiento`.
+    const efectiva =
+      estado === 'PRORROGADA' && c?.fechaVencimientoProrroga
+        ? String(c.fechaVencimientoProrroga)
+        : String(c?.fechaVencimiento || '')
+    if (!efectiva || efectiva > FIN) return suma
+
+    // Decisión 4: sin interés de mora, y acumulativa hasta el fin del periodo.
+    const monto = Number(c?.montoNominal ?? c?.monto ?? 0)
+    const pagado = Number(c?.montoPagado ?? 0)
+    const pago = String(c?.fechaPago || '')
+    const pagadoDentro = pago >= INICIO && pago <= FIN ? pagado : 0
+    const pagadoAntes = pagado - pagadoDentro
+
+    // Decisiones 1 y 2: neto de lo cobrado ANTES, bruto de lo cobrado DENTRO.
+    return suma + Math.max(0, monto - pagadoAntes)
+  }, 0)
 }
 
 describe('las dos metas operativas, caso por caso', () => {
@@ -120,6 +168,28 @@ describe('las dos metas operativas, caso por caso', () => {
     expect(metaDelNavegador(cuotas)).toBe(0)
   })
 
+  it('causa 4 bis: una cuota que vence DENTRO del periodo y ya está pagada también entra en la del servidor', () => {
+    /*
+     * La primera rama del `OR` del servidor no filtra por estado: cuenta
+     * cualquier cuota que venza en el rango, pagada o no. Es la rama que
+     * revela la política: su meta es «lo que vencía», no «lo que se debe».
+     * `EstadoCuota` tiene cinco valores —PENDIENTE, PAGADA, PARCIAL, VENCIDA,
+     * PRORROGADA— y los cinco pasan por esa rama.
+     */
+    const cuotas: CuotaOperativa[] = [
+      {
+        id: 'c1',
+        estado: 'PAGADA',
+        fechaVencimiento: '2026-03-10',
+        fechaPago: '2026-03-10',
+        monto: 200_000,
+        montoPagado: 200_000,
+      },
+    ]
+    expect(metaDelServidor(cuotas)).toBe(200_000)
+    expect(metaDelNavegador(cuotas)).toBe(0)
+  })
+
   it('causa 5: la prórroga mueve la cuota de periodo solo para el navegador', () => {
     const cuotas: CuotaOperativa[] = [
       {
@@ -143,6 +213,7 @@ describe('las dos metas operativas, caso por caso', () => {
         id: 'c2',
         estado: 'PARCIAL',
         fechaVencimiento: '2026-03-10',
+        fechaPago: '2026-03-11',
         monto: 200_000,
         montoPagado: 150_000,
         montoInteresMora: 24_000,
@@ -177,6 +248,16 @@ describe('las dos metas operativas, caso por caso', () => {
     const porcentajeDeLasCifrasQueMuestra = Math.round((recaudo / navegador) * 100)
     expect(porcentajeQueMuestra).toBe(11)
     expect(porcentajeDeLasCifrasQueMuestra).toBe(100)
+
+    /*
+     * Y lo que daría la regla que el proyecto ya tiene decidida: ni una ni
+     * otra. Entra la mora de enero (300.000) y la cuota de marzo bruta de lo
+     * cobrado dentro del periodo (200.000); entra la de febrero porque se
+     * cobró en marzo (180.000) y la del 25 (50.000); se queda fuera la
+     * prorrogada a abril, y no se suma el interés de mora.
+     */
+    expect(metaSegunLaReglaYaDecidida(cuotas)).toBe(730_000)
+    expect(Math.round((recaudo / 730_000) * 100)).toBe(14)
   })
 
   it('la del servidor nunca es menor que la del navegador: las cinco causas empujan igual', () => {
