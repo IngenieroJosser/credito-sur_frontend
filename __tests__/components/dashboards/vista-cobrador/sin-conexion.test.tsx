@@ -159,18 +159,23 @@ describe('VistaCobrador: sin conexión', () => {
   })
 
   /**
-   * Lo que HOY pasa, no lo que debería pasar.
+   * ── RESUELTO, y esta prueba cambió de significado ────────────────────────
    *
-   * `rutaOperable` depende de `GET /routes/:id/activacion-hoy`, que se pide con
-   * `cacheTTL: 0`, así que sin red no contesta y la jornada se queda "sin
-   * activar": los botones de Pago y Abono no abren nada. La ruta se ve, los
-   * clientes se ven, las cifras se ven —y no se puede cobrar—.
+   * Antes esto era la caracterización del defecto: `rutaOperable` dependía de
+   * `GET /routes/:id/activacion-hoy` con `cacheTTL: 0`, el `catch` se tragaba
+   * el fallo y sin red la jornada quedaba «sin activar» aunque el cobrador la
+   * hubiera activado por la mañana. Se veía la ruta, se veían los clientes y
+   * no se podía cobrar.
    *
-   * Queda grabado aquí porque es el comportamiento actual y hay que saber si
-   * cambia. No se arregla en esta prueba: decidir qué hacer sin señal con la
-   * activación de la jornada es una decisión de negocio.
+   * Lo que mide AHORA es el otro lado de la regla: sin respaldo local válido
+   * —aquí no hay ninguno, porque `limpiar()` vacía `localStorage`— la pantalla
+   * sigue bloqueada, que es el lado seguro. Un cobrador bloqueado llama a la
+   * oficina; un cobrador cobrando sin autorización deja dinero sin respaldo.
+   *
+   * El caso con respaldo —el que desbloquea el cobro— está en
+   * `cobrar-sin-senal.test.tsx`.
    */
-  it('sin señal la jornada queda «sin activar» y no se puede cobrar', async () => {
+  it('sin señal y sin respaldo la jornada queda «sin activar» y no se puede cobrar', async () => {
     sinRed()
     copiaLocalConUnCliente()
     servicios.routes.getActivacionHoy.mockRejectedValue(new Error('Network Error'))

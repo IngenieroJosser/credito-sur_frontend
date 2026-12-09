@@ -212,6 +212,11 @@ import {
   type OfflinePrestamo,
   type OfflineRuta,
 } from '@/lib/offline/offlineDb'
+import {
+  guardarActivacionConfirmada,
+  leerActivacionVigente,
+} from '@/lib/offline/activacion-de-jornada'
+import { useOnlineStatus } from '@/hooks/use-online-status'
 
 import { formatShortDate } from '@/lib/utils/format'
 
@@ -489,6 +494,8 @@ const VistaCobrador = () => {
   const [rutaCompletada, setRutaCompletada] = useState(false)
 
   const [rutaActivadaHoy, setRutaActivadaHoy] = useState(false)
+  /** Si lo que abre los controles es el respaldo local y no el servidor. */
+  const [activacionDesdeRespaldo, setActivacionDesdeRespaldo] = useState(false)
   const [isCheckingActivacion, setIsCheckingActivacion] = useState(true)
 
   const [coordinadorToast, setCoordinadorToast] = useState<string | null>(null)
@@ -719,23 +726,75 @@ const VistaCobrador = () => {
     }
   }, [rutaActual?.id])
 
+  /**
+   * Si la ruta esta operable hoy. Con conexion lo dice el servidor; sin
+   * conexion, lo ultimo que el servidor confirmo HOY para ESTE cobrador y ESTA
+   * ruta.
+   *
+   * Antes el `catch` se tragaba el fallo y `rutaActivadaHoy` se quedaba en
+   * `false`, asi que el cobrador que habia activado su ruta por la manana se
+   * quedaba sin poder cobrar al entrar en una zona sin cobertura: `rutaOperable`
+   * bloquea todas las acciones. El respaldo esta en
+   * `lib/offline/activacion-de-jornada.ts`, con sus cuatro condiciones y la
+   * guarda del reloj; aqui solo se usa.
+   *
+   * La respuesta del servidor se guarda SIEMPRE, tambien cuando dice que no
+   * esta activada: si no, al cortarse la conexion quedaria el «si» de antes.
+   */
+  const usuarioIdActivacion = userSession?.id
+
   const refreshActivacionHoy = useCallback(async () => {
     const rutaId = rutaActual?.id
     if (!rutaId) return
 
     try {
       const resp = await routesApi.getActivacionHoy(rutaId)
-      setRutaActivadaHoy(Boolean(resp?.operableHoy ?? resp?.activadaHoy))
+      const operable = Boolean(resp?.operableHoy ?? resp?.activadaHoy)
+      setRutaActivadaHoy(operable)
+      setActivacionDesdeRespaldo(false)
+      guardarActivacionConfirmada({
+        usuarioId: usuarioIdActivacion,
+        rutaId,
+        claveDia: hoyBogotaKey,
+        activada: Boolean(resp?.activadaHoy),
+        operable,
+      })
     } catch {
-      // ignore
+      const respaldo = leerActivacionVigente({
+        usuarioId: usuarioIdActivacion,
+        rutaId,
+        claveDiaHoy: hoyBogotaKey,
+      })
+      if (respaldo.hay) {
+        setRutaActivadaHoy(respaldo.operable)
+        setActivacionDesdeRespaldo(true)
+      } else {
+        // Sin respaldo valido se queda bloqueada, que es el lado seguro.
+        setActivacionDesdeRespaldo(false)
+      }
     } finally {
       setIsCheckingActivacion(false)
     }
-  }, [rutaActual?.id])
+  }, [rutaActual?.id, usuarioIdActivacion, hoyBogotaKey])
 
   useEffect(() => {
     void refreshActivacionHoy()
   }, [refreshActivacionHoy])
+
+  /**
+   * Al recuperar la conexion se vuelve a preguntar al servidor.
+   *
+   * Si mientras no habia senal le revocaron el permiso o le reasignaron la
+   * ruta, esta es la primera oportunidad de enterarse: el respaldo local deja
+   * de usarse en cuanto el servidor contesta. Los pagos que ya estaban
+   * encolados NO se tocan; los valida el backend al sincronizar y los que no
+   * se puedan aplicar quedan como conflicto.
+   */
+  const hayConexion = useOnlineStatus()
+  useEffect(() => {
+    if (!hayConexion) return
+    void refreshActivacionHoy()
+  }, [hayConexion, refreshActivacionHoy])
 
   const esDiaNoLaboral = esDomingoBogota()
   const rutaOperable = rutaActivadaHoy && !rutaCompletada && !esDiaNoLaboral
@@ -3077,7 +3136,9 @@ const VistaCobrador = () => {
                         ? 'Jornada completada hoy'
                         : !rutaActivadaHoy
                           ? 'Jornada sin activar'
-                          : 'Completar jornada'}
+                          : activacionDesdeRespaldo
+                            ? 'Completar jornada (sin conexión)'
+                            : 'Completar jornada'}
                   </span>
                 </button>
               </div>
