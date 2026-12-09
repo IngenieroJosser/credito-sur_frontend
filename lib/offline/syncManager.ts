@@ -356,6 +356,25 @@ export function mapearPrestamoDescargado(p: FilaPrestamoDescargable): OfflinePre
 // Varias partes de la app pueden pedir downloadAll simultáneamente (login,
 // ServiceWorkerRegister, importaciones × 3). Sin este guard se lanzaban 12+
 // peticiones paralelas escribiendo IndexedDB al mismo tiempo.
+// Mutex de modulo para processQueue: una sola SUBIDA activa.
+//
+// Medido el 09-12-2026 con el E2E del pago sin senal: un clic del cobrador
+// producia DOS POST /payments. El dinero salia bien -la guarda de duplicados
+// del servidor rechaza el segundo con 409 «El pago ya fue registrado
+// previamente»- pero ese 409 es un fallo definitivo para `syncManager`, asi
+// que cada pago offline dejaba un conflicto de sincronizacion PENDIENTE
+// falso para que alguien lo revisara. En una ruta de 40 cobros al dia son 40
+// conflictos inventados.
+//
+// La causa: `processQueue` no tenia guarda de reentrada y tiene tres
+// llamadores independientes -el efecto de reconexion y el sondeo periodico de
+// `use-auto-sync`, mas `useOffline`-. Al volver la senal coinciden dos, leen
+// el mismo item en `pending` antes de que ninguno escriba `syncing`, y lo
+// envian los dos. Marcar el item no basta: la carrera esta ANTES de la marca.
+//
+// Mismo patron que `downloadAll`, que ya lo resolvio asi.
+let subidaEnCurso: Promise<SyncResult> | null = null
+
 let descargaEnCurso: Promise<{
   clientes: number
   prestamos: number
@@ -386,6 +405,42 @@ export const syncManager = {
    * acumulan en `result.errors` para que la UI los muestre sin romperse.
    */
   async processQueue(): Promise<SyncResult> {
+    if (subidaEnCurso) {
+      logger.log(
+        '[Offline Sync] processQueue ya en curso — esperando la subida activa',
+      )
+      return subidaEnCurso
+    }
+    const ejecutar = async (): Promise<SyncResult> => {
+      const vacio: SyncResult = {
+        processed: 0,
+        succeeded: 0,
+        failed: 0,
+        errors: [],
+      }
+      /*
+       * `navigator.locks` no existe en jsdom ni en Node, y `navigator` SI
+       * existe en Node: hay que preguntar por `locks`, no por `navigator`.
+       * Sin Web Locks el mutex de modulo de arriba ya cubre el caso de esta
+       * pestana, que es donde se medio el doble envio.
+       */
+      if (typeof navigator === 'undefined' || !navigator.locks) {
+        return this._ejecutarProcessQueue()
+      }
+      return await navigator.locks.request(
+        'credisur-subida',
+        { ifAvailable: true },
+        async (lock) => (lock ? this._ejecutarProcessQueue() : vacio),
+      )
+    }
+    const enCurso = ejecutar().finally(() => {
+      subidaEnCurso = null
+    })
+    subidaEnCurso = enCurso
+    return enCurso
+  },
+
+  async _ejecutarProcessQueue(): Promise<SyncResult> {
     const startTime = Date.now()
     const result: SyncResult = { processed: 0, succeeded: 0, failed: 0, errors: [] }
 
