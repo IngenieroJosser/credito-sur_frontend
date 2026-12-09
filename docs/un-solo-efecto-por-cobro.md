@@ -72,3 +72,37 @@ y recarga, con Playwright sobre el frontend de producción.
 - La matriz mide el cobro (`POST /payments`). Las demás operaciones de la cola
   (crear cliente, crear crédito) comparten el mismo `processQueue` y por tanto
   el mismo candado, pero su efecto financiero no se midió una por una.
+## Cierre del riesgo residual entre pestañas (09-12-2026)
+
+El límite de arriba decía que en un navegador sin `navigator.locks` el mutex de
+módulo no cubre varias pestañas, y lo dejaba abierto. Se cierra con datos, no
+con una protección nueva.
+
+**Soporte real del cerrojo.** Web Locks está en Chrome 69+, Firefox 96+ y
+Safari 15.4+ — en MDN figura como *Baseline widely available* desde marzo de
+2022. Pide **contexto seguro**, y eso se cumple: el failover a la LAN cambia la
+*base de la API* dentro del interceptor de `apiClient`, no el origen de la
+página, que sigue siendo HTTPS. O sea: en los navegadores con los que se cobra,
+el candado existe.
+
+**Cómo se comporta sin él, medido.** La suite de Jest corre en jsdom, donde
+`navigator` existe y `navigator.locks` **no**: es exactamente la rama del
+navegador viejo, y es la que ejercitan todas las pruebas de cola de esta
+carpeta. El código cae a `_ejecutarProcessQueue()` directamente
+(`lib/offline/syncManager.ts:427`), así que **no bloquea ningún reintento** y no
+descarta nada de la cola: sin candado no hay a quién negarle el turno. Lo que se
+pierde es solo la serialización *entre pestañas*.
+
+**Lo que queda debajo.** La garantía definitiva es del backend: seis modelos del
+esquema llevan `idempotencyKey String? @unique`, y la clave **se genera una sola
+vez al encolar** y se guarda dentro del payload en IndexedDB
+(`lib/offline/offlineQueue.ts:207`). Por eso cada reintento y cada pestaña
+mandan la *misma* clave, y el índice único rechaza el duplicado en la base de
+datos, no en el navegador.
+
+**Decisión: no se añade coordinación persistente en IndexedDB.** Solo cambiaría
+algo en un navegador anterior a 2022 y con dos pestañas abiertas a la vez, y en
+ese caso el duplicado ya lo rechaza la columna única. Una marca de "pestaña
+trabajando" guardada en IndexedDB traería además el problema que el Web Lock no
+tiene: si la pestaña muere sin limpiarla, la marca se queda puesta y bloquea
+reintentos legítimos, que es justo lo que el mandato prohíbe.
