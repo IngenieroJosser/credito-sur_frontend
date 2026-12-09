@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { entrarComo } from './sesion'
 import { valorEfectivo } from '../lib/backend-de-pruebas'
+import {
+  estadoDelCredito,
+  montarEscenarioFinanciero,
+  tokenDe,
+  type EscenarioFinanciero,
+} from './escenario-financiero'
 
 /**
  * Un pago hecho sin señal se guarda y SUBE cuando vuelve la señal.
@@ -29,7 +35,16 @@ import { valorEfectivo } from '../lib/backend-de-pruebas'
  *
  * Corre sobre `next build` + `next start`: en desarrollo el PWA está apagado.
  */
-const CLIENTE_CON_CREDITO = '92c2b50b-3b31-499d-ae4a-735d103904b4'
+/*
+ * Esta prueba ya NO cobra sobre un cliente con el id escrito a mano.
+ *
+ * Medido el 09-12-2026: pagaba una cuota en cada corrida, asi que gastaba su
+ * propio fixture; a las veinte el credito quedo PAGADO con saldo 0 y empezo a
+ * fallar con «element(s) not found» sobre el campo del importe, que parece un
+ * fallo de la pantalla y no lo es. Ahora monta su propio cliente y su propio
+ * credito -ver `escenario-financiero.ts`- y puede correr seguido sin agotar
+ * nada ni depender del orden de las demas.
+ */
 
 /** Cuántas operaciones hay en la cola local, por estado. */
 const contarCola = async (
@@ -152,15 +167,50 @@ const contarConflictos = async (
 }
 
 test.describe('Sin señal', () => {
+  let escenario: EscenarioFinanciero | null = null
+  let motivoSinEscenario = 'todavia no se intento'
+  let token = ''
+
+  test.beforeEach(async ({ playwright }) => {
+    /*
+     * Uno nuevo por prueba, no por archivo: lo que esta prueba hace es GASTAR
+     * una cuota, asi que compartirlo entre corridas devolveria el problema que
+     * se acaba de arreglar.
+     */
+    const pedir = await playwright.request.newContext()
+    token = await tokenDe(pedir)
+    const r = await montarEscenarioFinanciero(pedir, token, {
+      etiqueta: 'PagoSinSenal',
+    })
+    escenario = r.escenario
+    motivoSinEscenario = r.motivo
+    await pedir.dispose()
+    // En voz alta: una prueba que se salta sin decir por que es un agujero
+    // silencioso, y aqui el agujero seria «el dinero sin senal no se probo».
+    console.log(
+      escenario
+        ? `[pago-sin-senal] escenario listo: cliente ${escenario.clienteId}, credito ${escenario.prestamoId}, cuota ${escenario.valorCuota}, saldo ${escenario.saldoInicial}`
+        : `[pago-sin-senal] SIN ESCENARIO -> ${motivoSinEscenario}`,
+    )
+  })
+
   test('un pago hecho sin red queda en cola y sube al volver', async ({
     page,
     context,
+    playwright,
   }) => {
     test.setTimeout(6 * 60_000)
 
+    // Precondicion, comprobada y no supuesta.
+    expect(
+      escenario,
+      `sin escenario financiero no se mide nada: ${motivoSinEscenario}`,
+    ).not.toBeNull()
+    const esc = escenario as EscenarioFinanciero
+
     // ── 1. Con señal ────────────────────────────────────────────────────
     await entrarComo(page, 'SUPER_ADMINISTRADOR')
-    await page.goto(`/pagos/registrar/${CLIENTE_CON_CREDITO}`, {
+    await page.goto(`/pagos/registrar/${esc.clienteId}`, {
       timeout: 60_000,
     })
 
@@ -285,5 +335,29 @@ test.describe('Sin señal', () => {
     await expect
       .poll(async () => await contarConflictos(page), { timeout: 30_000 })
       .toBe(conflictosAntes)
+
+    /*
+     * ── Y el dinero, en el credito ──────────────────────────────────────
+     *
+     * La comprobacion que cierra el asunto de verdad: el saldo del credito
+     * BAJO exactamente una cuota, y una sola cuota quedo PAGADA. Se mide por
+     * la API contra el credito que esta prueba creo, asi que no la puede
+     * contaminar ninguna otra.
+     *
+     * Esto tambien vigila el doble envio por el otro lado: si llegaran dos
+     * pagos buenos, el saldo bajaria dos cuotas y esto fallaria.
+     */
+    const pedir = await playwright.request.newContext()
+    const despues = await estadoDelCredito(pedir, token, esc.prestamoId)
+    await pedir.dispose()
+
+    expect(
+      esc.saldoInicial - despues.saldoPendiente,
+      'El saldo del credito no bajo exactamente una cuota',
+    ).toBe(esc.valorCuota)
+    expect(
+      despues.cuotasPagadas,
+      'Deberia haber exactamente UNA cuota pagada por este cobro',
+    ).toBe(1)
   })
 })
