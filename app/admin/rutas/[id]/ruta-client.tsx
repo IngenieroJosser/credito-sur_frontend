@@ -559,32 +559,32 @@ const RutaClientLoaded = ({
             const cuotaComparar = montoCuotaReal > 0 ? montoCuotaReal : v.montoCuota
             const montoOperativoComparar =
               montoCuotaPendienteReal > 0 ? montoCuotaPendienteReal : cuotaComparar
-            const cobroSuficiente = totalHoy >= montoOperativoComparar - 1
+
+            // Decide la regla compartida, y solo ella.
+            //
+            // Antes habia un `totalHoy >= montoOperativoComparar - 1` que corria
+            // PRIMERO y ya ponia 'pagado', asi que la llamada a
+            // `shouldMarkVisitaAsPagado` de abajo no cambiaba nada: la tolerancia
+            // de un peso ganaba siempre. Con una cuota de 50.000, aplicar 49.999
+            // dejaba al cliente en PAGADO aqui mientras el cobrador lo veia
+            // PENDIENTE. Es la decision de 1208fe63, extendida a esta pantalla.
+            const pagado = shouldMarkVisitaAsPagado({
+              saldoTotal: v.saldoTotal,
+              recaudadoHoy: totalHoy,
+              montoCuotaExigible: montoOperativoComparar,
+              estadoActual: v.estado,
+            })
 
             // Si el cliente ya fue marcado ausente localmente, respetar ese estado
             // (un pago posterior lo sobreescribirá correctamente)
             if (nuevoEstado === 'ausente') {
-              // Solo salir de 'ausente' si se registró un pago hoy
-              if (totalHoy > 0 && cobroSuficiente) {
+              if (pagado && totalHoy > 0) {
                 nuevoEstado = 'pagado'
               }
             } else {
-              // Solo ocultar si realmente completó la cuota del día (o si el saldo ya quedó en 0)
-              if (
-                Number(v.saldoTotal || 0) <= 0 ||
-                (totalHoy > 0 && cobroSuficiente) ||
-                v.estado === 'pagado'
-              ) {
+              if (pagado || v.estado === 'pagado') {
                 nuevoEstado = 'pagado'
               }
-
-              const pagado = shouldMarkVisitaAsPagado({
-                saldoTotal: v.saldoTotal,
-                recaudadoHoy: totalHoy,
-                montoCuotaExigible: montoOperativoComparar,
-                estadoActual: v.estado,
-              })
-              if (pagado) nuevoEstado = 'pagado'
 
               if (nuevoEstado !== 'pagado' && Number(v?.saldoTotal || 0) > 0 && tieneMora) {
                 nuevoEstado = 'en_mora'

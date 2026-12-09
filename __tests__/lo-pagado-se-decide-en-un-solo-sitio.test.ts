@@ -125,20 +125,20 @@ describe('lo pagado se decide en un solo sitio', () => {
         .map(({ numero }) => `${ruta}:${numero}`)
     }
 
-    it('la pantalla del cobrador ya no tiene ninguna', () => {
-      expect(sitiosConTolerancia('components/dashboards/VistaCobrador.tsx')).toEqual([])
+    it('no queda ninguna en ninguna de las cuatro pantallas', () => {
+      // Eran seis, en tres pantallas: SupervisorCobroView 1714 y 1743,
+      // ruta-client de admin 562, y la de coordinador 616, 624 y 920. Las seis
+      // se sustituyeron por `shouldMarkVisitaAsPagado`. Esta lista vacia es la
+      // que impide que vuelvan: si alguien escribe otra vez un `>= cuota - 1`,
+      // esta prueba se pone roja y dice en que archivo y en que linea.
+      expect(PANTALLAS.flatMap(sitiosConTolerancia)).toEqual([])
     })
 
-    it('quedan seis sitios vivos, en tres pantallas', () => {
-      const vivos = PANTALLAS.flatMap(sitiosConTolerancia)
-      expect(vivos).toEqual([
-        'components/dashboards/SupervisorCobroView.tsx:1714',
-        'components/dashboards/SupervisorCobroView.tsx:1743',
-        'app/admin/rutas/[id]/ruta-client.tsx:562',
-        'app/coordinador/rutas/[id]/page.tsx:616',
-        'app/coordinador/rutas/[id]/page.tsx:624',
-        'app/coordinador/rutas/[id]/page.tsx:920',
-      ])
+    it('las cuatro pantallas usan la regla compartida', () => {
+      for (const pantalla of PANTALLAS) {
+        const fuente = readFileSync(join(process.cwd(), pantalla), 'utf8')
+        expect(fuente).toContain('shouldMarkVisitaAsPagado')
+      }
     })
   })
 })

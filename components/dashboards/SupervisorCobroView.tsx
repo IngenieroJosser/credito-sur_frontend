@@ -158,6 +158,7 @@ import {
   shouldShowVisitaEnRutaHoy,
   resolveCuotaIdFromVisitaLike,
   frecuenciaToPeriodoRuta,
+  shouldMarkVisitaAsPagado,
 } from '@/lib/rutas-core'
 
 import { mapAsignacionesToVisitasLite } from '@/lib/ruta-visitas-mapper'
@@ -1706,12 +1707,9 @@ const handleRegistrarPago = useCallback(async (
 
 
 
-      // Marcar como pagado si completó la cuota del período (para que desaparezca del diario)
-
-      const montoCuotaPrev = Number(visita.montoCuota || 0)
-      const recPrev = Number((visita).recaudadoDelDia || 0)
-      const recNuevo = recPrev + Number(montoPagado || 0)
-      const cuotaCompletadaLocal = montoCuotaPrev > 0 && recNuevo >= (montoCuotaPrev - 1)
+      // `cuotaCompletadaLocal` vivia aqui con la tolerancia de un peso y no se
+      // usaba en ningun sitio: se calculaba y se tiraba. Quien decide es la
+      // regla compartida, mas abajo, sobre cada visita del cliente.
 
       const clienteIdPago = visita.clienteId
 
@@ -1739,8 +1737,16 @@ const handleRegistrarPago = useCallback(async (
                 )
               : v.estado
 
-          const cuota = Number(v.montoCuota || 0)
-          const cuotaCompletada = esVisitaPagada && cuota > 0 && recNuevoVisita >= cuota - 1
+          // La regla compartida, sin tolerancia: 49.999 de 50.000 es PENDIENTE,
+          // que es lo que ve el cobrador. Es la decision de 1208fe63.
+          const cuotaCompletada =
+            esVisitaPagada &&
+            shouldMarkVisitaAsPagado({
+              saldoTotal: v.saldoTotal,
+              recaudadoHoy: recNuevoVisita,
+              montoCuotaExigible: v.montoCuota,
+              estadoActual: v.estado,
+            })
           const montoCuotaPendiente = esVisitaPagada
             ? computeMontoCuotaPendienteDespuesDeRecaudo(v, recNuevoVisita)
             : (v)?.montoCuotaPendiente

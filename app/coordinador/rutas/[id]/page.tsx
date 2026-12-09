@@ -76,6 +76,7 @@ import {
   shouldIncludeVisitaInRutaHoyKpis,
   debeMostrarseEnListaDeRuta,
   prorrogaActivaEnVisita,
+  shouldMarkVisitaAsPagado,
 } from '@/lib/rutas-core'
 import { useHoyBogota } from '@/hooks/use-hoy-bogota'
 import {
@@ -607,21 +608,17 @@ const LegacyDetalleRutaPage = () => {
         // El tipo se DERIVA del valor que recibe (`withRecaudo`, justo arriba), para que
         // no haya una segunda declaracion que se separe de la primera.
         const ajustarEstadoConPago = (v: (typeof withRecaudo)[number]): EstadoVisita => {
-          if (Number(v.saldoTotal || 0) <= 0) return 'pagado'
-
-          const saldoHoy = Number(v.recaudadoDelDia || 0)
-
-          const cuota = Number(v.montoCuotaPendiente ?? v.montoCuota ?? 0)
-
-          if (saldoHoy >= cuota - 1 && saldoHoy > 0) return 'pagado'
-
-          const proximaC = v.proximaVisita
-            ? v.proximaVisita.includes('T')
-              ? v.proximaVisita.split('T')[0]
-              : v.proximaVisita
-            : ''
-
-          if (proximaC === hoyStr && saldoHoy >= cuota - 1) return 'pagado'
+          // Decide la regla compartida, sin la tolerancia de un peso que tenia
+          // esta pantalla en dos sitios: con una cuota de 50.000, aplicar 49.999
+          // la dejaba en PAGADO mientras el cobrador la veia PENDIENTE.
+          // Decision de 1208fe63, extendida aqui.
+          const pagada = shouldMarkVisitaAsPagado({
+            saldoTotal: v.saldoTotal,
+            recaudadoHoy: v.recaudadoDelDia,
+            montoCuotaExigible: v.montoCuotaPendiente ?? v.montoCuota,
+            estadoActual: v.estado,
+          })
+          if (pagada) return 'pagado'
 
           return v.estado
         }
@@ -917,8 +914,12 @@ const LegacyDetalleRutaPage = () => {
 
           if (
             proximaCuota?.estado === 'PAGADA' ||
-            (recDia > 0 && recDia >= montoCuota - 1) ||
-            saldoTotal <= 0
+            shouldMarkVisitaAsPagado({
+              saldoTotal,
+              recaudadoHoy: recDia,
+              montoCuotaExigible: montoCuota,
+              estadoActual: estado,
+            })
           ) {
             estado = 'pagado'
           } else if (proximaCuota?.estado === 'VENCIDA') {
