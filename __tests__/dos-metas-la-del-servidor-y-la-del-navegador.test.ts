@@ -22,10 +22,22 @@
  * meta del navegador y, al lado, el `% eficiencia` que el servidor calculó con
  * la suya, dividir las dos cifras mostradas nunca da el porcentaje mostrado.
  *
- * Esta prueba NO dice cuál de las dos es la correcta: eso es una decisión de
- * negocio, documentada en `docs/dos-pantallas-dos-recaudos.md`. Lo que fija es
- * que las dos existen y en qué se separan, para que la decisión se tome con
- * las cifras delante y para que, si alguien unifica, se note.
+ * ── DECIDIDO Y APLICADO ─────────────────────────────────────────────────────
+ *
+ * La decisión de negocio ya se tomó: manda la regla que el proyecto tenía
+ * decidida para la jornada, la que `metaSegunLaReglaYaDecidida` reproduce aquí
+ * abajo. Está implementada en el backend, en
+ * `credito-sur_backend/src/reports/meta-recaudo.ts`, y es la única definición:
+ * la del navegador se borró con `lib/dashboard-operational-meta.ts`, y ninguna
+ * pantalla de reporte vuelve a calcularla —lo vigila
+ * `__tests__/app/reportes-operativos/lo-que-hoy-se-ve.test.tsx`—.
+ *
+ * Esta prueba se queda como el REGISTRO de lo que se reemplazó: las dos
+ * fórmulas viejas transcritas y las cinco diferencias medidas que justificaron
+ * el cambio. Si alguien vuelve a introducir una de las dos, aquí están las
+ * cifras que demuestran en qué se separaban.
+ *
+ * La decisión y su desarrollo están en `docs/dos-pantallas-dos-recaudos.md`.
  */
 import type { CuotaOperativa } from '@/lib/types/cobranza'
 import { computeMontoExigibleHastaHoyFromCuotas } from '@/lib/rutas-core'

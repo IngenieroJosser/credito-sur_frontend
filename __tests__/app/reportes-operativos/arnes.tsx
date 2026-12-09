@@ -26,18 +26,11 @@ export const navegacion = {
   parametros: new URLSearchParams('period=month'),
 }
 
-/** El calculo de meta que la pantalla de admin hace en el navegador. */
-export const metaDelNavegador = jest.fn()
-
 jest.mock('@/services/reportes-coordinador-service', () => ({
   reportesCoordinadorService: {
     getOperationalReport: (...args: unknown[]) => servicio.getOperationalReport(...args),
     exportReport: (...args: unknown[]) => servicio.exportReport(...args),
   },
-}))
-
-jest.mock('@/lib/dashboard-operational-meta', () => ({
-  computeOperationalMetaByRouteIdsForTimeFilter: (...args: unknown[]) => metaDelNavegador(...args),
 }))
 
 jest.mock('@/hooks/useRealtimeData', () => ({
@@ -99,9 +92,6 @@ export function limpiar() {
   navegacion.parametros = new URLSearchParams('period=month')
   servicio.getOperationalReport.mockResolvedValue(reporteOperativo())
   servicio.exportReport.mockResolvedValue(new Blob())
-  // Sin metas del navegador: el `then` no llega a correr y la pantalla se
-  // queda con lo que mando el backend.
-  metaDelNavegador.mockResolvedValue({})
   window.localStorage.setItem('user', JSON.stringify({ rol: 'ADMIN' }))
 }
 

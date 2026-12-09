@@ -34,7 +34,10 @@ import { ExportButton } from '@/components/ui/ExportButton'
 import { TimeFilter, TimeFilterPeriod } from '@/components/ui/TimeFilter'
 import type { RoutePerformance } from '@/services/reportes-coordinador-service'
 import { useReportesCoordinador } from '@/hooks/useReportesCoordinador'
-import { computeOperationalMetaByRouteIdsForTimeFilter } from '@/lib/dashboard-operational-meta'
+import {
+  anchoDeBarraDeEficiencia,
+  textoDeEficiencia,
+} from '@/lib/eficiencia-de-recaudo'
 import { toast } from 'sonner'
 import { SkeletonTablero } from '@/components/ui/Skeleton'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
@@ -69,10 +72,6 @@ const ReportesOperativosPage = () => {
   const [filterRuta, setFilterRuta] = useState<string | null>(null)
   const { loading, error, reportData, periodoCargado, recargar, exportReport } =
     useReportesCoordinador(period, filterRuta || undefined, mounted)
-  const [metasCalculadas, setMetasCalculadas] = useState<{
-    reporte: typeof reportData
-    metas: Record<string, number>
-  } | null>(null)
 
   // El aviso de progreso lo pone <ExportButton>: espera a que termine la
   // promesa, ensena "Generando Excel…" y se bloquea mientras dura.
@@ -123,17 +122,6 @@ const ReportesOperativosPage = () => {
     return () => clearTimeout(timer)
   }, [])
 
-  useEffect(() => {
-    if (!reportData || !periodoCargado) return
-    const ids = reportData.rendimientoRutas.map((ruta) => ruta.id).filter(Boolean)
-    if (!ids.length) return
-    let vigente = true
-    void computeOperationalMetaByRouteIdsForTimeFilter(periodoCargado, ids).then((metas) => {
-      if (vigente) setMetasCalculadas({ reporte: reportData, metas })
-    }).catch(() => {})
-    return () => { vigente = false }
-  }, [periodoCargado, reportData])
-
   useRealtimeData(
     ['dashboards_actualizados', 'pagos_actualizados', 'prestamos_actualizados'],
     recargar,
@@ -151,47 +139,29 @@ const ReportesOperativosPage = () => {
   }
 
   const data = reportData
-  const metaByRuta = metasCalculadas?.reporte === reportData ? metasCalculadas.metas : {}
 
-  const pickMeta = (item: RoutePerformance): number => {
-    const id = String(item?.id || '')
-    const fromComputed =
-      id && Object.prototype.hasOwnProperty.call(metaByRuta, id)
-        ? Number(metaByRuta[id] || 0)
-        : null
-    if (fromComputed !== null && Number.isFinite(fromComputed)) return Math.max(0, fromComputed)
-    // Solo `meta`: el reporte la manda con ese nombre (reports.service.ts:1058, de
-    // `metaDelDia`). `metaPendiente`, `metaHoy` y `metaDelDia` estaban en la cadena y
-    // no vienen en esta respuesta; con `any` los tres eslabones muertos no se veian.
-    const meta = Number(item?.meta || 0)
-    return Number.isFinite(meta) ? meta : 0
-  }
+  /*
+   * Las cifras vienen del backend y no se recalculan aqui.
+   *
+   * Hasta este cambio la pantalla pedia la meta otra vez con
+   * `computeOperationalMetaByRouteIdsForTimeFilter` y la suya ganaba: el
+   * servidor mandaba 730.000 y la tabla imprimia 100.000, mientras la tarjeta
+   * de arriba seguia ensenando el porcentaje calculado con los 730.000. Dos
+   * definiciones de la misma cifra en la misma pantalla, y ninguna explicaba a
+   * la otra. La definicion canonica vive en el backend, en
+   * `src/reports/meta-recaudo.ts`.
+   *
+   * De aqui tambien se fue el recorte al 100 %: recaudar por encima de la meta
+   * es un hecho del negocio -mora vieja cobrada, pagos anticipados- y taparlo
+   * esconde trabajo hecho. La barra si se recorta, porque no cabe en su carril.
+   */
+  const rendimientoFiltrado = Array.isArray(data.rendimientoRutas)
+    ? data.rendimientoRutas
+    : []
 
-  const pickRecaudado = (item: RoutePerformance): number => {
-    const n = Number(item?.recaudado || 0)
-    return Number.isFinite(n) ? n : 0
-  }
-
-  const rendimientoFiltrado = (
-    Array.isArray(data.rendimientoRutas) ? data.rendimientoRutas : []
-  ).map((item) => {
-    const meta = pickMeta(item)
-    const recaudado = pickRecaudado(item)
-    const eficiencia =
-      meta > 0 ? Math.min(100, Math.max(0, Number(((recaudado / meta) * 100).toFixed(1)))) : 0
-    return { ...item, meta, recaudado, eficiencia }
-  })
-
-  const totalRecaudo = rendimientoFiltrado.reduce(
-    (acc: number, r) => acc + Number(r?.recaudado || 0),
-    0,
-  )
-  const totalMeta = rendimientoFiltrado.reduce((acc: number, r) => acc + Number(r?.meta || 0), 0)
-  const porcentajeGlobal = (() => {
-    const raw = Number(data.porcentajeGlobal)
-    if (Number.isFinite(raw) && raw >= 0) return raw
-    return totalMeta > 0 ? Number(((totalRecaudo / totalMeta) * 100).toFixed(1)) : 0
-  })()
+  const totalRecaudo = Number(data.totalRecaudo || 0)
+  const totalMeta = Number(data.totalMeta || 0)
+  const porcentajeGlobal = data.porcentajeGlobal
 
   return (
     <div className="min-h-screen bg-slate-50 relative">
@@ -248,7 +218,7 @@ const ReportesOperativosPage = () => {
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full border border-emerald-100">
                 <TrendingUp className="h-3 w-3" />
-                {porcentajeGlobal}% eficiencia
+                {textoDeEficiencia(porcentajeGlobal)} eficiencia
               </span>
             </div>
           </div>
@@ -311,7 +281,7 @@ const ReportesOperativosPage = () => {
                 </p>
               </div>
               <h3 className="whitespace-nowrap text-[clamp(1.35rem,2.6vw,1.5rem)] font-bold text-slate-900 mt-2 leading-tight">
-                {data.efectividadPromedio}%
+                {textoDeEficiencia(data.efectividadPromedio)}
               </h3>
             </div>
             <div className="flex items-center gap-2">
@@ -368,12 +338,14 @@ const ReportesOperativosPage = () => {
                     <td className="px-6 py-4 text-center">
                       <div className="flex flex-col items-center gap-1.5">
                         <span className="text-xs font-bold px-2 py-0.5 rounded-full border text-emerald-700 bg-emerald-50 border-emerald-100">
-                          {item.eficiencia}%
+                          {textoDeEficiencia(item.eficiencia)}
                         </span>
                         <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all duration-500 bg-emerald-500"
-                            style={{ width: `${item.eficiencia}%` }}
+                            style={{
+                              width: `${anchoDeBarraDeEficiencia(item.eficiencia)}%`,
+                            }}
                           />
                         </div>
                       </div>
@@ -416,25 +388,18 @@ const ReportesOperativosPage = () => {
             <div className="space-y-6">
               {rendimientoFiltrado.map((item: RoutePerformance, idx: number) => (
                 <div key={idx} className="space-y-2">
-                  {(() => {
-                    const meta = Number(item.meta || 0)
-                    const recaudado = Number(item.recaudado || 0)
-                    const pct = meta > 0 ? Math.min((recaudado / meta) * 100, 100) : 0
-                    return (
-                      <>
-                        <div className="flex justify-between text-sm">
-                          <span className="font-bold text-slate-700">{item.ruta}</span>
-                          <span className="text-slate-500">Meta: {formatCurrency(item.meta)}</span>
-                        </div>
-                        <div className="flex justify-between text-sm">
-                          <span className="font-bold text-slate-700">
-                            Recaudado: {formatCurrency(item.recaudado)}
-                          </span>
-                          <span className="text-slate-500">{pct.toFixed(0)}%</span>
-                        </div>
-                      </>
-                    )
-                  })()}
+                  <div className="flex justify-between text-sm">
+                    <span className="font-bold text-slate-700">{item.ruta}</span>
+                    <span className="text-slate-500">Meta: {formatCurrency(item.meta)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="font-bold text-slate-700">
+                      Recaudado: {formatCurrency(item.recaudado)}
+                    </span>
+                    <span className="text-slate-500">
+                      {textoDeEficiencia(item.eficiencia)}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -478,17 +443,13 @@ const ReportesOperativosPage = () => {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-bold px-3 py-1 rounded-full border text-emerald-700 bg-emerald-50 border-emerald-100">
-                    {item.eficiencia}%
+                    {textoDeEficiencia(item.eficiencia)}
                   </span>
                   <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
                     <div
                       className="bg-slate-900 h-2 rounded-full transition-all duration-1000 ease-out"
                       style={{
-                        width: `${(() => {
-                          const meta = Number(item.meta || 0)
-                          const recaudado = Number(item.recaudado || 0)
-                          return meta > 0 ? Math.min((recaudado / meta) * 100, 100) : 0
-                        })()}%`,
+                        width: `${anchoDeBarraDeEficiencia(item.eficiencia)}%`,
                       }}
                     ></div>
                   </div>

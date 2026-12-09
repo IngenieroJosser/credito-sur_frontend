@@ -281,3 +281,74 @@ y comparar **API contra API**, porque una sonda con el driver `pg` lee los
 `timestamp without time zone` como hora local y corre las fechas cinco horas.
 La base aislada de pruebas no sirve: sus créditos sintéticos no están en la
 ruta de su cliente, así que el reporte operativo sale hueco.
+
+---
+
+## 8. Resuelto: qué se decidió y qué se cambió
+
+**Decisión de negocio, tomada el 8 de diciembre de 2026.** Manda la regla que el
+proyecto ya tenía decidida para la jornada. El caso de las cinco cuotas da
+**meta 730.000**, **recaudo 100.000** y **eficiencia 13,6986 %**, que se presenta
+como 14 % si se conserva el redondeo entero.
+
+### Lo que la verificación previa encontró, y cambió la implementación
+
+El encargo pedía comprobar, antes de implementar, que extender la regla diaria
+al período fuera semánticamente correcto y no duplicara entre jornadas. Lo es,
+pero no de la forma obvia, y eso se midió:
+
+- **Sumar jornadas duplica, por 12,7.** Las 31 jornadas de marzo del caso suman
+  **9.300.000** para una obligación de 730.000. La causa: `computeCuotaObjetivo`
+  toma **una sola cuota por crédito**, la vencida impaga más antigua, así que la
+  meta del día sale **300.000 todos los días del mes**. La meta del día no
+  significa «lo que vencía hoy», significa «lo más viejo que me debe». Por eso
+  la del período se calcula de **una pasada por cuota**, no acumulando días.
+- **Un período de un día no es la jornada.** Al 25 de marzo: regla del día
+  300.000, regla del período 450.000. Una cuota contra todas las vencidas.
+- **Los períodos no son aditivos:** enero 300.000 + febrero 480.000 + marzo
+  730.000 + abril 570.000 = **2.080.000** sobre un nominal de 850.000. No es un
+  defecto —una cuota impaga sigue siendo cobrable en cada período— pero **nunca
+  se pueden sumar metas de períodos** para sacar un total.
+- **Registrar un pago no encoge la meta**, que era lo que había que garantizar:
+  la cuota de febrero cobrada el 5 de marzo sigue aportando sus 180.000 brutos.
+
+### Lo que se implementó
+
+|                                  | antes                     | ahora                                                  |
+| -------------------------------- | ------------------------- | ------------------------------------------------------ |
+| Definición                       | dos: servidor y navegador | una: `credito-sur_backend/src/reports/meta-recaudo.ts` |
+| Interés de mora                  | sumado a la meta          | **no** se suma                                         |
+| Pagado antes del período         | no se descontaba          | se descuenta, desde `DetallePago`                      |
+| Cuota `PRORROGADA` vencida antes | desaparecía de la meta    | entra                                                  |
+| Fecha que decide el período      | `fechaVencimiento`        | la **efectiva** (la prórroga manda)                    |
+| Eficiencia con meta cero         | `0 %`                     | `null` → «Sin meta»                                    |
+| Eficiencia sobre el 100 %        | recortada a 100 %         | se dice tal cual                                       |
+| Redondeo                         | en el servidor, a entero  | en la presentación, un decimal                         |
+| Promedio de efectividad          | `                         |                                                        | 0` por cada ruta sin meta | solo las rutas aplicables |
+
+Y se **borró** `lib/dashboard-operational-meta.ts` (307 líneas): era el cálculo
+del navegador y ya no tenía consumidores. Una prueba comprueba que el archivo no
+existe y que ninguna de las tres pantallas lo importa, para que no vuelva.
+
+### Lo que NO se tocó, y por qué
+
+- **La meta de la jornada del cobrador** (`computeMetaOperativaVisita`,
+  `avanceDiario`). Es otra cifra, de otra API, y cambiarla alteraría lo que ve
+  el cobrador. Sigue dando 300.000 donde la del período da 450.000, y eso es
+  correcto: responden a preguntas distintas.
+- **Los cortes de color 90/70 de `RutaStatsCards`.** Las tres pantallas de
+  reporte usaban 80/60 por triplicado y eso sí se unificó, en
+  `lib/eficiencia-de-recaudo.ts`. Los de las tarjetas de ruta son otra cifra.
+
+### Límite de lo comprobado
+
+Lo pagado antes del período sale de `DetallePago`, que es exacto. Si una cuota
+tiene `montoPagado > 0` y ningún detalle, se cae al `fechaPago` de la cuota, que
+guarda **una sola fecha** y no sabe partir un abono entre dos períodos. **No se
+pudo medir con qué frecuencia pasa**: las bases locales están sin esquema y la
+desplegada no se sondea. El sentido del error es el seguro: si faltan detalles,
+lo pagado antes se subestima y la meta sale más alta, nunca artificialmente más
+baja.
+
+Una cuota `PAGADA` sin `fechaPago` tampoco entra: no se sabe cuándo se cobró y
+se trata como cobrada en el pasado, igual que antes del cambio.

@@ -7,9 +7,11 @@
  */
 import { screen, waitFor } from '@testing-library/react'
 
+import * as fs from 'fs'
+import * as path from 'path'
+
 import {
   limpiar,
-  metaDelNavegador,
   montar,
   porcentajesEnPantalla,
   reporteOperativo,
@@ -31,31 +33,43 @@ describe('las tres pantallas pintan el reporte del backend', () => {
   )
 })
 
-describe('la pantalla de admin recalcula la meta en el navegador', () => {
-  it('cuando el navegador da una meta distinta, GANA la del navegador', async () => {
-    metaDelNavegador.mockResolvedValue({ r1: 100_000 })
+describe('la pantalla de admin ya no recalcula la meta', () => {
+  it('imprime la meta del backend, 730.000, y no otra', async () => {
+    // Antes la pantalla volvia a pedir la meta con
+    // `computeOperationalMetaByRouteIdsForTimeFilter` y su cifra tapaba la del
+    // servidor: 730.000 se imprimian como 100.000.
     const { container } = montar('admin')
-    await waitFor(() => expect(metaDelNavegador).toHaveBeenCalled())
-    // El backend mando meta 730.000; el navegador dice 100.000 y es la que se
-    // imprime. Esta es la contradiccion que hay que quitar.
-    await waitFor(() => expect(container.textContent).toContain('100.000'))
-    expect(container.textContent).not.toContain('730.000')
+    await waitFor(() => expect(container.textContent).toContain('Ruta Centro'))
+    expect(container.textContent).toContain('730.000')
   })
 
-  it('el porcentaje de la tarjeta viene del backend y no de las cifras de al lado', async () => {
-    metaDelNavegador.mockResolvedValue({ r1: 100_000 })
-    const { container } = montar('admin')
-    await waitFor(() => expect(metaDelNavegador).toHaveBeenCalled())
-    await waitFor(() => expect(container.textContent).toContain('100.000'))
-    // La tarjeta de arriba imprime el 13,69 % que calculo el servidor con SU
-    // meta de 730.000, y las filas de abajo imprimen el 100 % que sale de la
-    // meta de 100.000 que la pantalla acaba de recalcular. Las dos cifras
-    // conviven en la misma pantalla y ninguna explica a la otra.
-    expect(container.textContent).toContain('13.69')
-    expect(porcentajesEnPantalla(container)).toEqual(['100%', '100%', '100%'])
+  it('el modulo que recalculaba la meta en el navegador ya no existe', () => {
+    // Borrarlo es lo que impide que vuelva. Si alguien lo recrea, esta prueba
+    // se pone roja antes de que una pantalla lo importe.
+    const raiz = process.cwd()
+    expect(fs.existsSync(path.join(raiz, 'lib', 'dashboard-operational-meta.ts'))).toBe(false)
+    const pantallas = [
+      'app/admin/reportes/operativos/page.tsx',
+      'app/supervisor/reportes/operativos/page.tsx',
+      'app/coordinador/reportes/page.tsx',
+    ]
+    for (const pantalla of pantallas) {
+      const fuente = fs.readFileSync(path.join(raiz, pantalla), 'utf8')
+      expect(fuente).not.toContain('dashboard-operational-meta')
+      expect(fuente).not.toContain('computeMontoExigibleHastaHoyFromCuotas')
+    }
   })
 
-  it('recorta la eficiencia de la fila al 100 % aunque se recaude mas', async () => {
+  it('la tarjeta y las filas salen de las MISMAS cifras', async () => {
+    const { container } = montar('admin')
+    await waitFor(() => expect(container.textContent).toContain('Ruta Centro'))
+    // 100.000 sobre 730.000 es el 13,7 %, y es lo que dicen las dos.
+    const porcentajes = porcentajesEnPantalla(container)
+    expect(porcentajes.filter((p) => p === '13,7%').length).toBeGreaterThan(0)
+    expect(porcentajes).not.toContain('100%')
+  })
+
+  it('ya no recorta la eficiencia de la fila al 100 %', async () => {
     servicio.getOperationalReport.mockResolvedValue(
       reporteOperativo({
         rendimientoRutas: [rutaDelReporte({ meta: 200_000, recaudado: 300_000, eficiencia: 150 })],
@@ -63,10 +77,22 @@ describe('la pantalla de admin recalcula la meta en el navegador', () => {
     )
     const { container } = montar('admin')
     await waitFor(() => expect(container.textContent).toContain('Ruta Centro'))
-    // Se recaudo el 150 % de la meta y la fila dice 100 %. El techo esta en
-    // `app/admin/reportes/operativos/page.tsx:181`.
-    expect(porcentajesEnPantalla(container)).toContain('100%')
-    expect(porcentajesEnPantalla(container).some((p) => p.startsWith('150'))).toBe(false)
+    expect(porcentajesEnPantalla(container)).toContain('150%')
+  })
+
+  it('la BARRA si se recorta, porque no cabe en su carril', async () => {
+    servicio.getOperationalReport.mockResolvedValue(
+      reporteOperativo({
+        rendimientoRutas: [rutaDelReporte({ meta: 200_000, recaudado: 300_000, eficiencia: 150 })],
+      }),
+    )
+    const { container } = montar('admin')
+    await waitFor(() => expect(container.textContent).toContain('Ruta Centro'))
+    const anchos = [...container.querySelectorAll<HTMLElement>('[style*="width"]')]
+      .map((e) => e.style.width)
+      .filter((w) => w.endsWith('%'))
+    expect(anchos.length).toBeGreaterThan(0)
+    expect(anchos.every((w) => parseFloat(w) <= 100)).toBe(true)
   })
 })
 
@@ -84,12 +110,11 @@ describe('supervisor y coordinador no recalculan: imprimen lo que llega', () => 
       const { container } = montar(pantalla)
       await waitFor(() => expect(container.textContent).toContain('Ruta Centro'))
       expect(porcentajesEnPantalla(container).some((p) => p.startsWith('150'))).toBe(true)
-      expect(metaDelNavegador).not.toHaveBeenCalled()
     },
   )
 })
 
-describe('meta cero: que se ve hoy cuando no habia nada que cobrar', () => {
+describe('meta cero: los tres roles dicen lo mismo, y no es «0 %»', () => {
   const sinNadaQueCobrar = () =>
     servicio.getOperationalReport.mockResolvedValue(
       reporteOperativo({
@@ -99,32 +124,22 @@ describe('meta cero: que se ve hoy cuando no habia nada que cobrar', () => {
       }),
     )
 
-  it('admin dice «0 %» tres veces: se lee «no recaudo nada», y no es eso', async () => {
-    sinNadaQueCobrar()
-    const { container } = montar('admin')
-    await waitFor(() => expect(container.textContent).toContain('Ruta Centro'))
-    expect(porcentajesEnPantalla(container)).toEqual(['0%', '0%', '0%'])
-  })
-
-  it('coordinador dice «0 %» una vez, por el `|| 0` de la efectividad', async () => {
-    sinNadaQueCobrar()
-    const { container } = montar('coordinador')
-    await waitFor(() => expect(container.textContent).toContain('Ruta Centro'))
-    expect(porcentajesEnPantalla(container)).toEqual(['0%'])
-  })
-
-  it('supervisor imprime un «%» suelto, sin numero delante', async () => {
-    sinNadaQueCobrar()
-    const { container } = montar('supervisor')
-    await waitFor(() => expect(container.textContent).toContain('Ruta Centro'))
-    // Ningun elemento es un porcentaje bien formado...
-    expect(porcentajesEnPantalla(container)).toEqual([])
-    // ...y sin embargo hay signos de porcentaje en pantalla: son `{null}%`.
-    const sueltos = [...container.querySelectorAll('*')].filter(
-      (e) => e.children.length === 0 && (e.textContent || '').trim() === '%',
-    )
-    expect(sueltos.length).toBeGreaterThan(0)
-  })
+  it.each(['admin', 'supervisor', 'coordinador'] as const)(
+    '%s escribe «Sin meta» y ningun porcentaje',
+    async (pantalla) => {
+      sinNadaQueCobrar()
+      const { container } = montar(pantalla)
+      await waitFor(() => expect(container.textContent).toContain('Ruta Centro'))
+      expect(container.textContent).toContain('Sin meta')
+      // Ni un «0 %», que se leia como «no recaudo nada», ni un «%» suelto,
+      // que es lo que imprimia la de supervisor.
+      expect(porcentajesEnPantalla(container)).toEqual([])
+      const sueltos = [...container.querySelectorAll('*')].filter(
+        (e) => e.children.length === 0 && (e.textContent || '').trim() === '%',
+      )
+      expect(sueltos).toEqual([])
+    },
+  )
 })
 
 describe('el reporte no se puede cargar', () => {
