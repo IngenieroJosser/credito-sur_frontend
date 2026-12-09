@@ -107,6 +107,32 @@ test.describe('Sin señal, con varias pestañas y recargas', () => {
     await expect(campoMonto).toBeVisible({ timeout: 45_000 })
     await expect(campoMonto).not.toHaveValue('', { timeout: 45_000 })
 
+    /*
+     * El service worker tiene que estar AL MANDO antes de cortar la red.
+     *
+     * Medido el 09-12-2026 con una sonda: en una pestaña recien abierta el
+     * registro existe de inmediato pero `controller` sigue en null; tarda unos
+     * segundos en activarse y tomar el control. Sin esperarlo, el `reload()`
+     * de mas abajo moria con `net::ERR_INTERNET_DISCONNECTED` -el navegador
+     * pidiendo el documento a la red porque no habia nadie sirviendolo-, que
+     * es un fallo distinto del que esta prueba busca. Con el control tomado,
+     * la misma recarga sin red funciona.
+     *
+     * Es la misma precondicion que ya lleva escrita
+     * `la-jornada-activada-vale-sin-senal.e2e.ts`; aqui faltaba.
+     */
+    const controlado = await page
+      .waitForFunction(() => !!navigator.serviceWorker?.controller, undefined, {
+        timeout: 90_000,
+      })
+      .then(() => true)
+      .catch(() => false)
+    expect(
+      controlado,
+      'El service worker no tomó el control: esto tiene que correr sobre ' +
+        '`next build` + `next start`, no sobre `next dev`',
+    ).toBe(true)
+
     // 1. Sin señal, cobra.
     await context.setOffline(true)
     const guardar = page
