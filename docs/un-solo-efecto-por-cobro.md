@@ -106,3 +106,10 @@ ese caso el duplicado ya lo rechaza la columna única. Una marca de "pestaña
 trabajando" guardada en IndexedDB traería además el problema que el Web Lock no
 tiene: si la pestaña muere sin limpiarla, la marca se queda puesta y bloquea
 reintentos legítimos, que es justo lo que el mandato prohíbe.
+
+**Riesgo residual que se conserva, sin solucion nueva.** En un navegador sin Web
+Locks, dos pestañas abiertas a la vez pueden mandar **solicitudes redundantes**
+—no efectos duplicados: el efecto financiero lo corta la columna única—. Se deja
+anotado como riesgo residual y **no** se añade ningún mecanismo adicional de
+bloqueo: la idempotencia financiera está demostrada arriba, y un cerrojo
+persistente traería el problema de quedarse puesto.
