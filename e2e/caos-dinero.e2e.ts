@@ -214,6 +214,86 @@ test.describe('El dinero bajo caos', () => {
     ).toBe(`codigos ${a.status()}/${b.status()}, la deuda bajo 50000`)
   })
 
+  test('la respuesta perdida tras persistir: el reintento no cobra otra vez', async ({
+    request,
+  }) => {
+    test.skip(!escenario, `sin escenario de pruebas: ${motivo}`)
+    const t = await tokenDe(request, 'SUPER_ADMINISTRADOR')
+    const h = { authorization: `Bearer ${t}` }
+
+    /*
+     * ── El escenario que de verdad se da en la calle ────────────────────
+     *
+     * El cobrador envia el pago, el servidor lo PERSISTE y la respuesta se
+     * pierde en el camino -tunel, ascensor, 3G-. El telefono no sabe que
+     * entro, asi que lo reintenta. El reintento llega SEGUNDOS despues, no a
+     * la vez, cuando la transaccion del primero ya confirmo.
+     *
+     * Es un caso distinto del doble clic de la prueba de arriba, que manda las
+     * dos a la vez y puede resolverse por una carrera o un candado. Aqui no
+     * hay carrera posible: solo la clave de idempotencia puede evitar que la
+     * deuda baje dos veces. Y el reintento es LEGITIMO -sin el, un pago real
+     * se perderia-, asi que lo que no se puede exigir es que no se mande.
+     *
+     * Lo que se mide es el efecto financiero, que es la garantia que importa:
+     * una sola bajada de saldo y una sola cuota aplicada.
+     */
+    const estadoAhora = async () => {
+      const r = await request.get(`${API}/loans/${escenario!.prestamoId}`, {
+        headers: h,
+      })
+      const j = await r.json()
+      const cuotas = Array.isArray(j.cuotas) ? j.cuotas : []
+      return {
+        saldo: Number(j.saldoPendiente ?? j.montoPendiente ?? 0),
+        pagadas: cuotas.filter((c: { estado?: string }) => c.estado === 'PAGADA')
+          .length,
+      }
+    }
+
+    const idem = `e2e-respuesta-perdida-${Date.now()}`
+    const cuerpo = {
+      prestamoId: escenario!.prestamoId,
+      montoTotal: 50000,
+      metodoPago: 'EFECTIVO',
+      idempotencyKey: idem,
+    }
+
+    const antes = await estadoAhora()
+
+    // 1. El pago entra. (La respuesta, en la vida real, no llega al telefono.)
+    const primera = await request.post(`${API}/payments`, {
+      headers: h,
+      data: cuerpo,
+      failOnStatusCode: false,
+    })
+    const tras1 = await estadoAhora()
+
+    // 2. El telefono reintenta con la MISMA llave, ya confirmada la primera.
+    const segunda = await request.post(`${API}/payments`, {
+      headers: h,
+      data: cuerpo,
+      failOnStatusCode: false,
+    })
+    const tras2 = await estadoAhora()
+
+    expect(
+      [
+        `primera ${primera.status()}`,
+        `segunda ${segunda.status()}`,
+        `bajo ${antes.saldo - tras1.saldo} y luego ${tras1.saldo - tras2.saldo}`,
+        `cuotas pagadas +${tras2.pagadas - antes.pagadas}`,
+      ].join(' | '),
+    ).toBe(
+      [
+        `primera ${primera.status()}`,
+        `segunda ${segunda.status()}`,
+        `bajo 50000 y luego 0`,
+        `cuotas pagadas +${tras1.pagadas - antes.pagadas}`,
+      ].join(' | '),
+    )
+  })
+
   /**
    * Un préstamo con cifras imposibles.
    *
