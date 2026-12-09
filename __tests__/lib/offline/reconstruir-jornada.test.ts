@@ -242,7 +242,8 @@ describe('reconstruirJornadaOffline', () => {
       }),
     )
     expect(visitas[0].recaudadoDelDia).toBe(5_000)
-    expect(visitas[0].estado).not.toBe('pagado')
+    // Gestión con recaudo realizada, cumplimiento parcial.
+    expect(visitas[0].estado).toBe('gestionado')
   })
 
   it('con la cuota completa en la cola la visita queda pagada', () => {

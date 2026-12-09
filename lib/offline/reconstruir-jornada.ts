@@ -4,7 +4,11 @@ import type {
   OfflinePrestamo,
 } from '@/lib/offline/offlineDb'
 import type { OfflineQueueItem } from '@/lib/offline/offlineDb'
-import { frecuenciaToPeriodoRuta, shouldMarkVisitaAsPagado } from '@/lib/rutas-core'
+import {
+  clasificarCumplimientoDeLaObligacion,
+  estadoDeVisitaSegunCumplimiento,
+  frecuenciaToPeriodoRuta,
+} from '@/lib/rutas-core'
 import { mapNivelRiesgo, type EstadoVisita, type PeriodoRuta, type VisitaRuta } from '@/lib/types/cobranza'
 
 /**
@@ -48,8 +52,9 @@ import { mapNivelRiesgo, type EstadoVisita, type PeriodoRuta, type VisitaRuta } 
  *    cobrador, y solo los que tienen un crédito operativo en la copia;
  *  - no se decide aquí quién sale en la lista. Eso lo sigue decidiendo
  *    `debeMostrarseEnListaDeRuta`, la misma regla que con señal;
- *  - el estado se calcula con `shouldMarkVisitaAsPagado`, la misma regla que
- *    usa el resto de la ruta: un abono parcial no deja la visita en «pagado».
+ *  - el estado se calcula con `clasificarCumplimientoDeLaObligacion`, la misma
+ *    regla que usa el resto de la ruta: un abono parcial deja la visita en
+ *    «gestionado», no en «pagado».
  *
  * Y los pagos que están en la cola cuentan: tras un arranque en frío sin red,
  * `visitasBase` nace vacío, así que el recaudo del día tiene que salir de la
@@ -211,15 +216,21 @@ export function reconstruirJornadaOffline(copia: CopiaDeLaJornada): {
     const recaudadoDelDia = recaudos.get(String(p.id)) ?? 0
 
     const vencimientoKey = soloFecha(cuota?.fechaVencimiento)
-    const pagada = shouldMarkVisitaAsPagado({
+    const cumplimiento = clasificarCumplimientoDeLaObligacion({
       saldoTotal,
       recaudadoHoy: recaudadoDelDia,
       montoCuotaExigible: montoCuota,
+      estadoCuota: cuota?.estado,
     })
     const enMora =
-      !pagada && Boolean(vencimientoKey) && vencimientoKey < hoyBogotaKey
+      cumplimiento === 'sin_recaudo' &&
+      Boolean(vencimientoKey) &&
+      vencimientoKey < hoyBogotaKey
 
-    const estado: EstadoVisita = pagada ? 'pagado' : enMora ? 'en_mora' : 'pendiente'
+    const estado: EstadoVisita = estadoDeVisitaSegunCumplimiento({
+      cumplimiento,
+      hayMora: enMora,
+    })
 
     visitas.push({
       id: `offline-${c.id}`,

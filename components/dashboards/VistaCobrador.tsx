@@ -1350,7 +1350,19 @@ const VistaCobrador = () => {
               clientes: offlineClientes,
               prestamos: offlinePrestamos,
               cuotas: offlineCuotas,
-              cola: await offlineQueue.getAll(),
+              /*
+               * Si la cola no se puede leer, la jornada se pinta igual.
+               *
+               * Sin el `catch` un fallo leyendo la cola tumbaba TODA la
+               * reconstrucción y el cobrador se quedaba sin tarjetas: lo
+               * cazaron las pruebas de `vista-cobrador/sin-conexion`, donde
+               * `offlineDb` está doblado a medias. Lo que se pierde sin cola
+               * es el recaudo local del día, no la lista de clientes.
+               */
+              cola: await offlineQueue.getAll().catch((e) => {
+                logger.warn('[Offline] no se pudo leer la cola local:', e)
+                return []
+              }),
               rutaId: miRuta.id,
               cobradorId: userSession.id,
               hoyBogotaKey,

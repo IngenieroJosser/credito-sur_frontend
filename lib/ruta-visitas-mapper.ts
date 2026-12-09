@@ -6,12 +6,14 @@ import {
 import type { PrestamoParcial } from '@/types/domain'
 import { normalizarTipoCredito } from '@/lib/creditos/tipo-credito'
 import {
+  clasificarCumplimientoDeLaObligacion,
   computeDiasMoraFromCuotas,
   computeMontoExigibleHastaHoyFromCuotas,
   getEstadoRevisionOperacion,
   getBogotaDateKey,
   isPrestamoOperativo,
   isObligacionOperativaRuta,
+  estadoDeVisitaSegunCumplimiento,
   isVisitaExigibleHoy,
   normalizeDateKey,
   resolveFechaEfectivaCuota,
@@ -34,7 +36,14 @@ import {
 //   puede enriquecer con más datos después (pagos, cuotas real-time, etc.).
 // ============================================================================
 
-export type EstadoVisita = 'pendiente' | 'en_mora' | 'pagado' | 'en_prorroga'
+/*
+ * `'gestionado'` entra aquí por el abono parcial: gestión con recaudo hecha,
+ * cuota sin cumplir. Es un valor que ya existía en `EstadoVisita` de
+ * `lib/types/cobranza`; esta union era un subconjunto y por eso había que
+ * ampliarla. `'ausente'` y `'reprogramado'` siguen fuera: este mapeador no los
+ * produce.
+ */
+export type EstadoVisita = 'pendiente' | 'en_mora' | 'pagado' | 'en_prorroga' | 'gestionado'
 
 export type VisitaRutaLite = {
   id: string
@@ -287,13 +296,38 @@ export const mapAsignacionesToVisitasLite = (params: {
 
       const saldoTotalToken = Number(prestamo?.saldoPendiente || 0)
 
-      let estado: EstadoVisita = 'pendiente'
-      if (saldoTotalToken <= 0) estado = 'pagado'
-      else if (tieneMora) estado = 'en_mora'
+      // Se lee aquí arriba porque el estado de abajo depende de él. Estaba
+      // declarado treinta líneas más abajo, y por eso la decisión se tomaba
+      // sin mirar lo recaudado hoy.
+      const recaudadoDelDia = Number(
+        (prestamo)?.recaudadoDelDia ??
+        (prestamo)?.recaudadoHoy ??
+        (asig)?.recaudadoDelDia ??
+        0,
+      )
+
+      /*
+       * Aquí solo se miraba el saldo del crédito: un abono parcial del día no
+       * cambiaba nada y un cliente ya atendido salía «pendiente». Ahora se usa
+       * la regla compartida, que distingue las tres cosas: cuota cumplida
+       * (`pagado`), gestión con recaudo sin cumplir (`gestionado`) y sin
+       * recaudo (`en_mora` o `pendiente`, que es lo que decide la mora).
+       */
+      const cumplimiento = clasificarCumplimientoDeLaObligacion({
+        saldoTotal: saldoTotalToken,
+        recaudadoHoy: recaudadoDelDia,
+        montoCuotaExigible: montoCuotaPendiente,
+        cubiertaPorPagoJornada: (proxima as { cubiertaPorPagoJornada?: boolean })
+          ?.cubiertaPorPagoJornada,
+      })
+      const estado: EstadoVisita = estadoDeVisitaSegunCumplimiento({
+        cumplimiento,
+        hayMora: tieneMora,
+      })
 
       // Nota:
-      // - La vista puede sobre-escribir este estado con pagos del día (recaudo) o
-      //   información más actualizada del backend (enriquecimiento posterior).
+      // - La vista puede sobre-escribir este estado con información más
+      //   actualizada del backend (enriquecimiento posterior).
 
       const nombreCredito = esArticulo ? (prestamo?.articulo || prestamo?.descripcionArticulo || 'Artículo') : 'Préstamo'
 
@@ -307,13 +341,6 @@ export const mapAsignacionesToVisitasLite = (params: {
       // El campo estadoVisita puede venir del objeto de asignación cuando el backend
       // lo enriquece (ej: llamada a daily-visits). Se preserva para que la UI lo muestre.
       const estadoVisitaRaw = String(asig?.estadoVisita || '')
-      const recaudadoDelDia = Number(
-        (prestamo)?.recaudadoDelDia ??
-        (prestamo)?.recaudadoHoy ??
-        (asig)?.recaudadoDelDia ??
-        0,
-      )
-
       const cuotaIdFinal = String((proxima)?.id || prestamo?.cuotaObjetivo?.id || prestamo?.proximaCuota?.id || '').trim();
       
       return [{
