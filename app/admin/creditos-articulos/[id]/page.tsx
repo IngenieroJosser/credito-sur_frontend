@@ -8,6 +8,7 @@ import { useParams } from 'next/navigation';
 import { ChevronLeft, Package, FileText } from 'lucide-react';
 import Link from 'next/link';
 import DetallePrestamo, { PrestamoDetalle } from '@/components/prestamos/DetallePrestamo';
+import BotonEditarDesdeExpediente from '@/components/prestamos/BotonEditarDesdeExpediente';
 import { prestamosService } from '@/services/prestamos-service';
 import { exportService } from '@/services/export-service';
 import { toast } from 'sonner';
@@ -21,14 +22,18 @@ export default function CreditoDetallePage() {
   const [credito, setCredito] = useState<PrestamoDetalle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!id) return;
+    let vigente = true;
     const fetchData = async () => {
       setLoading(true);
+      setError(null);
       try {
         const data = await prestamosService.obtenerPrestamoPorId(id);
         const cuotasData = await prestamosService.obtenerCuotas(id).catch(() => []);
+        if (!vigente) return;
         setCredito({
           id: data.id || id,
           clienteId: data.clienteId || data.cliente?.id || '',
@@ -36,9 +41,10 @@ export default function CreditoDetallePage() {
           clienteDni: data.cliente?.dni || '',
           clienteTelefono: data.cliente?.telefono || '',
           clienteDireccion: data.cliente?.direccion || '',
+          cargaHistoricaEn: data.cargaHistoricaEn ?? null,
           montoPrestamo: data.monto || 0,
           montoTotal: data.montoTotal || (Number(data.monto || 0) + Number(data.interesTotal || 0)),
-          saldoPendiente: data.saldoPendiente || data.montoPendiente || 0,
+          saldoPendiente: data.saldoPendiente ?? data.montoPendiente ?? 0,
           tasaInteres: data.tasaInteres || 0,
           interesTotal: data.interesTotal != null ? Number(data.interesTotal) : undefined,
           capitalPagado: data.capitalPagado != null ? Number(data.capitalPagado) : undefined,
@@ -70,14 +76,16 @@ export default function CreditoDetallePage() {
           })),
         });
       } catch (err) {
+        if (!vigente) return;
         console.error('Error cargando crédito:', err);
         setError(mensajeDeError(err, 'No se pudo cargar el crédito'));
       } finally {
-        setLoading(false);
+        if (vigente) setLoading(false);
       }
     };
     fetchData();
-  }, [id]);
+    return () => { vigente = false; };
+  }, [id, revision]);
 
   if (loading) {
     return (
@@ -102,7 +110,7 @@ export default function CreditoDetallePage() {
 
       <header className="sticky top-0 z-10 bg-white/80 backdrop-blur-sm border-b border-slate-200">
         <div className="px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-4">
               <Link
                 href="/creditos-articulos"
@@ -127,7 +135,7 @@ export default function CreditoDetallePage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <BotonAccion
                 onClick={async () => {
                   try {
@@ -143,12 +151,7 @@ export default function CreditoDetallePage() {
                 Descargar Contrato
               </BotonAccion>
 
-              <Link
-                href={`/creditos-articulos/${id}/editar`}
-                className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-50 transition-all text-sm shadow-sm hover:shadow-md"
-              >
-                Editar Crédito
-              </Link>
+              <BotonEditarDesdeExpediente id={id} texto="Editar crédito" alGuardar={() => setRevision(actual => actual + 1)} />
             </div>
           </div>
         </div>

@@ -10,6 +10,8 @@ import TipoCreditoIndicador from '@/components/creditos/TipoCreditoIndicador'
 import { Selector } from '@/components/ui/Selector'
 import { Skeleton, SkeletonTexto } from '@/components/ui/Skeleton'
 import CabeceraModal from '@/components/ui/CabeceraModal'
+import CorreccionArticuloHistorico from './CorreccionArticuloHistorico'
+import { useAuth } from '@/hooks/useAuth'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { etiquetaTipoInteres, OPCIONES_TIPO_INTERES, tipoInteresRegistrado } from '@/lib/creditos/tipos-interes'
 import { resolverTipoCreditoDeEntidad } from '@/lib/creditos/tipo-credito'
@@ -132,6 +134,7 @@ function ResumenImporte({ etiqueta, valor, anterior, ayuda, proyectado }: {
 
 export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const titulo = useId()
+  const { user } = useAuth()
   const { showNotification } = useNotification()
   const { refreshNotificaciones } = useNotificaciones()
   const [carga, setCarga] = useState<Carga | null>(null)
@@ -362,6 +365,26 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     </div>
                   )}
                 </section>
+
+                {esArticulo && credito.cargaHistoricaEn &&
+                  (user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR') && (
+                    <CorreccionArticuloHistorico key={credito.version} id={id}
+                      bloqueada={hayCambios || guardando}
+                      confirmar={async (datos) => {
+                        if (guardandoRef.current || hayCambios) throw new Error('Termine la edición del expediente antes de confirmar.')
+                        guardandoRef.current = true
+                        setGuardando(true)
+                        try {
+                          await prestamosService.confirmarCorreccionArticuloHistorico(id, datos)
+                          showNotification('success', 'Se actualizaron los importes del crédito.', 'Corrección registrada')
+                          setIntentoCarga(actual => actual + 1)
+                          onSuccess?.()
+                        } finally {
+                          guardandoRef.current = false
+                          setGuardando(false)
+                        }
+                      }} />
+                )}
 
                 <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
                   <section aria-label="Resumen financiero" className={cn('min-w-0 overflow-hidden rounded-lg border lg:order-2',

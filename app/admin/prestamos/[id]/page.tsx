@@ -8,6 +8,7 @@ import { useParams } from 'next/navigation';
 import { ChevronLeft, BarChart3 } from 'lucide-react';
 import Link from 'next/link';
 import DetallePrestamo, { PrestamoDetalle } from '@/components/prestamos/DetallePrestamo';
+import BotonEditarDesdeExpediente from '@/components/prestamos/BotonEditarDesdeExpediente';
 import { prestamosService } from '@/services/prestamos-service';
 import { formatLoanTerm } from '@/lib/utils';
 import { mensajeDeError } from '@/lib/mensaje-de-error'
@@ -18,14 +19,18 @@ export default function PrestamoDetallePage() {
   const [prestamo, setPrestamo] = useState<PrestamoDetalle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!id) return;
+    let vigente = true;
     const fetchData = async () => {
       setLoading(true);
+      setError(null);
       try {
         const data = await prestamosService.obtenerPrestamoPorId(id);
         const cuotasData = await prestamosService.obtenerCuotas(id).catch(() => []);
+        if (!vigente) return;
         setPrestamo({
           id: data.id || id,
           clienteId: data.clienteId || data.cliente?.id || '',
@@ -38,7 +43,7 @@ export default function PrestamoDetallePage() {
           cargaHistoricaEn: data.cargaHistoricaEn ?? null,
           montoPrestamo: data.monto || 0,
           montoTotal: data.montoTotal || (Number(data.monto || 0) + Number(data.interesTotal || 0)),
-          saldoPendiente: data.saldoPendiente || data.montoPendiente || 0,
+          saldoPendiente: data.saldoPendiente ?? data.montoPendiente ?? 0,
           tasaInteres: data.tasaInteres || 0,
           interesTotal: data.interesTotal != null ? Number(data.interesTotal) : undefined,
           capitalPagado: data.capitalPagado != null ? Number(data.capitalPagado) : undefined,
@@ -80,14 +85,16 @@ export default function PrestamoDetallePage() {
           })),
         });
       } catch (err) {
+        if (!vigente) return;
         console.error('Error cargando préstamo:', err);
         setError(mensajeDeError(err, 'No se pudo cargar el préstamo'));
       } finally {
-        setLoading(false);
+        if (vigente) setLoading(false);
       }
     };
     fetchData();
-  }, [id]);
+    return () => { vigente = false; };
+  }, [id, revision]);
 
   if (loading) {
     return (
@@ -137,19 +144,14 @@ export default function PrestamoDetallePage() {
               </div>
             </div>
             
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Link
                 href={`/pagos/registrar/${prestamo.clienteId}`}
                 className="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-all text-sm shadow-sm hover:shadow-md hover:shadow-blue-600/20"
               >
                 Registrar Pago
               </Link>
-              <Link
-                href={`/prestamos/${id}/editar`}
-                className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-50 transition-all text-sm shadow-sm hover:shadow-md"
-              >
-                Editar Préstamo
-              </Link>
+              <BotonEditarDesdeExpediente id={id} texto="Editar préstamo" alGuardar={() => setRevision(actual => actual + 1)} />
             </div>
           </div>
         </div>

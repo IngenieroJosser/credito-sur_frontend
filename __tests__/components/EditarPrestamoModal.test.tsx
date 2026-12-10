@@ -5,8 +5,11 @@ import type { Prestamo } from '@/types/domain'
 import { FrecuenciaPago, TipoAmortizacion } from '@/types/enums'
 
 jest.mock('@/services/prestamos-service', () => ({
-  prestamosService: { obtenerPrestamoPorId: jest.fn(), simularEdicion: jest.fn(), actualizarPrestamo: jest.fn() },
+  prestamosService: { obtenerPrestamoPorId: jest.fn(), simularEdicion: jest.fn(), actualizarPrestamo: jest.fn(),
+    simularCorreccionArticuloHistorico: jest.fn(), confirmarCorreccionArticuloHistorico: jest.fn() },
 }))
+let rol = 'ADMIN'
+jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { rol } }) }))
 jest.mock('@/components/providers/NotificationProvider', () => ({
   useNotification: () => ({ showNotification: jest.fn() }),
 }))
@@ -30,8 +33,66 @@ const credito: Prestamo = {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  rol = 'ADMIN'
   obtener.mockResolvedValue(credito)
   guardar.mockResolvedValue(credito)
+})
+
+it.each(['ADMIN', 'SUPER_ADMINISTRADOR'])('corrige importes históricos desde el expediente como %s', async (rolActual) => {
+  rol = rolActual
+  obtener.mockResolvedValue({
+    ...credito, tipoPrestamo: 'ARTICULO', cargaHistoricaEn: '2026-10-10', cuotaInicial: 70000,
+    motivoBloqueoPlan: 'El crédito ya tiene pagos.',
+  })
+  const simularHistorico = jest.mocked(prestamosService.simularCorreccionArticuloHistorico)
+  const confirmarHistorico = jest.mocked(prestamosService.confirmarCorreccionArticuloHistorico)
+  const revision = {
+    huella: 'a'.repeat(64), estadoAnterior: 'EN_MORA', estadoNuevo: 'EN_MORA',
+    plan: {
+      antes: { precio: 370000, inicial: 70000, monto: 300000, saldo: 270000 },
+      despues: { precio: 300000, inicial: 50000, monto: 250000, saldo: 230000 },
+      abonadoHistoricoAntes: 10000, abonadoHistoricoDespues: 0, pagosPosterioresConservados: 20000,
+      cambios: [],
+    },
+  }
+  simularHistorico.mockResolvedValue(revision)
+  confirmarHistorico.mockResolvedValue(revision)
+  const refrescar = jest.fn()
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} onSuccess={refrescar} />)
+  const encabezado = await screen.findByText('Corregir importes del crédito histórico')
+  const seccion = within(encabezado.closest('details')!)
+  fireEvent.click(encabezado)
+  const botonSimular = seccion.getByRole('button', { name: 'Simular corrección' })
+  fireEvent.click(botonSimular)
+  expect(seccion.getByRole('alert')).toHaveTextContent('ingrese el importe')
+  expect(simularHistorico).not.toHaveBeenCalled()
+
+  fireEvent.change(seccion.getByLabelText('Precio de venta pactado (COP)'), { target: { value: '300000' } })
+  fireEvent.change(seccion.getByLabelText('Cuota inicial (COP)'), { target: { value: '50000' } })
+  fireEvent.change(seccion.getByLabelText(/Abonos históricos/), { target: { value: '0' } })
+  fireEvent.click(botonSimular)
+  const fila = await seccion.findByRole('row', { name: /Saldo pendiente/ })
+  expect(fila).toHaveTextContent(/270\.000.*230\.000/)
+  const botonConfirmar = seccion.getByRole('button', { name: 'Confirmar corrección' })
+  fireEvent.click(botonConfirmar)
+  expect(seccion.getByRole('alert')).toHaveTextContent('motivo')
+  expect(confirmarHistorico).not.toHaveBeenCalled()
+  fireEvent.change(seccion.getByLabelText('Motivo de la corrección'), { target: { value: 'Cotejo con la tarjeta física' } })
+  fireEvent.click(botonConfirmar)
+  await waitFor(() => expect(confirmarHistorico).toHaveBeenCalledWith(credito.id, {
+    precio: 300000, inicial: 50000, abonosPosterioresALaInicial: 0,
+    huella: revision.huella, motivo: 'Cotejo con la tarjeta física',
+  }))
+  await waitFor(() => expect(refrescar).toHaveBeenCalledTimes(1))
+  expect(guardar).not.toHaveBeenCalled()
+})
+
+it('no ofrece al coordinador la corrección administrativa de cartera', async () => {
+  rol = 'COORDINADOR'
+  obtener.mockResolvedValue({ ...credito, tipoPrestamo: 'ARTICULO', cargaHistoricaEn: '2026-10-10' })
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  await screen.findByText('Crédito de artículo')
+  expect(screen.queryByText('Corregir importes del crédito histórico')).not.toBeInTheDocument()
 })
 
 it('muestra primero los importes registrados y conserva la mora al simular y guardar', async () => {

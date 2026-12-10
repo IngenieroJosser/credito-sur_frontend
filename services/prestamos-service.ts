@@ -8,6 +8,40 @@ import { toBogotaDateTimeOffsetIso } from '@/lib/rutas-core'
 import type { PrestamoDelListado } from '@/types/domain'
 import type { PrestamoCreado } from '@/lib/creditos/prestamo-creado'
 
+export interface CondicionesArticuloHistorico {
+  precio: number
+  inicial: number
+  abonosPosterioresALaInicial: number
+}
+
+interface ImportesArticuloHistorico {
+  precio: number | null
+  inicial: number
+  monto: number
+  saldo: number
+}
+
+interface CuotaArticuloHistorico {
+  id: string
+  numero: number
+  monto: number
+  pagado: number
+}
+
+export interface RevisionArticuloHistorico {
+  huella: string
+  estadoAnterior: string
+  estadoNuevo: string
+  plan: {
+    antes: ImportesArticuloHistorico
+    despues: ImportesArticuloHistorico
+    abonadoHistoricoAntes: number
+    abonadoHistoricoDespues: number
+    pagosPosterioresConservados: number
+    cambios: { antes: CuotaArticuloHistorico; despues: CuotaArticuloHistorico }[]
+  }
+}
+
 const generarIdempotencyKey = (prefix: string) => {
   const random =
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -402,6 +436,16 @@ export const prestamosService = {
 
   async simularEdicion(id: string, cambios: CambiosPrestamo): Promise<SimulacionEdicionPrestamo> {
     return apiRequest('POST', `/loans/${id}/simular-edicion`, cambios)
+  },
+
+  async simularCorreccionArticuloHistorico(id: string, datos: CondicionesArticuloHistorico): Promise<RevisionArticuloHistorico> {
+    return apiRequest('POST', `/loans/${id}/correccion-articulo-historico/simular`, datos)
+  },
+
+  async confirmarCorreccionArticuloHistorico(
+    id: string, datos: CondicionesArticuloHistorico & { motivo: string; huella: string },
+  ): Promise<RevisionArticuloHistorico> {
+    return apiRequest('PATCH', `/loans/${id}/correccion-articulo-historico`, datos)
   },
 
   /**
