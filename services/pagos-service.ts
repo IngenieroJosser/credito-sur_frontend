@@ -348,11 +348,29 @@ export const pagosService = {
            comprobante?: File | null;
          };
 
+         /**
+          * La fecha efectiva se estampa AQUI, no al sincronizar.
+          *
+          * El payload encolado no llevaba `fechaPago`, asi que el servidor le
+          * ponia la del momento en que subio: un cobro del lunes sincronizado
+          * el miercoles quedaba con fecha del miercoles. Entraba en el recaudo
+          * del dia equivocado y, desde que el abono extraordinario decide por
+          * fecha efectiva cuales cuotas son exigibles, tambien cambiaba a que
+          * cuotas entra el dinero.
+          *
+          * El recibo optimista de abajo ya mostraba la hora real al cobrador;
+          * lo que faltaba era que el servidor viera la misma.
+          */
+         const cuerpoEncolado = {
+           ...(comprobante ? pagoSinArchivo : payload),
+           fechaPago: payload.fechaPago || toBogotaDateTimeOffsetIso(new Date()),
+         };
+
          await syncService.enqueueOperation(
            'pago',
            '/payments',
            'POST',
-           comprobante ? pagoSinArchivo : payload,
+           cuerpoEncolado,
            `Pago Offline $${payload.montoTotal}`,
            comprobante || undefined,
          );
