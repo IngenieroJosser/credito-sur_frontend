@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import CampoFecha from '@/components/ui/CampoFecha'
 import {
   AlertCircle,
   Banknote,
@@ -414,18 +415,23 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
 
           {puedeFechar && (
             <div>
-              <FieldLabel htmlFor={`${idFormulario}-fecha-efectiva`}>Fecha en que se recibió el dinero</FieldLabel>
+              <FieldLabel
+                id={`${idFormulario}-fecha-efectiva-etiqueta`}
+                htmlFor={`${idFormulario}-fecha-efectiva`}
+              >
+                Fecha en que se recibió el dinero
+              </FieldLabel>
               <p className="mb-2 text-xs font-bold text-slate-500">
                 Déjala en hoy si el dinero entró hoy. Cámbiala solo para registrar una operación de un día anterior.
               </p>
-              <input
+              <CampoFecha
                 id={`${idFormulario}-fecha-efectiva`}
-                type="date"
+                etiquetadoPor={`${idFormulario}-fecha-efectiva-etiqueta`}
                 className={cn(CAMPO, 'font-semibold')}
                 value={fechaEfectiva}
                 max={hoyBogota}
                 disabled={enviando}
-                onChange={(e) => { setFechaEfectiva(e.target.value); setErrorPago('') }}
+                onChange={(valor) => { setFechaEfectiva(valor); setErrorPago('') }}
               />
               {fechaEfectiva && fechaEfectiva !== hoyBogota && (
                 <p className="mt-2 text-sm font-bold text-amber-700">

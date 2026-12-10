@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import CampoFecha from '@/components/ui/CampoFecha'
 import {
   X,
   DollarSign,
@@ -291,7 +292,10 @@ export default function PagoModal({ visita, tipo, onClose, onConfirm, montoCuota
               {puedeFechar && (
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <FieldLabel htmlFor="pagomodal-fecha-efectiva">
+                    <FieldLabel
+                      id="pagomodal-fecha-efectiva-etiqueta"
+                      htmlFor="pagomodal-fecha-efectiva"
+                    >
                       Fecha en que se recibió el dinero
                     </FieldLabel>
                     <AyudaContextual
@@ -299,13 +303,13 @@ export default function PagoModal({ visita, tipo, onClose, onConfirm, montoCuota
                       texto="Déjala en hoy si el dinero entró hoy. Cámbiala solo cuando registres una operación de un día anterior: es la fecha que usan el recaudo del día y los reportes. La fecha en que lo tecleas queda guardada aparte para auditoría."
                     />
                   </div>
-                  <input
+                  <CampoFecha
                     id="pagomodal-fecha-efectiva"
-                    type="date"
+                    etiquetadoPor="pagomodal-fecha-efectiva-etiqueta"
                     value={fechaEfectiva}
                     max={hoyBogota}
-                    onChange={(event) => {
-                      setFechaEfectiva(event.target.value)
+                    onChange={(valor) => {
+                      setFechaEfectiva(valor)
                       setErrorMsg(null)
                     }}
                     className="w-full rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none transition-colors focus:border-primary"

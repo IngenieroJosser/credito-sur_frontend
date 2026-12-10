@@ -185,12 +185,38 @@ describe('la fecha en que se recibio el dinero', () => {
     ).not.toBeInTheDocument()
   })
 
+  /*
+   * El campo es `CampoFecha`, el calendario del proyecto: un boton que abre el
+   * mes. Aqui habia un `<input type="date">` nativo, que la centinela
+   * `sin-controles-nativos` destapo.
+   */
   it('se le ofrece al administrador, con hoy puesto y sin fechas futuras', async () => {
     entrarComo('ADMIN')
     await abrirConCredito()
     const campo = await screen.findByLabelText(/Fecha en que se recibió el dinero/)
-    expect(campo).toHaveAttribute('type', 'date')
-    expect(campo).toHaveAttribute('max', (campo as HTMLInputElement).value)
+
+    /*
+     * Sin fijar «hoy»: la suite no congela el reloj y una fecha escrita a mano
+     * se rompe al dia siguiente. Se compara contra el dia de Bogota de verdad,
+     * y lo que se exige es que mañana NO se pueda elegir.
+     */
+    const enPalabras = (fecha: Date) =>
+      new Intl.DateTimeFormat('es-CO', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'America/Bogota',
+      }).format(fecha)
+    const ahora = new Date()
+    const manana = new Date(ahora.getTime() + 86_400_000)
+
+    fireEvent.click(campo)
+    expect(
+      screen.getByRole('button', { name: enPalabras(ahora) }),
+    ).toBeEnabled()
+    expect(
+      screen.getByRole('button', { name: enPalabras(manana) }),
+    ).toBeDisabled()
   })
 
   it('no manda fecha cuando el dinero entró hoy', async () => {
@@ -206,7 +232,8 @@ describe('la fecha en que se recibio el dinero', () => {
     entrarComo('ADMIN')
     await abrirConCredito()
     const campo = await screen.findByLabelText(/Fecha en que se recibió el dinero/)
-    fireEvent.change(campo, { target: { value: '2026-12-08' } })
+    fireEvent.click(campo)
+    fireEvent.click(screen.getByRole('button', { name: '8 de diciembre de 2026' }))
     expect(screen.getByText(/Se registrará como recibido el 2026-12-08/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Registrar pago en efectivo' }))
     await waitFor(() => expect(registrar).toHaveBeenCalled())
