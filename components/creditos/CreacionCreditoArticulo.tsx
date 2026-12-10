@@ -75,7 +75,7 @@ export default function CreacionCreditoArticulo({
   const [articulosSeleccionados, setArticulosSeleccionados] = useState<ArticuloSeleccionado[]>([]);
   
   // Configuración del Crédito (Basado en número de pagos según Mock)
-  const [numeroCuotas, setNumeroCuotas] = useState<number>(12);
+  const [mesesPlan, setMesesPlan] = useState<number>(12);
 
   // Si llega initialClienteId, saltar automáticamente al paso 2 cuando se está en el paso 1
   React.useEffect(() => {
@@ -221,11 +221,11 @@ export default function CreacionCreditoArticulo({
   React.useEffect(() => {
     if (esContado) return;
     if (opcionesMesesDisponibles.length > 0) {
-      if (!opcionesMesesDisponibles.includes(numeroCuotas)) {
-        setNumeroCuotas(opcionesMesesDisponibles[0]);
+      if (!opcionesMesesDisponibles.includes(mesesPlan)) {
+        setMesesPlan(opcionesMesesDisponibles[0]);
       }
     }
-  }, [opcionesMesesDisponibles, numeroCuotas, esContado]);
+  }, [opcionesMesesDisponibles, mesesPlan, esContado]);
 
   const resumenFinanciero = useMemo(() => {
     const totalBase = articulosSeleccionados.reduce((sum, item) => sum + (item.precioBase * item.cantidad), 0);
@@ -247,7 +247,7 @@ export default function CreacionCreditoArticulo({
 
     const totalFinanciadoBruto = articulosSeleccionados.reduce((sum, item) => {
       if (!item.opcionesCuotas || item.opcionesCuotas.length === 0) return sum + (item.precioBase * item.cantidad);
-      const opcion = item.opcionesCuotas.find(o => o.numeroCuotas === numeroCuotas);
+      const opcion = item.opcionesCuotas.find(o => o.numeroCuotas === mesesPlan);
       const precioItemTotal = opcion ? opcion.precioTotal : (item.opcionesCuotas[0]?.precioTotal || item.precioBase); 
       return sum + (precioItemTotal * item.cantidad);
     }, 0);
@@ -259,7 +259,7 @@ export default function CreacionCreditoArticulo({
     else if (frecuenciaPago === FrecuenciaPago.SEMANAL) factorFrecuencia = 4;
     else if (frecuenciaPago === FrecuenciaPago.QUINCENAL) factorFrecuencia = 2;
 
-    const cuotasTotales = Math.ceil(numeroCuotas * factorFrecuencia);
+    const cuotasTotales = Math.ceil(mesesPlan * factorFrecuencia);
     // Mismo reparto que hace el backend: interes 0 (el recargo ya esta en el
     // precio del plan), cuota base truncada y la ultima absorbe el residuo. Antes
     // era `Math.ceil`, un peso mas que lo que se cobra en la mitad de los casos.
@@ -277,9 +277,9 @@ export default function CreacionCreditoArticulo({
       valorCuota,
       valorUltimaCuota,
       numeroCuotas: cuotasTotales,
-      meses: numeroCuotas
+      meses: mesesPlan
     };
-  }, [articulosSeleccionados, numeroCuotas, cuotaInicial, frecuenciaPago, esContado]);
+  }, [articulosSeleccionados, mesesPlan, cuotaInicial, frecuenciaPago, esContado]);
 
   const margenEstimado = useMemo(() => {
     const costoTotal = articulosSeleccionados.reduce((sum, item) => {
@@ -429,7 +429,7 @@ export default function CreacionCreditoArticulo({
        * paso 4 los nombra.
        */
       const articulo = articulosSeleccionados[0];
-      const opcionPlan = esContado ? null : articulo.opcionesCuotas.find(o => o.numeroCuotas === numeroCuotas);
+      const opcionPlan = esContado ? null : articulo.opcionesCuotas.find(o => o.numeroCuotas === mesesPlan);
       
       const payload = {
         clienteId: clienteId,
@@ -440,7 +440,7 @@ export default function CreacionCreditoArticulo({
         monto: resumenFinanciero.totalFinanciadoBruto,
         tasaInteres: esContado ? 0 : 0,
         tasaInteresMora: 2.0,
-        plazoMeses: esContado ? 1 : numeroCuotas,
+        plazoMeses: esContado ? 1 : mesesPlan,
         cantidadCuotas: esContado ? 1 : resumenFinanciero.numeroCuotas,
         frecuenciaPago: esContado ? FrecuenciaPago.MENSUAL : frecuenciaPago,
         fechaInicio: fechaInicio,
@@ -819,8 +819,8 @@ export default function CreacionCreditoArticulo({
                             <div className="space-y-2">
                               <label className="text-xs font-bold text-slate-700 uppercase">Plazo (Meses)</label>
                               <Selector
-                                value={String(numeroCuotas)}
-                                onChange={(v) => setNumeroCuotas(Number(v))}
+                                value={String(mesesPlan)}
+                                onChange={(v) => setMesesPlan(Number(v))}
                                 etiqueta="Número de cuotas"
                                 disabled={opcionesMesesDisponibles.length === 0}
                                 placeholder="Seleccione artículos primero"
@@ -997,7 +997,7 @@ export default function CreacionCreditoArticulo({
                               />
                               <span className="text-sm font-bold text-slate-500 lowercase">/ {frecuenciaPago.toLowerCase()}</span>
                            </div>
-                           <p className="text-xs font-bold text-blue-600 uppercase">{numeroCuotas} Cuotas en Total</p>
+                           <p className="text-xs font-bold text-blue-600 uppercase">{resumenFinanciero.numeroCuotas} Cuotas en Total</p>
                         </div>
                       </div>
                     </div>
