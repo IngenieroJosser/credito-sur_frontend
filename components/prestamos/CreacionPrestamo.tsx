@@ -174,7 +174,7 @@ const calcularCuotasYResumen = (form: FormularioPrestamo) => {
       fechaPago.setDate(fechaPago.getDate() + 7);
       if (fechaPago.getDay() === 0) fechaPago.setDate(fechaPago.getDate() - 1);
     } else if (form.frecuenciaPago === 'QUINCENAL') {
-      fechaPago.setDate(fechaPago.getDate() + 15);
+      fechaPago.setDate(fechaPago.getDate() + 14);
       if (fechaPago.getDay() === 0) fechaPago.setDate(fechaPago.getDate() - 1);
     } else { 
       fechaPago.setMonth(fechaPago.getMonth() + 1);
