@@ -1,6 +1,7 @@
 'use client';
 
 import { SkeletonDetalle } from '@/components/ui/Skeleton'
+import { codigoDeProducto } from '@/lib/prestamos/articulo-del-credito';
 
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
@@ -53,7 +54,11 @@ export default function PrestamoDetallePage() {
           estado: data.estado || 'ACTIVO',
           tipoPrestamo: typeof data.tipoPrestamo === 'string' ? data.tipoPrestamo : '',
           cuotaInicial: Number(data.cuotaInicial || 0),
-          producto: typeof data.producto === 'string' ? data.producto : (data.producto?.nombre || data.tipoPrestamo || 'Préstamo Personal'),
+          // Sin producto vinculado se caia en `tipoPrestamo`, o sea la palabra
+          // ARTICULO. El nombre historico vive en `articuloHistorico`.
+          producto: typeof data.producto === 'string' ? data.producto : (data.producto?.nombre || undefined),
+          productoCodigo: codigoDeProducto(data.producto),
+          articuloHistorico: data.articuloHistorico || undefined,
           // Aqui se leia `serie`, que no existe en ningun sitio del backend (ni columna
           // ni mencion) y para la que tampoco habia formulario donde escribirla. La fila
           // que la pintaba se quito de `DetallePrestamo.tsx`.

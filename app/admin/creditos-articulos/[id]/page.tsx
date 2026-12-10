@@ -1,6 +1,7 @@
 'use client';
 
 import { SkeletonDetalle } from '@/components/ui/Skeleton'
+import { codigoDeProducto } from '@/lib/prestamos/articulo-del-credito';
 
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
@@ -53,7 +54,9 @@ export default function CreditoDetallePage() {
           estado: data.estado || 'ACTIVO',
           tipoPrestamo: data.tipoPrestamo || 'ARTICULO',
           cuotaInicial: Number(data.cuotaInicial || 0),
-          producto: data.producto?.nombre || data.tipoPrestamo || 'Crédito Artículo',
+          producto: data.producto?.nombre || undefined,
+          productoCodigo: codigoDeProducto(data.producto),
+          articuloHistorico: data.articuloHistorico || undefined,
           garantia: data.garantia || 'Prenda sobre artículo',
           fotos: data.fotos || [],
           cuotas: cuotasData.map((c) => ({

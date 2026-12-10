@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { codigoDeProducto } from '@/lib/prestamos/articulo-del-credito';
 import type { CuotaOperativa } from '@/lib/types/cobranza'
 import { createPortal } from 'react-dom';
 import { X, Loader2, FileText } from 'lucide-react';
@@ -163,7 +164,8 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
           tipoAmortizacion: (data.tipoAmortizacion || 'INTERES_SIMPLE') as 'INTERES_SIMPLE' | 'FRANCESA',
           tipoPrestamo: (typeof data.tipoPrestamo === 'string' ? data.tipoPrestamo : '').toUpperCase(),
           cuotaInicial: amounts.cuotaInicial,
-          producto: typeof data.producto === 'string' ? data.producto : (data.producto?.nombre || data.tipoPrestamo || 'Préstamo'),
+          producto: typeof data.producto === 'string' ? data.producto : (data.producto?.nombre || undefined),
+          productoCodigo: codigoDeProducto(data.producto),
           articuloHistorico: data.articuloHistorico ?? undefined,
           soloPruebaHistorica: data.soloPruebaHistorica,
           // Aqui se leia `serie`, que no existe en ningun sitio del backend (ni columna
@@ -229,7 +231,9 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
               fechaVencimiento: offP.fechaFin || '',
               estado: offP.estado || 'ACTIVO',
               tipoAmortizacion: 'INTERES_SIMPLE',
-              producto: offP.tipoPrestamo || 'Préstamo',
+              // La copia offline no trae el nombre del articulo; dejarlo vacio
+              // ensena solo el tipo, no la palabra ARTICULO.
+              producto: undefined,
               garantia: '',
               fotos: [],
               cuotas: offCuotas.map((c) => ({

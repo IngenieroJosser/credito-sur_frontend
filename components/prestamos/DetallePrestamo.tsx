@@ -7,6 +7,11 @@ import ClientePortalModal from '@/components/cliente/ClientePortalModal';
 import { getBogotaDateKey, normalizeDateKey } from '@/lib/rutas-core'
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import {
+  describirArticuloDelCredito,
+  tituloDelCredito,
+  type ArticuloHistoricoDelCredito,
+} from '@/lib/prestamos/articulo-del-credito'
 // imports de permiso/servicios de mora removidos: la asignación se hace en Cuentas en Mora
 
 const formatDate = (dateStr: string | undefined | null): string => {
@@ -68,7 +73,9 @@ export interface PrestamoDetalle {
   tipoPrestamo?: 'EFECTIVO' | 'ARTICULO' | string;
   cuotaInicial?: number;
   producto?: string;
-  articuloHistorico?: { referencia: string; codigoOrigen: string | null; descripcion: string | null };
+  /** Codigo comercial del articulo, cuando la pantalla lo recibio. */
+  productoCodigo?: string | null;
+  articuloHistorico?: ArticuloHistoricoDelCredito | null;
   soloPruebaHistorica?: boolean;
   productoInfo?: {
     marca?: string;
@@ -123,6 +130,14 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
   const isArticle = prestamo.tipoPrestamo?.toUpperCase() === 'ARTICULO';
   const cuotaInicialNum = Number(prestamo.cuotaInicial || 0);
   const valorArticuloTotal = isArticle ? Number(prestamo.montoPrestamo || 0) + cuotaInicialNum : Number(prestamo.montoPrestamo || 0);
+
+  // La cabecera nombra el articulo financiado; sin el, el expediente de un
+  // televisor y el de una nevera se leen igual.
+  const articuloDelCredito = describirArticuloDelCredito({
+    producto: prestamo.producto,
+    productoCodigo: prestamo.productoCodigo,
+    articuloHistorico: prestamo.articuloHistorico,
+  });
 
   const getEstadoColor = (estado: string) => {
     switch (estado) {
@@ -372,7 +387,12 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                 </div>
                 <div>
                    <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-1">
-                     {isArticle ? 'Crédito de Artículo' : 'Préstamo de Efectivo'}
+                     {tituloDelCredito(isArticle, articuloDelCredito)}
+                     {isArticle && articuloDelCredito.codigo && (
+                       <span className="ml-2 font-bold text-slate-400 normal-case tracking-normal">
+                         Código {articuloDelCredito.codigo}
+                       </span>
+                     )}
                    </h3>
                    <button onClick={() => setShowClienteModal(true)} className="group flex items-center gap-2 text-left">
                      <h2 className="text-2xl md:text-3xl font-black text-slate-900 group-hover:text-blue-600 transition-colors">
