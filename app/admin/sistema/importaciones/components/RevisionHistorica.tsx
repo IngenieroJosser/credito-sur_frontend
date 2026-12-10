@@ -17,7 +17,9 @@ const CAMPOS_CONFIRMACION = new Set(['identidad_distinta', 'sin_ajustes', 'verif
 const CAMPOS_REFERENCIA = new Set(['cliente_ref', 'articulo_ref', 'consolidar_cliente']);
 const RUBROS = [
   ['precio', 'Precio pactado'], ['inicial', 'Cuota inicial'], ['financiado', 'Financiado'],
-  ['total', 'Total contractual'], ['cuota', 'Valor de la cuota'], ['abonado', 'Total abonado'], ['saldo', 'Saldo pendiente'],
+  ['total', 'Total contractual'], ['cuota', 'Valor de la cuota'], ['abonado', 'Abonado informado'],
+  ['saldo', 'Saldo si el abono no incluye la inicial'],
+  ['saldoSiIncluyeInicial', 'Saldo si el abono incluye la inicial'],
 ] as const;
 const TITULOS: Record<string, string> = {
   interpretacion_monto: 'Interpretación del monto', cuotas: 'Cantidad de cuotas',
