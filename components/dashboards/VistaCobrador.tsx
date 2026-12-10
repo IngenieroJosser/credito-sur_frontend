@@ -2444,6 +2444,8 @@ const VistaCobrador = () => {
           cobradorId: rutaActual?.cobradorId || visitaSnapshot?.cobradorId || userSession?.id || '',
 
           tipoRegistro: contexto?.tipoRegistro || (esAbonoSnapshot ? 'ABONO' : 'PAGO'),
+          // El cobrador no elige esta fecha; viaja si la puso otro rol.
+          fechaPago: contexto?.fechaPago,
 
           rutaId: esCierrePendiente ? contextoRegularizacionSnapshot?.rutaId : undefined,
 

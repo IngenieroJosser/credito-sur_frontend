@@ -1673,6 +1673,8 @@ const handleRegistrarPago = useCallback(async (
         cobradorId: cobradorResponsableId,
 
         tipoRegistro: contexto?.tipoRegistro || (esAbono ? 'ABONO' : 'PAGO'),
+        // El dia en que se recibio el dinero, si quien registra lo cambio.
+        fechaPago: contexto?.fechaPago,
 
         rutaId: rutaIdFinal,
 

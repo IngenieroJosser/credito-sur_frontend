@@ -1802,6 +1802,8 @@ Qué visitas se ven
                 metodoPago: metodo,
                 comprobante: comprobante,
                 tipoRegistro: contexto?.tipoRegistro || pagoActual.tipo,
+                // El dia en que se recibio el dinero, si quien registra lo cambio.
+                fechaPago: contexto?.fechaPago,
                 rutaId: esCierrePendiente ? contextoRegularizacionSnapshot?.rutaId : undefined,
                 cuotaId: cuotaIdFinal,
                 cuotaNumeroEsperada: cuotaNumeroFinal,

@@ -150,3 +150,66 @@ it('ante un error de red muestra el error —no el éxito— y reintenta con la 
   expect(primera).toBe(segunda)
   expect(await screen.findByText('Abono registrado')).toBeInTheDocument()
 })
+
+/**
+ * La fecha efectiva: el dia en que se recibio el dinero.
+ *
+ * En Credisur hay operaciones que se hacen un dia y se registran al siguiente,
+ * y hasta ahora no habia forma de decirlo: el pago quedaba con la fecha del
+ * momento en que se tecleaba. Esa fecha es la que usan el recaudo del dia y los
+ * reportes, y desde que el abono extraordinario decide por fecha efectiva cuales
+ * cuotas son exigibles, tambien decide a que cuotas entra el dinero.
+ *
+ * El campo solo se le ofrece a quien puede elegirla, y solo viaja al servidor
+ * cuando de verdad es otro dia: el camino normal sigue sin mandar fecha.
+ */
+describe('la fecha en que se recibio el dinero', () => {
+  const entrarComo = (rol: string) =>
+    window.localStorage.setItem('user', JSON.stringify({ id: 'u1', rol }))
+
+  afterEach(() => window.localStorage.clear())
+
+  const abrirConCredito = async () => {
+    consultar.mockResolvedValue(unaPagina([prestamo('PRES-900', 'ACTIVO')]))
+    registrar.mockResolvedValueOnce({ esOffline: true } as Awaited<ReturnType<typeof registrar>>)
+    render(<PagoOficinaModal cliente={cliente} onClose={jest.fn()} />)
+    const selector = await screen.findByRole('combobox', { name: 'Crédito' })
+    await waitFor(() => expect(selector).toHaveTextContent('PRES-900'))
+  }
+
+  it('no se le ofrece al cobrador', async () => {
+    entrarComo('COBRADOR')
+    await abrirConCredito()
+    expect(
+      screen.queryByLabelText(/Fecha en que se recibió el dinero/),
+    ).not.toBeInTheDocument()
+  })
+
+  it('se le ofrece al administrador, con hoy puesto y sin fechas futuras', async () => {
+    entrarComo('ADMIN')
+    await abrirConCredito()
+    const campo = await screen.findByLabelText(/Fecha en que se recibió el dinero/)
+    expect(campo).toHaveAttribute('type', 'date')
+    expect(campo).toHaveAttribute('max', (campo as HTMLInputElement).value)
+  })
+
+  it('no manda fecha cuando el dinero entró hoy', async () => {
+    entrarComo('ADMIN')
+    await abrirConCredito()
+    await screen.findByLabelText(/Fecha en que se recibió el dinero/)
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pago en efectivo' }))
+    await waitFor(() => expect(registrar).toHaveBeenCalled())
+    expect(registrar.mock.calls[0][0].fechaPago).toBeUndefined()
+  })
+
+  it('manda la fecha de ayer y lo avisa en pantalla', async () => {
+    entrarComo('ADMIN')
+    await abrirConCredito()
+    const campo = await screen.findByLabelText(/Fecha en que se recibió el dinero/)
+    fireEvent.change(campo, { target: { value: '2026-12-08' } })
+    expect(screen.getByText(/Se registrará como recibido el 2026-12-08/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pago en efectivo' }))
+    await waitFor(() => expect(registrar).toHaveBeenCalled())
+    expect(registrar.mock.calls[0][0].fechaPago).toBe('2026-12-08')
+  })
+})

@@ -16,11 +16,20 @@ import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
 import Tooltip from '@/components/ui/Tooltip'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
+import { useHoyBogota } from '@/hooks/use-hoy-bogota'
+import { usePuedeElegirFechaEfectiva } from '@/hooks/use-puede-elegir-fecha-efectiva'
 
 const MONTO_MINIMO_ABONO_COP = 1000
 
 export interface PagoConfirmContext {
   tipoRegistro: 'PAGO' | 'ABONO'
+  /**
+   * El día en que se recibió el dinero, cuando no es hoy. Solo lo manda quien
+   * puede elegirlo (`puedeElegirFechaEfectiva`); si va vacío, el servidor pone
+   * la de hoy. Es la fecha que usan los reportes y la que decide qué cuotas
+   * eran exigibles, distinta de `creadoEn`, que queda para auditoría.
+   */
+  fechaPago?: string
   cuotaNumeroEsperada?: number
   montoCuotaEsperado: number
   cuotaId?: string
@@ -69,6 +78,15 @@ export default function PagoModal({ visita, tipo, onClose, onConfirm, montoCuota
   const [comprobanteTransferenciaPreviewUrl, setComprobanteTransferenciaPreviewUrl] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const hoyBogota = useHoyBogota()
+  const puedeFechar = usePuedeElegirFechaEfectiva()
+  const [fechaEfectiva, setFechaEfectiva] = useState(hoyBogota)
+  // El día cambia a medianoche sin recargar: si la persona dejó el modal
+  // abierto, la fecha por defecto tiene que acompañar.
+  useEffect(() => {
+    setFechaEfectiva((actual) => (actual === '' ? hoyBogota : actual))
+  }, [hoyBogota])
 
   // Para un PAGO el monto viene prellenado con la cuota esperada, asi que "hay
   // datos" no es "el campo tiene algo": es que la persona haya cambiado algo
@@ -151,6 +169,12 @@ export default function PagoModal({ visita, tipo, onClose, onConfirm, montoCuota
         notas:
           metodoPago === MetodoPago.TRANSFERENCIA
             ? notasTransferencia.trim() || undefined
+            : undefined,
+        // Solo viaja si de verdad es otro día: así el camino normal sigue
+        // dejando que el servidor ponga la fecha, como hasta ahora.
+        fechaPago:
+          puedeFechar && fechaEfectiva && fechaEfectiva !== hoyBogota
+            ? fechaEfectiva
             : undefined,
       })
     } catch (error) {
@@ -263,6 +287,36 @@ export default function PagoModal({ visita, tipo, onClose, onConfirm, montoCuota
                   />
                 </div>
               </div>
+
+              {puedeFechar && (
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <FieldLabel htmlFor="pagomodal-fecha-efectiva">
+                      Fecha en que se recibió el dinero
+                    </FieldLabel>
+                    <AyudaContextual
+                      de="la fecha en que se recibió el dinero"
+                      texto="Déjala en hoy si el dinero entró hoy. Cámbiala solo cuando registres una operación de un día anterior: es la fecha que usan el recaudo del día y los reportes. La fecha en que lo tecleas queda guardada aparte para auditoría."
+                    />
+                  </div>
+                  <input
+                    id="pagomodal-fecha-efectiva"
+                    type="date"
+                    value={fechaEfectiva}
+                    max={hoyBogota}
+                    onChange={(event) => {
+                      setFechaEfectiva(event.target.value)
+                      setErrorMsg(null)
+                    }}
+                    className="w-full rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none transition-colors focus:border-primary"
+                  />
+                  {fechaEfectiva && fechaEfectiva !== hoyBogota && (
+                    <p className="mt-2 text-xs font-bold text-amber-700">
+                      Se registrará como recibido el {fechaEfectiva}, no hoy.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {errorMsg && (
                 <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">
