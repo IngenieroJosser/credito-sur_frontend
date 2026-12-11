@@ -81,11 +81,12 @@ export const exportService = {
    */
   async exportLoans(
     format: 'excel' | 'pdf',
-    filters: { estado?: string; ruta?: string; search?: string } = {},
+    filters: { estado?: string; ruta?: string; search?: string; frecuencia?: string } = {},
   ): Promise<void> {
     const params: Record<string, string> = { format };
     if (filters.estado && filters.estado !== 'todos') params.estado = filters.estado;
     if (filters.ruta && filters.ruta !== 'todas') params.ruta = filters.ruta;
+    if (filters.frecuencia && filters.frecuencia !== 'todos') params.frecuencia = filters.frecuencia;
     if (filters.search) params.search = filters.search;
 
     const ext = format === 'excel' ? 'xlsx' : 'pdf';
@@ -275,12 +276,13 @@ export const exportService = {
    */
   async exportClientes(
     format: 'excel' | 'pdf',
-    filters: { nivelRiesgo?: string; ruta?: string; search?: string } = {},
+    filters: { nivelRiesgo?: string; ruta?: string; search?: string; frecuencia?: string } = {},
   ): Promise<void> {
     const params: Record<string, string> = { format };
     if (filters.nivelRiesgo && filters.nivelRiesgo !== 'all') params.nivelRiesgo = filters.nivelRiesgo;
     if (filters.ruta) params.ruta = filters.ruta;
     if (filters.search) params.search = filters.search;
+    if (filters.frecuencia && filters.frecuencia !== 'all') params.frecuencia = filters.frecuencia;
     const ext = format === 'excel' ? 'xlsx' : 'pdf';
     await this.downloadFile('clients/export', params, `clientes.${ext}`);
   },

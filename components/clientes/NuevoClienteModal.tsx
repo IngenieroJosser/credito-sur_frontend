@@ -307,7 +307,7 @@ export default function NuevoClienteModal({
       referencia2Nombre: formulario.referencia2Nombre || undefined,
       referencia2Telefono: formulario.referencia2Telefono || undefined,
       enListaNegra: formulario.enListaNegra,
-      creadoPorId: currentUser?.id || undefined,
+      creadoPorId: esEdicion ? undefined : currentUser?.id || undefined,
     }
 
     if (archivos.length > 0) {

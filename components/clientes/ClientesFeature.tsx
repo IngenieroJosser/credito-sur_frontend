@@ -41,6 +41,7 @@ import {
   AlertTriangle,
   Trash2,
   Calendar,
+  CalendarClock,
   Clock,
   Banknote,
 } from 'lucide-react'
@@ -279,7 +280,7 @@ export default function ClientesFeature({
    * en el backend (filtran por diasMora de cada fila) y siguen aplicándose
    * en local sobre lo que el backend devolvió.
    */
-  const refetch = useCallback(async (filtrosRemotos?: { search?: string; ruta?: string | null; nivelRiesgo?: string; bandaMora?: string }) => {
+  const refetch = useCallback(async (filtrosRemotos?: { search?: string; ruta?: string | null; nivelRiesgo?: string; bandaMora?: string; frecuencia?: string }) => {
     // Solo se muestra el esqueleto si no hay nada en pantalla; en un refresco de
     // fondo con datos ya visibles haria parpadear la tabla.
     setClientes((actuales) => {
@@ -292,6 +293,7 @@ export default function ClientesFeature({
         ruta: filtrosRemotos?.ruta || undefined,
         nivelRiesgo: filtrosRemotos?.nivelRiesgo || undefined,
         bandaMora: filtrosRemotos?.bandaMora || undefined,
+        frecuencia: filtrosRemotos?.frecuencia || undefined,
       })
       // Una respuesta vacia es una respuesta valida: puede que de verdad no haya
       // clientes. Antes se exigia length > 0 y al borrarlos todos se caia al
@@ -389,6 +391,13 @@ export default function ClientesFeature({
     defaultFilterEstado,
   )
   const [filterRuta, setFilterRuta] = useState<string | null>(null)
+  /**
+   * Frecuencia de pago de sus créditos. Viaja al backend igual que la ruta y
+   * el estado: el filtro se resuelve en SQL con un `prestamos.some`, así que
+   * un cliente con varios créditos aparece una sola vez en cuanto uno de
+   * ellos coincide, y los conteos y la paginación quedan coherentes.
+   */
+  const [filterFrecuencia, setFilterFrecuencia] = useState<string>('all')
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
 
@@ -436,6 +445,7 @@ export default function ClientesFeature({
     ruta: null as string | null,
     nivelRiesgo: '',
     bandaMora: '',
+    frecuencia: '',
   })
 
   useEffect(() => {
@@ -444,8 +454,9 @@ export default function ClientesFeature({
       ruta: filterRuta,
       nivelRiesgo: riesgoRemoto,
       bandaMora: bandaRemota,
+      frecuencia: filterFrecuencia === 'all' ? '' : filterFrecuencia,
     }
-  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota])
+  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota, filterFrecuencia])
 
   const refrescarEnSegundoPlano = useCallback(() => {
     const f = filtrosVigentes.current
@@ -454,6 +465,7 @@ export default function ClientesFeature({
       ruta: f.ruta || undefined,
       nivelRiesgo: f.nivelRiesgo || undefined,
       bandaMora: f.bandaMora || undefined,
+      frecuencia: f.frecuencia || undefined,
     })
   }, [refetch])
 
@@ -482,10 +494,11 @@ export default function ClientesFeature({
         ruta: filterRuta || undefined,
         nivelRiesgo: riesgoRemoto || undefined,
         bandaMora: bandaRemota || undefined,
+        frecuencia: filterFrecuencia !== 'all' ? filterFrecuencia : undefined,
       })
     }, 300)
     return () => clearTimeout(timer)
-  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota, refetch])
+  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota, filterFrecuencia, refetch])
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [clientToDelete, setClientToDelete] = useState<Cliente | null>(null)
@@ -811,6 +824,7 @@ export default function ClientesFeature({
                 nivelRiesgo: filterRiesgo === 'LISTA_NEGRA' ? filterRiesgo : undefined,
                 ruta: filterRuta || undefined,
                 search: searchTerm || undefined,
+                frecuencia: filterFrecuencia !== 'all' ? filterFrecuencia : undefined,
               })
             }
             onExportPDF={() =>
@@ -818,6 +832,7 @@ export default function ClientesFeature({
                 nivelRiesgo: filterRiesgo === 'LISTA_NEGRA' ? filterRiesgo : undefined,
                 ruta: filterRuta || undefined,
                 search: searchTerm || undefined,
+                frecuencia: filterFrecuencia !== 'all' ? filterFrecuencia : undefined,
               })
             }
               label="Exportar Clientes"
@@ -944,6 +959,24 @@ export default function ClientesFeature({
             layout="wrap"
             showAllOption={true}
             hideLabel={true}
+          />
+
+          <GrupoDeFiltros
+            sinMarco
+            nombre="Frecuencia"
+            icono={<CalendarClock className="h-3.5 w-3.5" />}
+            valor={filterFrecuencia}
+            onChange={(v) => {
+              setFilterFrecuencia(v)
+              setCurrentPage(1)
+            }}
+            opciones={[
+              { id: 'all', label: 'Todas' },
+              { id: 'DIARIO', label: 'Diario' },
+              { id: 'SEMANAL', label: 'Semanal' },
+              { id: 'QUINCENAL', label: 'Quincenal' },
+              { id: 'MENSUAL', label: 'Mensual' },
+            ]}
           />
         </BarraDeFiltros>
 

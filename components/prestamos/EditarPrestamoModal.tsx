@@ -2,15 +2,15 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, Banknote, CalendarDays, Calculator, Loader2, Package, Save, SlidersHorizontal, UserRound } from 'lucide-react'
+import { AlertCircle, Banknote, CalendarDays, Calculator, ChevronRight, Loader2, Package, Save, SlidersHorizontal, UserRound } from 'lucide-react'
 import { useNotification } from '@/components/providers/NotificationProvider'
 import { useNotificaciones } from '@/components/providers/NotificacionesProvider'
+import { CampoFecha } from '@/components/ui/CampoFecha'
 import FieldLabel from '@/components/ui/FieldLabel'
 import TipoCreditoIndicador from '@/components/creditos/TipoCreditoIndicador'
 import { Selector } from '@/components/ui/Selector'
 import { Skeleton, SkeletonTexto } from '@/components/ui/Skeleton'
 import CabeceraModal from '@/components/ui/CabeceraModal'
-import CorreccionArticuloHistorico from './CorreccionArticuloHistorico'
 import { useAuth } from '@/hooks/useAuth'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { etiquetaTipoInteres, OPCIONES_TIPO_INTERES, tipoInteresRegistrado } from '@/lib/creditos/tipos-interes'
@@ -20,7 +20,8 @@ import { normalizeDateKey } from '@/lib/rutas-core'
 import { BARRA_DE_ARRASTRE, CUERPO_HOJA_MODAL, FONDO_HOJA_MODAL, PANEL_HOJA_MODAL, PIE_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 import { cn, formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
 import { articulosService, type OpcionCuotas } from '@/services/articulos-service'
-import { prestamosService, type CambiosPrestamo, type SimulacionEdicionPrestamo } from '@/services/prestamos-service'
+import { prestamosService, type CambiosPlanAdministrativo, type CondicionesArticuloHistorico,
+  type SimulacionEdicionPrestamo, type TipoCambioPlan } from '@/services/prestamos-service'
 import type { Cuota, Prestamo } from '@/types/domain'
 import { TipoAmortizacion } from '@/types/enums'
 
@@ -45,6 +46,11 @@ const estados = {
 const campo = 'min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 disabled:bg-slate-50 disabled:text-slate-600'
 const boton = 'min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50'
 const campoCambiado = 'border-blue-400 bg-blue-50/60'
+const pesosEditables = /^[\d.]*$/
+
+function importeEditado(valor: string) {
+  return pesosEditables.test(valor) ? formatCOPInputValue(valor) : valor
+}
 const tonosEstado = {
   ACTIVO: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   EN_MORA: 'border-rose-200 bg-rose-50 text-rose-800',
@@ -76,6 +82,11 @@ type Borrador = {
   frecuencia: string
   tipo: TipoAmortizacion | ''
   notas: string
+  precio: string
+  abonos: string
+  inicio: string
+  primerCobro: string
+  primeraFutura: string
 }
 
 function numeroDePlazo(texto?: string): number {
@@ -96,25 +107,39 @@ function datosIniciales(prestamo: Prestamo): Borrador {
     frecuencia: prestamo.frecuenciaPago || '',
     tipo,
     notas: prestamo.notas ?? '',
+    precio: prestamo.precioVentaArticulo != null && Number.isSafeInteger(Number(prestamo.precioVentaArticulo))
+      ? formatCOPInputValue(String(Number(prestamo.precioVentaArticulo))) : '',
+    abonos: '',
+    inicio: normalizeDateKey(prestamo.fechaInicio),
+    primerCobro: normalizeDateKey(prestamo.fechaPrimerCobro ?? prestamo.cuotas?.[0]?.fechaVencimiento),
+    primeraFutura: '',
   }
 }
 
 type Carga = { credito: Prestamo; opciones: OpcionCuotas[] }
 type Resultado = { clave: string; plan: SimulacionEdicionPrestamo } | { clave: string; error: string }
+type Peticion = { modo: 'articulo'; datos: CondicionesArticuloHistorico }
+  | { modo: 'administrativo' | 'ordinario'; datos: CambiosPlanAdministrativo }
 
-function condicionesEditadas(actual: Borrador, original: Borrador, esArticulo: boolean): CambiosPrestamo {
-  const cambios: CambiosPrestamo = {}
-  if (actual.capital !== original.capital) cambios.monto = parseCOPInputToNumber(actual.capital)
+function condicionesEditadas(actual: Borrador, original: Borrador, esArticulo: boolean, admin: boolean): CambiosPlanAdministrativo {
+  const cambios: CambiosPlanAdministrativo = {}
+  if ((!esArticulo || !admin) && actual.capital !== original.capital) cambios.monto = parseCOPInputToNumber(actual.capital)
   if (actual.cuotas !== original.cuotas) cambios.cantidadCuotas = Number(actual.cuotas)
   if (numeroDePlazo(actual.plazo) !== numeroDePlazo(original.plazo)) cambios.plazoMeses = numeroDePlazo(actual.plazo)
   if (actual.frecuencia !== original.frecuencia) cambios.frecuenciaPago = actual.frecuencia
   if (esArticulo && actual.inicial !== original.inicial) cambios.cuotaInicial = parseCOPInputToNumber(actual.inicial)
   if (!esArticulo && Number(actual.tasa) !== Number(original.tasa)) cambios.tasaInteres = Number(actual.tasa)
   if (!esArticulo && actual.tipo !== original.tipo && actual.tipo) cambios.tipoAmortizacion = actual.tipo
+  if (admin) {
+    if (esArticulo && actual.precio !== original.precio) cambios.precioPactado = String(parseCOPInputToNumber(actual.precio))
+    if (actual.inicio !== original.inicio) cambios.fechaInicio = actual.inicio
+    if (actual.primerCobro !== original.primerCobro) cambios.fechaPrimerCobro = actual.primerCobro
+    if (actual.primeraFutura) cambios.fechaSiguienteCuota = actual.primeraFutura
+  }
   return cambios
 }
 
-function valorAnterior(actual: number | null | undefined, registrado: number | null | undefined) {
+function valorAnterior(actual: number | null | undefined, registrado: number | string | null | undefined) {
   if (registrado == null || !Number.isFinite(Number(registrado))) return undefined
   return actual == null || Number(actual) !== Number(registrado) ? formatoNumero(registrado) : undefined
 }
@@ -147,6 +172,9 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const [intentoSimular, setIntentoSimular] = useState(0)
   const [verPlanCompleto, setVerPlanCompleto] = useState(false)
   const [verRegistrado, setVerRegistrado] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [tipoCambio, setTipoCambio] = useState<TipoCambioPlan>('CORRECCION')
+  const motivoRef = useRef<HTMLTextAreaElement>(null)
   const guardandoRef = useRef(false)
   const cerrar = () => { if (!guardandoRef.current) onClose() }
   const { contenedorRef, propsDialogo, capa } = useModalDialog({ onClose: cerrar })
@@ -185,14 +213,24 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const tipoCredito = resolverTipoCreditoDeEntidad(credito)
   const esArticulo = tipoCredito === 'ARTICULO'
   const bloqueo = credito?.motivoBloqueoPlan
-  const cambios = useMemo(() => borrador && original && !bloqueo
-    ? condicionesEditadas(borrador, original, esArticulo) : {}, [borrador, original, bloqueo, esArticulo])
+  const admin = user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR'
+  const estadoCerrado = credito?.estado === 'PAGADO' || credito?.estado === 'PERDIDA' || credito?.estado === 'INCUMPLIDO'
+  const bloqueado = estadoCerrado || Boolean(bloqueo && !admin)
+  const articuloHistorico = admin && esArticulo && Boolean(credito?.cargaHistoricaEn)
+  const cambios = useMemo(() => borrador && original && !bloqueado
+    ? condicionesEditadas(borrador, original, esArticulo, admin) : {}, [borrador, original, bloqueado, esArticulo, admin])
   const { cuotaInicial: nuevaInicial, ...cambiosCalendario } = cambios
-  const cambiaCalendario = Object.keys(cambiosCalendario).length > 0
-  const cambiaNotas = Boolean(borrador && original && borrador.notas !== original.notas)
+  const corrigeImportes = articuloHistorico && !bloqueado &&
+    Boolean(cambios.precioPactado !== undefined || nuevaInicial !== undefined || borrador?.abonos)
+  const cambiaCalendario = Object.keys(cambiosCalendario).length > 0 || corrigeImportes || (admin && nuevaInicial !== undefined)
+  const puedeEditarNotas = admin || !bloqueo
+  const cambiaNotas = Boolean(puedeEditarNotas && borrador && original && borrador.notas !== original.notas)
   const hayCambios = cambiaCalendario || nuevaInicial !== undefined || cambiaNotas
   const validarCondiciones = Boolean(borrador && cambiaCalendario)
-  const capital = parseCOPInputToNumber(borrador?.capital ?? '')
+  const precioPactado = parseCOPInputToNumber(borrador?.precio ?? '')
+  const inicialCapturada = parseCOPInputToNumber(borrador?.inicial ?? '')
+  const editaPrecio = cambios.precioPactado !== undefined || nuevaInicial !== undefined && admin
+  const capital = editaPrecio && esArticulo ? precioPactado - inicialCapturada : parseCOPInputToNumber(borrador?.capital ?? '')
   const capitalValido = !validarCondiciones || (Number.isSafeInteger(capital) && capital > 0)
   const cantidadCuotas = Number(borrador?.cuotas)
   const cuotasValidas = !validarCondiciones || (Number.isInteger(cantidadCuotas) && cantidadCuotas >= 1 && cantidadCuotas <= 1000)
@@ -200,16 +238,47 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const plazoValido = !validarCondiciones || (Number.isFinite(plazo) && plazo >= 1 &&
     (esArticulo ? Number.isSafeInteger(plazo) : /^\d+([,.]\d{1,2})?$/.test(borrador?.plazo ?? '')))
   const tasaValida = !validarCondiciones || esArticulo || (Boolean(borrador?.tasa) && Number.isFinite(Number(borrador?.tasa)))
-  const errorParametros = !capitalValido || !cuotasValidas || !plazoValido || !tasaValida
-  const solicitud = cambiaCalendario && !errorParametros
-    ? JSON.stringify({ ...cambiosCalendario, version: credito?.version }) : ''
+  const { precioPactado: _precioCambio, ...calendarioArticulo } = cambiosCalendario
+  const faltaImporte = (corrigeImportes && (!borrador?.abonos || !borrador.inicial || !borrador.precio)) ||
+    (editaPrecio && admin && (!borrador?.precio || !borrador.inicial))
+  const fechaVacia = Object.entries(cambiosCalendario).some(([k, valor]) => k.startsWith('fecha') && !valor)
+  const importeInvalido = Boolean(borrador && cambiaCalendario && [
+    esArticulo && admin ? borrador.precio : borrador.capital, ...(esArticulo ? [borrador.inicial, borrador.abonos] : []),
+  ].some(i => !pesosEditables.test(i)))
+  const errorParametros = !capitalValido || !cuotasValidas || !plazoValido || !tasaValida || faltaImporte || fechaVacia || importeInvalido
+  const notasEditadas = cambiaNotas && borrador ? { notas: borrador.notas } : {}
+  const peticion: Peticion | null = !cambiaCalendario || errorParametros ? null
+    : corrigeImportes ? { modo: 'articulo', datos: { precio: precioPactado, inicial: inicialCapturada,
+      abonosPosterioresALaInicial: parseCOPInputToNumber(borrador!.abonos), version: credito?.version, ...notasEditadas,
+      ...(Object.keys(calendarioArticulo).length > 0 ? { calendario: calendarioArticulo } : {}),
+    } }
+    : { modo: admin ? 'administrativo' : 'ordinario', datos: {
+      ...(admin ? { ...cambios, ...notasEditadas } : cambiosCalendario), version: credito?.version,
+    } }
+  const solicitud = peticion ? JSON.stringify(peticion) : ''
   const clave = solicitud && `${id}:${intentoSimular}:${solicitud}`
 
   useEffect(() => {
     if (!solicitud) return
     let vigente = true
     const timeout = setTimeout(() => {
-      void prestamosService.simularEdicion(id, JSON.parse(solicitud) as CambiosPrestamo)
+      const entrada = JSON.parse(solicitud) as Peticion
+      const simulacion = entrada.modo === 'articulo'
+        ? prestamosService.simularCorreccionArticuloHistorico(id, entrada.datos).then(({ huella, plan, propuestaCalendario, estadoNuevo }) => ({
+          huella, totalFinal: plan.despues.monto, interesTotal: 0, saldoPendiente: plan.despues.saldo,
+          pagado: plan.despues.pagado, plazoInteresMeses: null,
+          abonosHistoricos: plan.abonadoHistoricoDespues,
+          pagosPosteriores: plan.pagosPosterioresConservados,
+          estadoPropuesto: estadoNuevo,
+          cuotaProyectada: propuestaCalendario?.futuras[0]?.monto ?? plan.cambios[0]?.despues.monto ?? null,
+          cuotasConservadas: propuestaCalendario?.conservadas,
+          cuotas: [...plan.cambios.slice(0, propuestaCalendario?.conservadas ?? plan.cambios.length).map(({ despues: c }) => ({
+            numeroCuota: c.numero, fechaVencimiento: c.vence, monto: c.monto, montoCapital: c.monto, montoInteres: 0, montoPagado: c.pagado,
+          })), ...(propuestaCalendario?.futuras ?? [])],
+        }))
+        : entrada.modo === 'administrativo' ? prestamosService.simularPlanAdministrativo(id, entrada.datos)
+          : prestamosService.simularEdicion(id, entrada.datos)
+      void simulacion
         .then((plan) => { if (vigente) setResultado({ clave, plan }) })
         .catch((error) => {
           if (vigente) setResultado({ clave, error: mensajeDeError(error, 'No se pudo calcular el nuevo plan.') })
@@ -229,6 +298,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const totalRegistrado = credito?.montoTotal ??
     (credito?.monto != null && interesRegistrado != null ? Number(credito.monto) + Number(interesRegistrado) : null)
   const primeraCuotaRegistrada = cuotasRegistradas[0]?.monto
+  const siguienteRegistrada = cuotasRegistradas[plan?.cuotasConservadas ?? 0]?.monto
   const interes = cambiaCalendario ? plan?.interesTotal : interesRegistrado
   const total = cambiaCalendario ? plan?.totalFinal : totalRegistrado
   const primeraCuota = cambiaCalendario ? plan?.cuotaProyectada : primeraCuotaRegistrada
@@ -242,7 +312,38 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const estadoAprobacion = credito?.estadoAprobacion === 'APROBADO' ? 'Aprobado'
     : credito?.estadoAprobacion === 'PENDIENTE' ? 'Pendiente de aprobación'
     : credito?.estadoAprobacion === 'RECHAZADO' ? 'Rechazado' : null
-  const puedeGuardar = Boolean(credito && hayCambios && !guardando && (!cambiaCalendario || plan))
+  const puedeGuardar = Boolean(credito && hayCambios && !guardando && (!cambiaCalendario || (plan && (!admin || plan.huella))))
+  const pideMotivo = cambiaCalendario && admin
+  const totalPagado = corrigeImportes ? plan?.pagado : credito?.totalPagado
+  const inicialPropuesta = esArticulo ? (nuevaInicial ?? credito?.cuotaInicial) : 0
+  const totalRecibido = totalPagado != null && inicialPropuesta != null ? Number(totalPagado) + Number(inicialPropuesta) : null
+  const tieneFechasProtegidas = Boolean(bloqueo || credito?.cuotasVencidas)
+  const comparar = plan && borrador && original ? [
+    [plan.cuotasConservadas ? 'Siguiente cuota ajustada' : 'Valor de cuota', formatoNumero(siguienteRegistrada), formatoNumero(primeraCuota)],
+    ['Cantidad de cuotas', original.cuotas || '—', String(plan.cuotas.length)],
+    ['Frecuencia', ...[original.frecuencia, borrador.frecuencia].map(f => frecuencias.find(o => o.value === f)?.label ?? '—')],
+    ['Plazo', ...[original.plazo, borrador.plazo].map(p => p ? `${p} ${numeroDePlazo(p) === 1 ? 'mes' : 'meses'}` : '—')],
+    ['Primer vencimiento', fechaCorta(cuotasRegistradas[0]?.fechaVencimientoProrroga ?? cuotasRegistradas[0]?.fechaVencimiento),
+      fechaCorta(plan.cuotas[0]?.fechaVencimientoProrroga ?? plan.cuotas[0]?.fechaVencimiento)],
+    ...(plan.estadoPropuesto && estado && plan.estadoPropuesto !== estado
+      ? [['Estado', estados[estado] ?? estado, estados[plan.estadoPropuesto]]]
+      : []),
+    ['Último vencimiento', fechaCorta(cuotasRegistradas.at(-1)?.fechaVencimientoProrroga ?? cuotasRegistradas.at(-1)?.fechaVencimiento),
+      fechaCorta(plan.cuotas.at(-1)?.fechaVencimientoProrroga ?? plan.cuotas.at(-1)?.fechaVencimiento)],
+  ] : []
+  const diferencias = plan ? (() => {
+    const indexar = (cuotas: Partial<Cuota>[]) => new Map(cuotas.flatMap(c =>
+      c.numeroCuota === undefined ? [] : [[c.numeroCuota, c] as const]))
+    const anteriores = indexar(cuotasRegistradas)
+    const nuevas = indexar(plan.cuotas)
+    return [...new Set([...anteriores.keys(), ...nuevas.keys()])].map(n => {
+      const antes = anteriores.get(n)
+      const nueva = nuevas.get(n)
+      const vence = fechaCorta(antes?.fechaVencimientoProrroga ?? antes?.fechaVencimiento)
+      const venceNuevo = fechaCorta(nueva?.fechaVencimientoProrroga ?? nueva?.fechaVencimiento)
+      return { n, antes: formatoNumero(antes?.monto), despues: formatoNumero(nueva?.monto), vence, venceNuevo }
+    }).filter(c => c.antes !== c.despues || c.vence !== c.venceNuevo)
+  })() : []
 
   function cambiar<K extends keyof Borrador>(campo: K, valor: Borrador[K]) {
     setErrorGuardar(null)
@@ -257,7 +358,8 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
       return {
         ...prev, plazo: String(meses), frecuencia,
         cuotas: factor ? String(meses * factor) : prev.cuotas,
-        capital: precio === undefined ? prev.capital
+        precio: admin && precio !== undefined ? formatCOPInputValue(String(Math.round(precio))) : prev.precio,
+        capital: precio === undefined || admin ? prev.capital
           : formatCOPInputValue(String(Math.max(0, Math.round(precio - parseCOPInputToNumber(prev.inicial))))),
       }
     })
@@ -266,11 +368,21 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   async function guardar(evento: React.FormEvent) {
     evento.preventDefault()
     if (!puedeGuardar || guardandoRef.current || !credito || !borrador) return
+    if (pideMotivo && motivo.trim().length < 10) {
+      setErrorGuardar('Ingrese un motivo de al menos 10 caracteres.')
+      motivoRef.current?.focus()
+      return
+    }
     guardandoRef.current = true
     setGuardando(true)
     setErrorGuardar(null)
     try {
-      const actualizado = await prestamosService.actualizarPrestamo(id, {
+      const confirmacion = { motivo: motivo.trim(), tipoCambio, huella: plan?.huella ?? '' }
+      const actualizado = peticion?.modo === 'articulo'
+        ? await prestamosService.confirmarCorreccionArticuloHistorico(id, { ...peticion.datos, ...confirmacion, tipoCambio: 'CORRECCION' })
+        : peticion?.modo === 'administrativo'
+          ? await prestamosService.confirmarPlanAdministrativo(id, { ...peticion.datos, ...confirmacion })
+          : await prestamosService.actualizarPrestamo(id, {
         ...cambios,
         ...(cambiaNotas ? { notas: borrador.notas } : {}),
         version: credito.version,
@@ -281,7 +393,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
         return
       }
       showNotification('success', 'El crédito fue actualizado.', 'Cambios guardados')
-      if (esArticulo && (cambiaCalendario || nuevaInicial !== undefined)) {
+      if (!admin && esArticulo && (cambiaCalendario || nuevaInicial !== undefined)) {
         try {
           const { exportService } = await import('@/services/export-service')
           await exportService.exportContrato(id)
@@ -366,26 +478,6 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                   )}
                 </section>
 
-                {esArticulo && credito.cargaHistoricaEn &&
-                  (user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR') && (
-                    <CorreccionArticuloHistorico key={credito.version} id={id}
-                      bloqueada={hayCambios || guardando}
-                      confirmar={async (datos) => {
-                        if (guardandoRef.current || hayCambios) throw new Error('Termine la edición del expediente antes de confirmar.')
-                        guardandoRef.current = true
-                        setGuardando(true)
-                        try {
-                          await prestamosService.confirmarCorreccionArticuloHistorico(id, datos)
-                          showNotification('success', 'Se actualizaron los importes del crédito.', 'Corrección registrada')
-                          setIntentoCarga(actual => actual + 1)
-                          onSuccess?.()
-                        } finally {
-                          guardandoRef.current = false
-                          setGuardando(false)
-                        }
-                      }} />
-                )}
-
                 <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
                   <section aria-label="Resumen financiero" className={cn('min-w-0 overflow-hidden rounded-lg border lg:order-2',
                     hayCambios ? 'border-emerald-200 bg-emerald-50/70' : 'border-blue-200 bg-blue-50/70')}>
@@ -402,10 +494,14 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     </div>
                     <div className="space-y-4 p-4">
                       <dl className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4 lg:grid-cols-2">
+                        {esArticulo && <ResumenImporte etiqueta="Precio de venta pactado"
+                          valor={formatoNumero(cambios.precioPactado !== undefined ? cambios.precioPactado : credito.precioVentaArticulo)}
+                          anterior={cambios.precioPactado !== undefined ? valorAnterior(precioPactado, credito.precioVentaArticulo) : undefined}
+                          proyectado={cambios.precioPactado !== undefined} />}
                         <ResumenImporte etiqueta={esArticulo ? 'Capital financiado' : 'Capital prestado'}
-                          valor={formatoNumero(capitalValido ? cambios.monto ?? credito.monto : null)}
-                          anterior={cambios.monto !== undefined ? valorAnterior(cambios.monto, credito.monto) : undefined}
-                          proyectado={capitalValido && cambios.monto !== undefined} />
+                          valor={formatoNumero(capitalValido ? (esArticulo && admin && editaPrecio ? capital : cambios.monto ?? credito.monto) : null)}
+                          anterior={cambios.monto !== undefined || editaPrecio ? valorAnterior(capital, credito.monto) : undefined}
+                          proyectado={capitalValido && (cambios.monto !== undefined || editaPrecio)} />
                         <ResumenImporte etiqueta={esArticulo ? 'Cuota inicial' : 'Interés total'}
                           valor={formatoNumero(esArticulo ? nuevaInicial ?? credito.cuotaInicial : interes)}
                           anterior={esArticulo
@@ -414,14 +510,24 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           proyectado={esArticulo ? nuevaInicial !== undefined : Boolean(plan)} />
                         <ResumenImporte etiqueta={esArticulo ? 'Total en cuotas' : 'Total del plan'} valor={formatoNumero(total)}
                           anterior={cambiaCalendario ? valorAnterior(total, totalRegistrado) : undefined} proyectado={Boolean(plan)} />
-                        <ResumenImporte etiqueta={cambiaCalendario ? 'Primera cuota proyectada' : 'Primera cuota registrada'} valor={formatoNumero(primeraCuota)}
-                          anterior={cambiaCalendario ? valorAnterior(primeraCuota, primeraCuotaRegistrada) : undefined}
+                        <ResumenImporte etiqueta={plan?.cuotasConservadas ? 'Próxima cuota ajustada' : cambiaCalendario ? 'Primera cuota proyectada' : 'Primera cuota registrada'} valor={formatoNumero(primeraCuota)}
+                          anterior={cambiaCalendario ? valorAnterior(primeraCuota, siguienteRegistrada) : undefined}
                           ayuda={frecuencias.find((opcion) => opcion.value === borrador.frecuencia)?.label} proyectado={Boolean(plan)} />
                       </dl>
                       <dl className={cn('grid grid-cols-2 gap-3 border-t pt-3 sm:grid-cols-4 lg:grid-cols-2',
                         hayCambios ? 'border-emerald-200' : 'border-blue-200')}>
-                        <ResumenImporte etiqueta="Pagado registrado" valor={formatoNumero(credito.totalPagado)} />
-                        <ResumenImporte etiqueta="Saldo pendiente registrado" valor={formatoNumero(credito.montoPendiente ?? credito.saldoPendiente)} />
+                        <ResumenImporte etiqueta={esArticulo ? 'Total recibido (incluida la inicial)' : 'Total recibido'}
+                          valor={formatoNumero(totalRecibido)} proyectado={corrigeImportes && Boolean(plan)} />
+                        <ResumenImporte etiqueta="Saldo pendiente"
+                          anterior={plan?.saldoPendiente !== undefined ? valorAnterior(plan.saldoPendiente, credito.saldoPendiente) : undefined}
+                          valor={formatoNumero(cambiaCalendario && admin ? plan?.saldoPendiente : credito.saldoPendiente ?? credito.montoPendiente)}
+                          proyectado={plan?.saldoPendiente !== undefined} />
+                        {credito.saldoVencido != null && <ResumenImporte etiqueta="Saldo vencido registrado"
+                          valor={formatoNumero(credito.saldoVencido)} />}
+                        {plan?.abonosHistoricos != null && <ResumenImporte etiqueta="Abonos anteriores al sistema"
+                          valor={formatoNumero(plan.abonosHistoricos)} proyectado />}
+                        {plan?.pagosPosteriores != null && <ResumenImporte etiqueta="Pagos reales conservados"
+                          valor={formatoNumero(plan.pagosPosteriores)} />}
                         <div><dt className="text-xs text-slate-600">Fecha de inicio</dt><dd className="mt-1 text-sm font-semibold text-slate-900">{fechaCorta(credito.fechaInicio)}</dd></div>
                         <div><dt className="text-xs text-slate-600">Primer cobro</dt><dd className="mt-1 text-sm font-semibold text-slate-900">{fechaCorta(credito.fechaPrimerCobro ?? credito.cuotas?.[0]?.fechaVencimiento)}</dd></div>
                       </dl>
@@ -438,21 +544,25 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                       </span>}
                     </div>
                     <div className="space-y-4 p-4">
-                      {bloqueo && <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                        <AlertCircle size={17} aria-hidden="true" className="mt-0.5 shrink-0" />{bloqueo}
+                      {(bloqueado || bloqueo && admin) && <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                        <AlertCircle size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
+                        {bloqueado ? bloqueo ?? 'El crédito está cerrado. Solo se pueden editar las observaciones.'
+                          : 'El ajuste del plan conserva las cuotas con historial y recalcula las futuras.'}
                       </p>}
-                      <fieldset disabled={Boolean(bloqueo) || guardando} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
+                      <fieldset disabled={bloqueado || guardando} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
+                        <legend className="sr-only">Condiciones editables</legend>
                         <div className="min-w-0">
-                          <FieldLabel htmlFor={`${titulo}-capital`}>Capital (COP)</FieldLabel>
-                          <input id={`${titulo}-capital`} className={estiloCampo(cambios.monto !== undefined, !capitalValido)} inputMode="numeric" value={borrador.capital}
+                          <FieldLabel htmlFor={`${titulo}-capital`}>{esArticulo && admin ? 'Precio pactado (COP)' : 'Capital (COP)'}</FieldLabel>
+                          <input id={`${titulo}-capital`} className={estiloCampo(cambios.monto !== undefined || cambios.precioPactado !== undefined, !capitalValido)} inputMode="numeric"
+                            value={esArticulo && admin ? borrador.precio : borrador.capital}
                             aria-invalid={!capitalValido || undefined} aria-describedby={!capitalValido ? `${titulo}-validacion` : undefined}
-                            onChange={(evento) => cambiar('capital', formatCOPInputValue(evento.target.value))} />
+                            onChange={(evento) => cambiar(esArticulo && admin ? 'precio' : 'capital', importeEditado(evento.target.value))} />
                         </div>
                         {esArticulo ? (
                           <div className="min-w-0">
                             <FieldLabel htmlFor={`${titulo}-inicial`} ayuda="cuotaInicialDeArticulo">Cuota inicial (COP)</FieldLabel>
                             <input id={`${titulo}-inicial`} className={estiloCampo(nuevaInicial !== undefined)} inputMode="numeric" value={borrador.inicial}
-                              onChange={(evento) => cambiar('inicial', formatCOPInputValue(evento.target.value))} />
+                              onChange={(evento) => cambiar('inicial', importeEditado(evento.target.value))} />
                           </div>
                         ) : (
                           <div className="min-w-0">
@@ -464,6 +574,11 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                               onChange={(evento) => cambiar('tasa', evento.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} />
                           </div>
                         )}
+                        {articuloHistorico && <div className="col-span-2 min-w-0">
+                          <FieldLabel htmlFor={`${titulo}-abonos`}>Abonos anteriores al sistema (sin la inicial)</FieldLabel>
+                          <input id={`${titulo}-abonos`} className={estiloCampo(Boolean(borrador.abonos))}
+                            inputMode="numeric" value={borrador.abonos} onChange={e => cambiar('abonos', importeEditado(e.target.value))} />
+                        </div>}
                         <div className="min-w-0">
                           <FieldLabel htmlFor={`${titulo}-cuotas`}>Número de cuotas</FieldLabel>
                           <input id={`${titulo}-cuotas`} className={estiloCampo(cambios.cantidadCuotas !== undefined, !cuotasValidas)} inputMode="numeric" value={borrador.cuotas}
@@ -472,7 +587,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         </div>
                         <div className="min-w-0">
                           <FieldLabel htmlFor={`${titulo}-plazo`}>Plazo (meses)</FieldLabel>
-                          {esArticulo && carga && carga.opciones.length > 0 && !bloqueo ? (
+                          {esArticulo && !admin && carga && carga.opciones.length > 0 && !bloqueo ? (
                             <Selector id={`${titulo}-plazo`} etiqueta="Plazo (meses)" value={borrador.plazo}
                               className={estiloCampo(cambios.plazoMeses !== undefined, !plazoValido)}
                               placeholder={borrador.plazo ? `${borrador.plazo} meses` : 'Seleccionar plazo'}
@@ -496,20 +611,40 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         <div className="col-span-2 min-w-0 sm:col-span-1">
                           <FieldLabel htmlFor={`${titulo}-frecuencia`} ayuda="frecuenciaDePago">Frecuencia de pago</FieldLabel>
                           <Selector id={`${titulo}-frecuencia`} etiqueta="Frecuencia de pago" opciones={frecuencias}
-                            disabled={Boolean(bloqueo) || guardando} value={borrador.frecuencia}
+                            disabled={bloqueado || guardando} value={borrador.frecuencia}
                             className={estiloCampo(cambios.frecuenciaPago !== undefined)}
                             onChange={(valor) => {
-                              if (esArticulo && Number(borrador.plazo) > 0) cambiarPlanArticulo(Number(borrador.plazo), valor)
+                              if (esArticulo && !admin && Number(borrador.plazo) > 0) cambiarPlanArticulo(Number(borrador.plazo), valor)
                               else cambiar('frecuencia', valor)
                             }} />
                         </div>
                         {!esArticulo && <div className="col-span-2 min-w-0 sm:col-span-1">
                           <FieldLabel htmlFor={`${titulo}-tipo`} ayuda="tipoDeInteres">Tipo de interés</FieldLabel>
                           <Selector id={`${titulo}-tipo`} etiqueta="Tipo de interés" opciones={OPCIONES_TIPO_INTERES}
-                            disabled={Boolean(bloqueo) || guardando} value={borrador.tipo}
+                            disabled={bloqueado || guardando} value={borrador.tipo}
                             className={estiloCampo(cambios.tipoAmortizacion !== undefined)}
                             placeholder={etiquetaTipoInteres(borrador.tipo)}
                             onChange={(valor) => cambiar('tipo', valor)} />
+                        </div>}
+                        {admin && !tieneFechasProtegidas && <>
+                          <div className="col-span-2 min-w-0 sm:col-span-1">
+                            <FieldLabel htmlFor={`${titulo}-inicio`}>Fecha de inicio</FieldLabel>
+                            <CampoFecha id={`${titulo}-inicio`} etiqueta="Fecha de inicio"
+                              className={cn(Boolean(cambios.fechaInicio) && campoCambiado)}
+                              value={borrador.inicio} onChange={(valor) => cambiar('inicio', valor)} />
+                          </div>
+                          <div className="col-span-2 min-w-0 sm:col-span-1">
+                            <FieldLabel htmlFor={`${titulo}-primer-cobro`}>Fecha del primer cobro</FieldLabel>
+                            <CampoFecha id={`${titulo}-primer-cobro`} etiqueta="Fecha del primer cobro"
+                              className={cn(Boolean(cambios.fechaPrimerCobro) && campoCambiado)}
+                              value={borrador.primerCobro} onChange={(valor) => cambiar('primerCobro', valor)} />
+                          </div>
+                        </>}
+                        {admin && tieneFechasProtegidas && <div className="col-span-2 min-w-0">
+                          <FieldLabel htmlFor={`${titulo}-primera-futura`}>Primer vencimiento del tramo futuro</FieldLabel>
+                          <CampoFecha id={`${titulo}-primera-futura`} etiqueta="Primer vencimiento del tramo futuro"
+                            className={cn(Boolean(cambios.fechaSiguienteCuota) && campoCambiado)}
+                            value={borrador.primeraFutura} onChange={(valor) => cambiar('primeraFutura', valor)} />
                         </div>}
                       </fieldset>
                       {errorParametros && <p id={`${titulo}-validacion`} role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
@@ -518,16 +653,65 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           !tasaValida && 'Ingresa una tasa válida.',
                           !cuotasValidas && 'Ingresa entre 1 y 1.000 cuotas.',
                           !plazoValido && 'Ingresa un plazo de al menos un mes, con hasta dos decimales.',
+                          fechaVacia && 'Indique una fecha válida.',
+                          faltaImporte && 'Confirme los importes. Ingrese 0 si no hubo inicial o abonos.',
+                          importeInvalido && 'Los importes se ingresan en pesos enteros no negativos.',
                         ].filter(Boolean).join(' ')}
                       </p>}
                       <div>
                         <FieldLabel htmlFor={`${titulo}-notas`}>Notas / observaciones</FieldLabel>
-                        <textarea id={`${titulo}-notas`} className={estiloCampo(cambiaNotas)} rows={2} disabled={guardando} value={borrador.notas}
+                        <textarea id={`${titulo}-notas`} className={estiloCampo(cambiaNotas)} rows={2} disabled={guardando || !puedeEditarNotas} value={borrador.notas}
                           onChange={(evento) => cambiar('notas', evento.target.value)} />
                       </div>
                     </div>
                   </section>
                 </div>
+
+                {plan && (
+                  <section aria-label="Comparación de cuotas" className="min-w-0 rounded-lg border border-slate-200 bg-white">
+                    <h3 className="rounded-t-lg bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-950">
+                      {plan.cuotas.length === 1 ? 'Comparar la cuota' : 'Comparar cuotas'}
+                    </h3>
+                    <table className="w-full text-sm tabular-nums">
+                      <thead className="text-xs text-slate-600"><tr>
+                        <th scope="col" className="px-3 py-2 text-left">Condición</th>
+                        <th scope="col" className="px-2 py-2 text-right">Registrado</th>
+                        <th scope="col" className="px-3 py-2 text-right">Propuesto</th>
+                      </tr></thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {comparar.map(([nombre, antes, despues]) => <tr key={nombre}>
+                          <th scope="row" className="px-3 py-2 text-left font-medium">{nombre}</th>
+                          <td className="px-2 py-2 text-right">{antes}</td>
+                          <td className="bg-emerald-50/60 px-3 py-2 text-right font-semibold text-emerald-950">{despues}</td>
+                        </tr>)}
+                      </tbody>
+                    </table>
+                    {Boolean(plan.cuotasConservadas) &&
+                      <p className="px-4 py-2 text-sm text-slate-600">Cuotas conservadas sin cambios: {plan.cuotasConservadas}</p>}
+                    {diferencias.length > 0 && (
+                      <details className="group border-t border-slate-100 px-3 py-2">
+                        <summary className="flex cursor-pointer items-center gap-1.5 py-2 text-sm font-semibold text-blue-800">
+                          <ChevronRight size={16} className="shrink-0 text-blue-700 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
+                          Cambios de importe y vencimiento por cuota ({diferencias.length})
+                        </summary>
+                        <table className="w-full text-left text-sm tabular-nums">
+                          <thead className="text-xs text-slate-600"><tr>
+                            <th scope="col" className="p-1">N.º</th>
+                            <th scope="col" className="p-1">Registrada</th>
+                            <th scope="col" className="p-1">Propuesta</th>
+                          </tr></thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {diferencias.map(c => <tr key={c.n}>
+                              <th scope="row" className="p-1">{c.n}</th>
+                              <td className="p-1">{c.antes}<span className="block text-xs text-slate-600">{c.vence}</span></td>
+                              <td className="p-1 font-semibold text-emerald-950">{c.despues}<span className="block text-xs">{c.venceNuevo}</span></td>
+                            </tr>)}
+                          </tbody>
+                        </table>
+                      </details>
+                    )}
+                  </section>
+                )}
 
                 <section aria-label="Plan de cuotas" className="overflow-hidden rounded-lg border border-slate-200 bg-white">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-100 px-4 py-3">
@@ -553,12 +737,12 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     ) : filas.length > 0 ? (
                       <>
                         <div className="overflow-x-auto rounded-lg border border-slate-200">
-                          <table className="w-full min-w-[420px] text-left text-sm tabular-nums">
+                          <table className="w-full text-left text-sm tabular-nums">
                             <thead className={cn('text-xs', mostrarProyectado ? 'bg-emerald-50 text-emerald-900' : 'bg-blue-50 text-blue-950')}><tr>
                               <th scope="col" className="px-3 py-2">N°</th>
                               <th scope="col" className="px-3 py-2">Vencimiento</th>
-                              <th scope="col" className="px-3 py-2 text-right">Capital</th>
-                              {!esArticulo && <th scope="col" className="px-3 py-2 text-right">Interés</th>}
+                              <th scope="col" className="hidden px-3 py-2 text-right sm:table-cell">Capital</th>
+                              {!esArticulo && <th scope="col" className="hidden px-3 py-2 text-right sm:table-cell">Interés</th>}
                               <th scope="col" className="px-3 py-2 text-right">Cuota</th>
                             </tr></thead>
                             <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -566,8 +750,8 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                                 <tr key={cuota.numeroCuota}>
                                   <td className="px-3 py-2">{cuota.numeroCuota}</td>
                                   <td className="px-3 py-2">{fechaCorta(cuota.fechaVencimientoProrroga ?? cuota.fechaVencimiento)}</td>
-                                  <td className="whitespace-nowrap px-3 py-2 text-right">{formatoNumero(cuota.montoCapital)}</td>
-                                  {!esArticulo && <td className="whitespace-nowrap px-3 py-2 text-right">{formatoNumero(cuota.montoInteres)}</td>}
+                                  <td className="hidden whitespace-nowrap px-3 py-2 text-right sm:table-cell">{formatoNumero(cuota.montoCapital)}</td>
+                                  {!esArticulo && <td className="hidden whitespace-nowrap px-3 py-2 text-right sm:table-cell">{formatoNumero(cuota.montoInteres)}</td>}
                                   <td className={cn('whitespace-nowrap px-3 py-2 text-right font-semibold',
                                     mostrarProyectado ? 'bg-emerald-50/60 text-emerald-900' : 'text-slate-900')}>{formatoNumero(cuota.monto)}</td>
                                 </tr>
@@ -585,6 +769,29 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     </p>}
                   </div>
                 </section>
+                {pideMotivo && plan && (
+                  <fieldset className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 pb-4 pt-2" disabled={guardando}>
+                    <legend className="px-1 text-sm font-bold text-slate-900">Confirmar el cambio</legend>
+                    {!corrigeImportes && <div role="group" aria-label="Tipo de cambio"
+                      className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
+                      <button type="button" aria-pressed={tipoCambio === 'CORRECCION'} aria-label="Corrección de datos"
+                        onClick={() => setTipoCambio('CORRECCION')}
+                        className={cn('min-h-11 rounded-md px-3 text-sm font-semibold',
+                          tipoCambio === 'CORRECCION' ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-white')}>
+                        Corrección de datos
+                      </button>
+                      <button type="button" aria-pressed={tipoCambio === 'ACUERDO'} aria-label="Nuevo acuerdo"
+                        onClick={() => setTipoCambio('ACUERDO')}
+                        className={cn('min-h-11 rounded-md px-3 text-sm font-semibold',
+                          tipoCambio === 'ACUERDO' ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-white')}>
+                        Nuevo acuerdo
+                      </button>
+                    </div>}
+                    <FieldLabel htmlFor={`${titulo}-motivo`}>Motivo del cambio</FieldLabel>
+                    <textarea id={`${titulo}-motivo`} ref={motivoRef} className={campo} rows={2} maxLength={500}
+                      value={motivo} onChange={e => { setMotivo(e.target.value); setErrorGuardar(null) }} />
+                  </fieldset>
+                )}
               </>
             )}
           </div>

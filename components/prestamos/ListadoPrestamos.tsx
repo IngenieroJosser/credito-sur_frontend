@@ -59,6 +59,7 @@ import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 interface Filtros {
   estado: string
+  frecuencia: string
   cliente: string
   fechaDesde: string
   fechaHasta: string
@@ -101,6 +102,7 @@ const ListadoPrestamosElegante = () => {
   })
   const [filtros, setFiltros] = useState<Filtros>({
     estado: 'todos',
+    frecuencia: 'todos',
     cliente: 'todos',
     fechaDesde: '',
     fechaHasta: '',
@@ -158,6 +160,7 @@ const ListadoPrestamosElegante = () => {
               : undefined,
         // Cuando no se filtra por PAGADO explícitamente, pedimos al backend que los excluya.
         excluirEstados: filtros.estado !== 'PAGADO' ? ['PAGADO'] : undefined,
+        frecuencia: filtros.frecuencia !== 'todos' ? filtros.frecuencia : undefined,
         ruta: filtros.ruta !== 'todas' ? filtros.ruta : undefined,
         search: filtros.busqueda || undefined,
         page: paginaActual,
@@ -361,6 +364,7 @@ const ListadoPrestamosElegante = () => {
     try {
       showNotification('info', 'Generando Excel compatible con importaciones...', 'Exportando')
       await exportService.exportLoans('excel', {
+        frecuencia: filtros.frecuencia,
         estado: filtros.estado !== 'todos' ? filtros.estado : undefined,
         ruta: filtros.ruta !== 'todas' ? filtros.ruta : undefined,
         search: filtros.busqueda || undefined,
@@ -379,6 +383,7 @@ const ListadoPrestamosElegante = () => {
     try {
       showNotification('info', 'Generando archivo PDF...', 'Exportando')
       await exportService.exportLoans('pdf', {
+        frecuencia: filtros.frecuencia,
         estado: filtros.estado !== 'todos' ? filtros.estado : undefined,
         ruta: filtros.ruta !== 'todas' ? filtros.ruta : undefined,
         search: filtros.busqueda || undefined,
@@ -740,6 +745,23 @@ const ListadoPrestamosElegante = () => {
                 mostrarSinRuta={true}
                 layout="wrap"
                 hideLabel={true}
+              />
+
+              <GrupoDeFiltros
+                sinMarco
+                nombre="Frecuencia"
+                valor={filtros.frecuencia}
+                onChange={(frecuencia) => {
+                  setFiltros((prev) => ({ ...prev, frecuencia }))
+                  setPaginaActual(1)
+                }}
+                opciones={[
+                  { id: 'todos', label: 'Todas' },
+                  { id: 'DIARIO', label: 'Diario' },
+                  { id: 'SEMANAL', label: 'Semanal' },
+                  { id: 'QUINCENAL', label: 'Quincenal' },
+                  { id: 'MENSUAL', label: 'Mensual' },
+                ]}
               />
 
               <GrupoDeFiltros

@@ -12,6 +12,9 @@ export interface CondicionesArticuloHistorico {
   precio: number
   inicial: number
   abonosPosterioresALaInicial: number
+  notas?: string
+  calendario?: Pick<CambiosPlanAdministrativo, 'plazoMeses' | 'cantidadCuotas' | 'frecuenciaPago' | 'fechaInicio' | 'fechaPrimerCobro' | 'fechaSiguienteCuota'>
+  version?: number
 }
 
 interface ImportesArticuloHistorico {
@@ -19,6 +22,7 @@ interface ImportesArticuloHistorico {
   inicial: number
   monto: number
   saldo: number
+  pagado: number
 }
 
 interface CuotaArticuloHistorico {
@@ -26,12 +30,14 @@ interface CuotaArticuloHistorico {
   numero: number
   monto: number
   pagado: number
+  vence: string
 }
 
 export interface RevisionArticuloHistorico {
   huella: string
   estadoAnterior: string
-  estadoNuevo: string
+  estadoNuevo: EstadoPrestamo
+  propuestaCalendario?: { conservadas: number; futuras: CuotaSimuladaEdicion[] } | null
   plan: {
     antes: ImportesArticuloHistorico
     despues: ImportesArticuloHistorico
@@ -140,6 +146,7 @@ export interface CambiosPrestamo {
 }
 
 export type CuotaSimuladaEdicion = Pick<Cuota, 'numeroCuota' | 'fechaVencimiento' | 'monto' | 'montoCapital' | 'montoInteres'>
+  & Partial<Pick<Cuota, 'montoPagado' | 'fechaVencimientoProrroga'>>
 
 export interface SimulacionEdicionPrestamo {
   interesTotal: number
@@ -147,7 +154,22 @@ export interface SimulacionEdicionPrestamo {
   cuotaProyectada: number | null
   plazoInteresMeses: number | null
   cuotas: CuotaSimuladaEdicion[]
+  huella?: string
+  cuotasConservadas?: number
+  saldoPendiente?: number
+  pagado?: number
+  abonosHistoricos?: number
+  pagosPosteriores?: number
+  estadoPropuesto?: EstadoPrestamo
 }
+
+export interface CambiosPlanAdministrativo extends CambiosPrestamo {
+  precioPactado?: string
+  fechaPrimerCobro?: string
+  fechaSiguienteCuota?: string
+}
+
+export type TipoCambioPlan = 'CORRECCION' | 'ACUERDO'
 
 export interface FiltrosPrestamos {
   estado?: string
@@ -167,6 +189,12 @@ export interface FiltrosPrestamos {
    * la oficina.
    */
   clienteId?: string
+  /**
+   * Frecuencia de pago del crédito: `DIARIO` | `SEMANAL` | `QUINCENAL` |
+   * `MENSUAL`. Se resuelve en el backend sobre el campo del préstamo, así que
+   * el listado, la paginación y el total salen del mismo criterio.
+   */
+  frecuencia?: string
 }
 
 export interface EstadisticasPrestamos {
@@ -262,6 +290,7 @@ export const prestamosService = {
     if (filtros?.page) params.append('page', filtros.page.toString())
     if (filtros?.limit) params.append('limit', filtros.limit.toString())
     if (filtros?.clienteId) params.append('clienteId', filtros.clienteId)
+    if (filtros?.frecuencia) params.append('frecuencia', filtros.frecuencia)
     // Exclusiones: cada estado se envía como parámetro repetido al backend
     if (filtros?.excluirEstados?.length) {
       filtros.excluirEstados.forEach((e) => params.append('excluirEstado', e))
@@ -443,9 +472,19 @@ export const prestamosService = {
   },
 
   async confirmarCorreccionArticuloHistorico(
-    id: string, datos: CondicionesArticuloHistorico & { motivo: string; huella: string },
+    id: string, datos: CondicionesArticuloHistorico & { motivo: string; huella: string; tipoCambio?: 'CORRECCION' },
   ): Promise<RevisionArticuloHistorico> {
     return apiRequest('PATCH', `/loans/${id}/correccion-articulo-historico`, datos)
+  },
+
+  async simularPlanAdministrativo(id: string, datos: CambiosPlanAdministrativo): Promise<SimulacionEdicionPrestamo> {
+    return apiRequest('POST', `/loans/${id}/plan-administrativo/simular`, datos)
+  },
+
+  async confirmarPlanAdministrativo(
+    id: string, datos: CambiosPlanAdministrativo & { motivo: string; huella: string; tipoCambio: TipoCambioPlan },
+  ): Promise<SimulacionEdicionPrestamo> {
+    return apiRequest('PATCH', `/loans/${id}/plan-administrativo`, datos)
   },
 
   /**

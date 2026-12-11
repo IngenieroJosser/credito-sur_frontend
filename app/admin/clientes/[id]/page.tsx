@@ -10,11 +10,11 @@ import type {
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { useParams } from 'next/navigation';
-import { ChevronLeft, BarChart3, Smartphone, DollarSign } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, BarChart3, Smartphone, DollarSign, Pencil } from 'lucide-react';
 import ClienteDetalleElegante, { Cliente, Prestamo, Pago, Comentario } from '@/components/cliente/DetalleCliente';
 import Link from 'next/link';
 import { clientesService } from '@/services/clientes-service';
-import { textoCuotasDePagoCliente } from '@/lib/clientes/detalle-financiero';
+import { calcularDeudaVencidaFromCuotas, textoCuotasDePagoCliente } from '@/lib/clientes/detalle-financiero';
 // El `Cliente` del SERVICIO, con alias: la vista (`DetalleCliente`) exporta otro
 // `Cliente` distinto, que es el de presentacion y exige `fechaRegistro` (un nombre
 // de pantalla; en el esquema la columna es `creadoEn`). El estado guarda la
@@ -24,15 +24,20 @@ import {
   computeDiasMoraFromCuotas,
   getBogotaDateKey,
   isCuotaNoPagada,
-  normalizeDateKey,
-  resolveFechaEfectivaCuota,
 } from '@/lib/rutas-core'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { useAuth } from '@/hooks/useAuth'
+import BotonAccion from '@/components/ui/BotonAccion'
+import NuevoClienteModal from '@/components/clientes/NuevoClienteModal'
+import CambiarRutaClienteModal from '@/components/clientes/CambiarRutaClienteModal'
 
 export default function ClienteDetallePage() {
   const params = useParams();
   const rawId = params?.id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId as string;
+  const { user } = useAuth()
+  const puedeEditar = user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR'
+  const [modal, setModal] = useState<'editar' | 'ruta' | null>(null)
   
   const [clienteData, setClienteData] = useState<ClienteDelServicio | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -111,7 +116,7 @@ export default function ClienteDetallePage() {
 
   // Mapeo de préstamos (si vienen del backend)
   const prestamos: Prestamo[] = (clienteData.prestamos || []).map((p: PrestamoDeCliente) => {
-    const cuotas = p.cuotas;
+    const cuotas = p.cuotas ?? [];
     const cuotasPagadas = cuotas.filter(
       (c: CuotaOperativa) => c.estado === 'PAGADA' || c.estadoActual === 'PAGADA',
     ).length;
@@ -119,28 +124,21 @@ export default function ClienteDetallePage() {
 
     const hoyKey = getBogotaDateKey(new Date())
     const frecuencia = String(p.frecuenciaPago || 'DIARIO').toUpperCase()
-    const cuotasVencidas = (Array.isArray(cuotas) ? cuotas : []).filter((c) => {
-      if (!c || !isCuotaNoPagada(c)) return false
-      const raw = resolveFechaEfectivaCuota(c) || String(c?.fechaVencimiento || '')
-      const k = normalizeDateKey(raw)
-      return !!k && !!hoyKey && k < hoyKey
-    }).length
-    const diasMora = computeDiasMoraFromCuotas(cuotas, hoyKey, frecuencia)
-    const estadoUI = cuotasVencidas > 0 || diasMora > 0 ? 'EN_MORA' : p.estado
+    // La deuda vencida y los intereses de mora salen separados: «mora acumulada»
+    // se mostraba con los intereses YA COBRADOS y podía ser $0 con cuotas vencidas.
+    const situacion = p.situacionFinanciera
+    const deudaLocal = !situacion && p.cuotas ? calcularDeudaVencidaFromCuotas(cuotas, hoyKey) : null
+    const cuotasVencidas = situacion?.cuotasVencidasPendientes ?? deudaLocal?.cuotasVencidas
+    const saldoVencido = situacion?.saldoVencido ?? deudaLocal?.saldoVencido
+    const interesesMora = situacion?.interesesMora ?? deudaLocal?.interesesMora
+    const diasMora = situacion?.diasAtraso ?? (deudaLocal ? computeDiasMoraFromCuotas(cuotas, hoyKey, frecuencia) : undefined)
+    const estadoUI = (p.estado === 'ACTIVO' || p.estado === 'EN_MORA') && cuotasVencidas !== undefined
+      ? (cuotasVencidas > 0 ? 'EN_MORA' : 'ACTIVO') : p.estado
     
     // El backend devuelve Decimal como string/objeto, aseguramos conversión a número
     const principal = Number(p.monto);
     const tasa = Number(p.tasaInteres);
-    const meses = Number(p.plazoMeses);
-    let interesTotal = Number(p.interesTotal);
-    
-    // Si el interés viene en 0 pero hay tasa y plazo, intentamos calcularlo localmente
-    // para corregir visualmente préstamos antiguos mal calculados.
-    if (interesTotal === 0 && tasa > 0 && meses > 0) {
-      interesTotal = (principal * tasa * meses) / 100;
-    }
-
-    const montoTotal = principal + interesTotal;
+    const montoTotal = Number(p.montoTotal ?? principal + Number(p.interesTotal) - Number(p.interesCondonado ?? 0));
     const saldoPendiente = Number(p.saldoPendiente);
     
     return {
@@ -148,7 +146,7 @@ export default function ClienteDetallePage() {
       producto: p.tipoPrestamo === 'ARTICULO' ? (p.producto?.nombre || 'Artículo') : 'Préstamo Efectivo',
       montoTotal: montoTotal,
       montoPagado: Number(p.totalPagado),
-      montoPendiente: (saldoPendiente === principal && interesTotal > 0) ? montoTotal : saldoPendiente,
+      montoPendiente: saldoPendiente,
       cuotasTotales: totalCuotas,
       cuotasPagadas: cuotasPagadas,
       cuotasPendientes: Math.max(0, totalCuotas - cuotasPagadas),
@@ -162,8 +160,9 @@ export default function ClienteDetallePage() {
         p.fechaFin,
       estado: estadoUI,
       tasaInteres: tasa,
-      moraAcumulada: Number(p.interesMoraPagado),
       cuotasVencidas,
+      saldoVencido,
+      interesesMora,
       diasMora,
       icono: <Smartphone className="w-5 h-5" />,
       categoria: p.tipoPrestamo || 'General',
@@ -197,7 +196,7 @@ export default function ClienteDetallePage() {
       {/* Header General de la Página */}
       <header className="sticky top-0 z-30 bg-slate-50/80 backdrop-blur-xl border-b border-slate-200/60">
         <div className="px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-4">
               <Link 
                 href="/clientes" 
@@ -221,6 +220,17 @@ export default function ClienteDetallePage() {
                 </div>
               </div>
             </div>
+            {puedeEditar && <div className="flex flex-wrap gap-2">
+              <BotonAccion icono={<Pencil size={16} aria-hidden="true" />} onClick={() => setModal('editar')}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold">
+                Editar cliente
+              </BotonAccion>
+              {clienteData.asignacionesRuta?.some(a => a.ruta?.id) &&
+                <BotonAccion icono={<ArrowRightLeft size={16} aria-hidden="true" />} onClick={() => setModal('ruta')}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold">
+                  Cambiar ruta
+                </BotonAccion>}
+            </div>}
           </div>
         </div>
       </header>
@@ -233,6 +243,14 @@ export default function ClienteDetallePage() {
           comentarios={comentarios}
         />
       </main>
+      {puedeEditar && modal === 'editar' && (
+        <NuevoClienteModal cliente={clienteData} esEdicion onClose={() => setModal(null)}
+          onClienteCreado={actualizado => { setClienteData(previo => previo && { ...previo, ...actualizado }); void cargarCliente() }} />
+      )}
+      {puedeEditar && modal === 'ruta' && (
+        <CambiarRutaClienteModal cliente={clienteData} onClose={() => setModal(null)}
+          onSuccess={() => { setModal(null); void cargarCliente() }} />
+      )}
     </div>
   );
 }

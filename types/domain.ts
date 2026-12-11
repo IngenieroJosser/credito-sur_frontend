@@ -148,6 +148,7 @@ export interface Prestamo {
    * contabilidad. La pantalla del credito lo avisa cuando esto no es null.
    */
   cargaHistoricaEn?: string | null;
+  precioVentaArticulo?: number | string | null;
   /** Id de la cuota que toca cobrar (routes.service:784). */
   cuotaObjetivoId?: string;
   /**
@@ -167,6 +168,7 @@ export interface Prestamo {
   montoPrestado?: number;          // capital inicial sin intereses
   interesTotal?: number;
   montoPendiente?: number;
+  saldoVencido?: number;
   capitalPagado?: number;
   interesPagado?: number;
   totalPagado?: number;
