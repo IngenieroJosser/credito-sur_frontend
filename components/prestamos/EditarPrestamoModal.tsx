@@ -174,6 +174,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const [verRegistrado, setVerRegistrado] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [tipoCambio, setTipoCambio] = useState<TipoCambioPlan>('CORRECCION')
+  const [huellaAutorizada, setHuellaAutorizada] = useState<string | null>(null)
   const motivoRef = useRef<HTMLTextAreaElement>(null)
   const guardandoRef = useRef(false)
   const cerrar = () => { if (!guardandoRef.current) onClose() }
@@ -312,7 +313,10 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const estadoAprobacion = credito?.estadoAprobacion === 'APROBADO' ? 'Aprobado'
     : credito?.estadoAprobacion === 'PENDIENTE' ? 'Pendiente de aprobación'
     : credito?.estadoAprobacion === 'RECHAZADO' ? 'Rechazado' : null
-  const puedeGuardar = Boolean(credito && hayCambios && !guardando && (!cambiaCalendario || (plan && (!admin || plan.huella))))
+  const ajusteCartera = plan?.ajusteCartera
+  const autorizaAjuste = Boolean(plan?.huella && huellaAutorizada === plan.huella && tipoCambio === 'CORRECCION')
+  const puedeGuardar = Boolean(credito && hayCambios && !guardando && (!cambiaCalendario || (plan && (!admin || plan.huella))) &&
+    (!ajusteCartera || autorizaAjuste))
   const pideMotivo = cambiaCalendario && admin
   const totalPagado = corrigeImportes ? plan?.pagado : credito?.totalPagado
   const inicialPropuesta = esArticulo ? (nuevaInicial ?? credito?.cuotaInicial) : 0
@@ -381,7 +385,8 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
       const actualizado = peticion?.modo === 'articulo'
         ? await prestamosService.confirmarCorreccionArticuloHistorico(id, { ...peticion.datos, ...confirmacion, tipoCambio: 'CORRECCION' })
         : peticion?.modo === 'administrativo'
-          ? await prestamosService.confirmarPlanAdministrativo(id, { ...peticion.datos, ...confirmacion })
+          ? await prestamosService.confirmarPlanAdministrativo(id, { ...peticion.datos, ...confirmacion,
+              ...(ajusteCartera && { autorizaAjusteCartera: autorizaAjuste }) })
           : await prestamosService.actualizarPrestamo(id, {
         ...cambios,
         ...(cambiaNotas ? { notas: borrador.notas } : {}),
@@ -784,11 +789,24 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         Corrección de datos
                       </button>
                       <button type="button" aria-pressed={tipoCambio === 'ACUERDO'} aria-label="Nuevo acuerdo"
+                        disabled={Boolean(ajusteCartera)}
                         onClick={() => setTipoCambio('ACUERDO')}
                         className={cn('min-h-11 rounded-md px-3 text-sm font-semibold',
                           tipoCambio === 'ACUERDO' ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-white')}>
                         Nuevo acuerdo
                       </button>
+                    </div>}
+                    {ajusteCartera && <div className="space-y-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
+                      <p className="font-semibold">Ajuste de cartera: {ajusteCartera.diferenciaCapital > 0 ? 'aumenta' : 'disminuye'} {formatoNumero(Math.abs(ajusteCartera.diferenciaCapital))}</p>
+                      <p>El desembolso original se conserva. No se mueve dinero de caja.</p>
+                      <label className="flex items-start gap-2 font-semibold">
+                        <input type="checkbox" className="mt-0.5 size-4 accent-emerald-700" checked={autorizaAjuste}
+                          onChange={e => {
+                            if (e.target.checked) setTipoCambio('CORRECCION')
+                            setHuellaAutorizada(e.target.checked ? plan.huella ?? null : null)
+                          }} />
+                        Confirmo que los soportes justifican corregir el capital registrado.
+                      </label>
                     </div>}
                     <FieldLabel htmlFor={`${titulo}-motivo`}>Motivo del cambio</FieldLabel>
                     <textarea id={`${titulo}-motivo`} ref={motivoRef} className={campo} rows={2} maxLength={500}

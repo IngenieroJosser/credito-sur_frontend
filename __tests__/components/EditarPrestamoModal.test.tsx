@@ -117,6 +117,31 @@ it('permite administrar cuotas futuras de efectivo con pagos sin ofrecer una seg
   expect(guardar).not.toHaveBeenCalled()
 })
 
+it('pide autorización expresa para el ajuste contable de capital', async () => {
+  rol = 'SUPER_ADMINISTRADOR'
+  obtener.mockResolvedValue({ ...credito, motivoBloqueoPlan: 'El crédito ya tiene pagos.', totalPagado: 195000 })
+  const plan = {
+    huella: 'b'.repeat(64), interesTotal: 270000, totalFinal: 1190000, saldoPendiente: 995000,
+    cuotaProyectada: 200000, plazoInteresMeses: 1.5, cuotasConservadas: 1,
+    ajusteCartera: { diferenciaCapital: 20000 },
+    cuotas: [{ numeroCuota: 1, fechaVencimiento: '2026-08-08', monto: 195000, montoCapital: 150000, montoInteres: 45000 }],
+  }
+  jest.mocked(prestamosService.simularPlanAdministrativo).mockResolvedValue(plan)
+  jest.mocked(prestamosService.confirmarPlanAdministrativo).mockResolvedValue(plan)
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  fireEvent.change(await screen.findByLabelText('Capital (COP)'), { target: { value: '920000' } })
+  const confirmacion = await screen.findByRole('checkbox', { name: /soportes justifican/ })
+  const guardarCambios = screen.getByRole('button', { name: 'Guardar cambios' })
+  expect(guardarCambios).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Cotejado con el desembolso' } })
+  fireEvent.click(confirmacion)
+  fireEvent.click(guardarCambios)
+  await waitFor(() => expect(prestamosService.confirmarPlanAdministrativo).toHaveBeenCalledWith(credito.id, {
+    monto: 920000, version: 4, huella: plan.huella, motivo: 'Cotejado con el desembolso',
+    tipoCambio: 'CORRECCION', autorizaAjusteCartera: true,
+  }))
+})
+
 it('muestra primero los importes registrados y conserva la mora al simular y guardar', async () => {
   simular.mockResolvedValue({
     interesTotal: 243000, totalFinal: 1143000, cuotaProyectada: 190500, plazoInteresMeses: 1.5,

@@ -161,6 +161,7 @@ export interface SimulacionEdicionPrestamo {
   abonosHistoricos?: number
   pagosPosteriores?: number
   estadoPropuesto?: EstadoPrestamo
+  ajusteCartera?: { diferenciaCapital: number } | null
 }
 
 export interface CambiosPlanAdministrativo extends CambiosPrestamo {
@@ -482,7 +483,9 @@ export const prestamosService = {
   },
 
   async confirmarPlanAdministrativo(
-    id: string, datos: CambiosPlanAdministrativo & { motivo: string; huella: string; tipoCambio: TipoCambioPlan },
+    id: string, datos: CambiosPlanAdministrativo & {
+      motivo: string; huella: string; tipoCambio: TipoCambioPlan; autorizaAjusteCartera?: boolean
+    },
   ): Promise<SimulacionEdicionPrestamo> {
     return apiRequest('PATCH', `/loans/${id}/plan-administrativo`, datos)
   },

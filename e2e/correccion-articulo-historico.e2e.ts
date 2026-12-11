@@ -29,11 +29,13 @@ for (const { rol, ancho, alto, articulo } of [
     }, { token, usuario })
 
     let confirmada = false
+    const requiereAjuste = !articulo && ancho === 390
     const id = '5ea6f7d4-1b83-4d5e-93aa-babc90ce0012'
     const fichaAntes = { precio: 370000, inicial: 70000, monto: 300000, saldo: 270000, pagado: 30000 }
     const fichaDespues = { precio: 300000, inicial: 50000, monto: 250000, saldo: 230000, pagado: 20000 }
     const datos = articulo ? { precio: 300000, inicial: 50000, abonosPosterioresALaInicial: 0, version: 2 }
-      : { tasaInteres: 4, fechaSiguienteCuota: '2027-01-05', version: 2 }
+      : { tasaInteres: 4, fechaSiguienteCuota: '2027-01-05', version: 2,
+          ...(requiereAjuste ? { monto: 320000 } : {}) }
     const motivo = 'Cotejo con la tarjeta de prueba'
     const huella = 'a'.repeat(64)
     const revision = { huella, estadoAnterior: 'ACTIVO', estadoNuevo: 'ACTIVO', plan: {
@@ -42,11 +44,14 @@ for (const { rol, ancho, alto, articulo } of [
       cambios: [{ antes: { id: 'cuota-1', numero: 1, monto: 300000, pagado: 30000, vence: '2027-03-08' },
         despues: { id: 'cuota-1', numero: 1, monto: 250000, pagado: 20000, vence: '2027-03-08' } }],
     } }
-    const planAdministrativo = { huella, interesTotal: 24000, totalFinal: 324000, saldoPendiente: 294000,
-      cuotaProyectada: 162000, plazoInteresMeses: 2, cuotasConservadas: 1,
+    const saldoNuevo = requiereAjuste ? 314000 : 294000
+    const planAdministrativo = { huella, interesTotal: 24000, totalFinal: saldoNuevo + 30000, saldoPendiente: saldoNuevo,
+      ...(requiereAjuste ? { ajusteCartera: { diferenciaCapital: 20000 } } : {}),
+      cuotaProyectada: requiereAjuste ? 182000 : 162000, plazoInteresMeses: 2, cuotasConservadas: 1,
       cuotas: [
         { numeroCuota: 1, monto: 162000, montoCapital: 150000, montoInteres: 12000, fechaVencimiento: '2026-12-05' },
-        { numeroCuota: 2, monto: 162000, montoCapital: 150000, montoInteres: 12000, fechaVencimiento: '2027-01-05' },
+        { numeroCuota: 2, monto: requiereAjuste ? 182000 : 162000, montoCapital: requiereAjuste ? 170000 : 150000,
+          montoInteres: 12000, fechaVencimiento: '2027-01-05' },
       ],
     }
     const endpoint = articulo ? 'correccion-articulo-historico' : 'plan-administrativo'
@@ -61,12 +66,14 @@ for (const { rol, ancho, alto, articulo } of [
         }
         if (url.pathname.endsWith(`/loans/${id}/${endpoint}`)) {
           expect(route.request().method()).toBe('PATCH')
-          expect(route.request().postDataJSON()).toEqual({ ...datos, motivo, huella, tipoCambio: 'CORRECCION' })
+          expect(route.request().postDataJSON()).toEqual({ ...datos, motivo, huella, tipoCambio: 'CORRECCION',
+            ...(requiereAjuste ? { autorizaAjusteCartera: true } : {}) })
           confirmada = true
           return route.fulfill({ json: articulo ? revision : planAdministrativo })
         }
         const ficha = articulo ? (confirmada ? fichaDespues : fichaAntes) : {
-          precio: null, inicial: 0, monto: 300000, saldo: confirmada ? 294000 : 306000, pagado: 30000,
+          precio: null, inicial: 0, monto: confirmada && requiereAjuste ? 320000 : 300000,
+          saldo: confirmada ? saldoNuevo : 306000, pagado: 30000,
         }
         const cuotas = articulo ? [{ id: 'cuota-1', numeroCuota: 1, monto: ficha.monto, montoCapital: ficha.monto,
           montoInteres: 0, fechaVencimiento: '2027-03-08T05:00:00Z', estado: 'PARCIAL' }]
@@ -102,13 +109,21 @@ for (const { rol, ancho, alto, articulo } of [
       await page.getByRole('button', { name: 'Mes siguiente' }).click()
       await page.getByRole('button', { name: '5 de enero de 2027', exact: true }).click()
       await modal.getByLabel('Tasa mensual (%)').fill('4')
+      if (requiereAjuste) await modal.getByLabel('Capital (COP)').fill('320000')
     }
     const comparacion = modal.getByRole('region', { name: 'Comparación de cuotas' })
     await expect(comparacion.getByRole('row', { name: articulo ? /Valor de cuota/ : /Siguiente cuota ajustada/ }))
-      .toContainText(articulo ? '250.000' : '162.000')
+      .toContainText(articulo ? '250.000' : requiereAjuste ? '182.000' : '162.000')
     if (!articulo) await expect(comparacion.getByRole('row', { name: /Último vencimiento/ })).toContainText('01/01/2027')
-    await expect(modal.getByRole('region', { name: 'Resumen financiero' })).toContainText(articulo ? '230.000' : '294.000')
+    await expect(modal.getByRole('region', { name: 'Resumen financiero' }))
+      .toContainText(articulo ? '230.000' : requiereAjuste ? '314.000' : '294.000')
     await modal.getByLabel('Motivo del cambio').fill(motivo)
+    if (requiereAjuste) {
+      const autorizacion = modal.getByRole('checkbox', { name: /soportes justifican/ })
+      await expect(modal.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled()
+      await autorizacion.check()
+      await page.screenshot({ path: info.outputPath('autorizacion-ajuste-movil.png') })
+    }
     await comparacion.scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath(`correccion-${ancho}.png`) })
     expect(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
@@ -117,7 +132,7 @@ for (const { rol, ancho, alto, articulo } of [
     expect((await guardar.boundingBox())!.y + (await guardar.boundingBox())!.height).toBeLessThanOrEqual(alto)
     await guardar.click()
     await expect(modal).toHaveCount(0)
-    await expect(page.getByText(articulo ? /\$\s*230\.000/ : /\$\s*294\.000/).first()).toBeVisible()
+    await expect(page.getByText(articulo ? /\$\s*230\.000/ : requiereAjuste ? /\$\s*314\.000/ : /\$\s*294\.000/).first()).toBeVisible()
     expect(confirmada).toBe(true)
   })
 }
