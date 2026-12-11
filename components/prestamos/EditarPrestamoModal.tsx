@@ -682,7 +682,10 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         {comparar.map(([nombre, antes, despues]) => <tr key={nombre}>
                           <th scope="row" className="px-3 py-2 text-left font-medium">{nombre}</th>
                           <td className="px-2 py-2 text-right">{antes}</td>
-                          <td className="bg-emerald-50/60 px-3 py-2 text-right font-semibold text-emerald-950">{despues}</td>
+                          <td className={cn('px-3 py-2 text-right',
+                            antes !== despues ? 'bg-emerald-50/60 font-semibold text-emerald-950' : 'text-slate-600')}>
+                            {antes !== despues && <span className="sr-only">Cambio: </span>}{despues}
+                          </td>
                         </tr>)}
                       </tbody>
                     </table>
