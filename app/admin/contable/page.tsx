@@ -42,6 +42,7 @@ import { mensajeDeHistorialVacio } from '@/lib/historial-vacio'
 import {
   mapMovimientoLedger,
   mapMovimientoLedgerResultado,
+  mapHistorialEgreso,
   type MovimientoContable,
   type OrigenMovimientoContable,
 } from '@/lib/contabilidad-ledger'
@@ -98,7 +99,7 @@ import {
   obtenerSaldoDisponibleRuta,
   type SaldoDisponibleRuta
 } from '@/services/contabilidad-service'
-import type { CierreHistorialItem } from '@/services/contabilidad-service'
+import type { CierreHistorialItem, VistaEgreso } from '@/services/contabilidad-service'
 import { toast } from 'sonner'
 import { rutasService, type Ruta as ApiRuta } from '@/services/rutas-service'
 import { exportService } from '@/services/export-service'
@@ -487,6 +488,7 @@ const ModuloContableContent = () => {
 
   // Filtros para el modal de detalles (Histórico)
   const [fechaInicioModal, setFechaInicioModal] = useState<string>('')
+  const [vistaEgreso, setVistaEgreso] = useState<VistaEgreso>('GASTOS')
   const [fechaFinModal, setFechaFinModal] = useState<string>('')
 
   const getDefaultDetalleModalRange = (tipo: 'INGRESOS' | 'EGRESOS') => {
@@ -540,14 +542,13 @@ const ModuloContableContent = () => {
   // Carga movimientos globales filtrados por tipo para el historial sin filtro de caja
   const loadMovimientosGlobalPorTipo = async (tipo: 'INGRESO' | 'EGRESO', fechaInicio?: string, fechaFin?: string) => {
     const resp = await getMovimientosLedger({
-      accountPrefix: tipo === 'INGRESO' ? '3.' : '4.',
+      ...(tipo === 'INGRESO' ? { accountPrefix: '3.' } : { vistaEgreso }),
       fechaInicio,
       fechaFin,
       limit: 500,
     }, { propagarError: true })
-    const asientos = tipo === 'INGRESO' ? resp.data : ocultarPagosClientePanelContable(resp.data)
     return {
-      movimientos: asientos.map((m) => mapMovimientoLedgerResultado(m, tipo)),
+      movimientos: resp.data.map(m => tipo === 'INGRESO' ? mapMovimientoLedgerResultado(m, tipo) : mapHistorialEgreso(m, vistaEgreso)),
       aviso: avisoDeCifraIncompleta(resp),
     }
   }
@@ -823,7 +824,7 @@ const ModuloContableContent = () => {
       setResumenUtilidadModal(null)
       setDetalleCajaFocus(null)
     }
-  }, [detalleTipo, showDetalleModal, fechaInicioModal, fechaFinModal, cajaSeleccionada])
+  }, [detalleTipo, showDetalleModal, fechaInicioModal, fechaFinModal, cajaSeleccionada, vistaEgreso])
 
   const historialDeResultados = !cajaSeleccionada && (detalleTipo === 'INGRESOS' || detalleTipo === 'EGRESOS')
 
@@ -1138,6 +1139,7 @@ const ModuloContableContent = () => {
           return true
         }
 
+        if (detalleTipo === 'EGRESOS') return movimiento.monto !== 0
         if (movimiento.categoria === 'CONSOLIDACION') return false
         if (detalleTipo === 'INGRESOS') return esIngresoContable(movimiento)
         if (detalleTipo === 'CUOTAS_INICIALES') return esCuotaInicialContable(movimiento)
@@ -1295,6 +1297,7 @@ const ModuloContableContent = () => {
               setFechaInicioModal(hoy)
               setFechaFinModal(hoy)
               setDetalleTipo('EGRESOS')
+              setVistaEgreso('GASTOS')
               setShowDetalleModal(true)
             }}
             className="cursor-pointer group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm p-5 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] hover:-translate-y-0.5 transition-all"
@@ -2550,7 +2553,9 @@ const ModuloContableContent = () => {
                                      ? 'Salidas del rango'
                                      : detalleTipo === 'CAJA_TODOS'
                                        ? 'Neto del rango'
-                                       : 'Total registrado'}
+                                       : detalleTipo === 'EGRESOS' && vistaEgreso === 'SALIDAS_CAJA' ? 'Salidas del rango'
+                                         : detalleTipo === 'EGRESOS' && vistaEgreso === 'COSTOS' ? 'Costos netos del rango'
+                                           : detalleTipo === 'EGRESOS' ? 'Gastos netos del rango' : 'Total registrado'}
                                </span>
                                <span className="text-2xl font-bold tabular-nums sm:text-3xl">
                                  {(() => {
@@ -2733,6 +2738,14 @@ const ModuloContableContent = () => {
                         </div>
                       )}
 
+                      {!cajaSeleccionada && detalleTipo === 'EGRESOS' && (
+                        <Selector etiqueta="Clase de egreso" value={vistaEgreso} onChange={setVistaEgreso}
+                          opciones={[
+                            { value: 'GASTOS', label: 'Gastos reconocidos' },
+                            { value: 'COSTOS', label: 'Costos reconocidos' },
+                            { value: 'SALIDAS_CAJA', label: 'Salidas de caja' },
+                          ]} />
+                      )}
                       <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                            <h4 className="text-sm font-bold text-slate-700">
                              {detalleTipo === 'CIERRES' 
@@ -2900,7 +2913,7 @@ const ModuloContableContent = () => {
                                 if (detalleTipo === 'CUOTAS_INICIALES') {
                                   return String(m.tipoReferencia || '').toUpperCase() !== 'REVERSO_CUOTA_INICIAL'
                                 }
-                                if (detalleTipo === 'EGRESOS') return false
+                                if (detalleTipo === 'EGRESOS') return m.monto < 0
                                 if (detalleTipo === 'UTILIDAD') return esIngresoRecoleccion
                                 if (movimientosDeCaja) return (deltaDeCaja(m) ?? 0) > 0
                                 return false
@@ -2949,7 +2962,7 @@ const ModuloContableContent = () => {
                                       "ml-auto shrink-0 rounded-md px-2 py-1 font-bold text-sm tabular-nums whitespace-nowrap sm:text-base",
                                       isPositivo ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
                                     )}>
-                                      {isPositivo ? '+' : '-'}{formatCurrency(movimientosDeCaja ? Math.abs(deltaDeCaja(m) ?? 0) : m.monto)}
+                                      {isPositivo ? '+' : '-'}{formatCurrency(movimientosDeCaja ? Math.abs(deltaDeCaja(m) ?? 0) : Math.abs(m.monto))}
                                     </div>
                                   </div>
                                   

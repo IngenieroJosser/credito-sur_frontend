@@ -3,6 +3,7 @@ import {
   esIngresoContableGeneral,
 } from './contabilidad-clasificacion'
 import {
+  mapHistorialEgreso,
   mapMovimientoLedger,
   mapMovimientoLedgerResultado,
 } from './contabilidad-ledger'
@@ -103,6 +104,31 @@ function linea(
     direction: cajaId ? ('IN' as const) : null,
   }
 }
+
+describe('historial de egresos por naturaleza', () => {
+  it('distingue un costo de inventario de una salida de caja', () => {
+    const registro = asiento({ lineas: [
+      { ...linea('5.1', 'Costo de artículos', 150, 0), accountType: 'COSTOS' },
+      linea('1.5', 'Inventario', 0, 150),
+    ] })
+    expect(mapHistorialEgreso(registro, 'COSTOS')).toMatchObject({ monto: 150, categoria: 'Costo de artículos' })
+    expect(mapHistorialEgreso(registro, 'SALIDAS_CAJA').monto).toBe(0)
+  })
+
+  it('separa los traslados del gasto y conserva el signo de una reversión', () => {
+    const traslado = asiento({ tipo: 'CONSOLIDACION', lineas: [
+      linea('1.1.1', 'Oficina', 500, 0, 'oficina'),
+      linea('1.2.1', 'Ruta', 0, 500, 'ruta'),
+    ] })
+    expect(mapHistorialEgreso(traslado, 'GASTOS').monto).toBe(0)
+    expect(mapHistorialEgreso(traslado, 'SALIDAS_CAJA')).toMatchObject({ monto: 500, cajaId: 'ruta' })
+    const reversa = asiento({ lineas: [
+      linea('1.1.1', 'Oficina', 100, 0, 'oficina'),
+      { ...linea('4.1', 'Gastos de ruta', 0, 100), accountType: 'GASTOS' },
+    ] })
+    expect(mapHistorialEgreso(reversa, 'GASTOS')).toMatchObject({ monto: -100, categoria: 'Reversión · Gastos de ruta' })
+  })
+})
 
 describe('el tubo del panel contable', () => {
   describe('un pago de cliente con interes', () => {

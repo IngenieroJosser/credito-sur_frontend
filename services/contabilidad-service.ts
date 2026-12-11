@@ -120,6 +120,7 @@ export interface MovimientoLedger {
     id: string
     accountCode: string
     accountName: string
+    accountType?: string
     debitAmount: number
     creditAmount: number
     /*
@@ -138,6 +139,8 @@ export interface MovimientoLedger {
     direction?: 'IN' | 'OUT' | null
   }>
 }
+
+export type VistaEgreso = 'GASTOS' | 'COSTOS' | 'SALIDAS_CAJA'
 
 export interface ResumenFinanciero {
   ingresosHoy: number
@@ -489,6 +492,7 @@ export async function getMovimientosLedger(filtros?: {
   cajaId?: string
   accountCode?: string
   accountPrefix?: string
+  vistaEgreso?: VistaEgreso
   fechaInicio?: string
   fechaFin?: string
   page?: number
@@ -500,6 +504,7 @@ export async function getMovimientosLedger(filtros?: {
     if (filtros?.cajaId) params.append('cajaId', filtros.cajaId)
     if (filtros?.accountCode) params.append('accountCode', filtros.accountCode)
     if (filtros?.accountPrefix) params.append('accountPrefix', filtros.accountPrefix)
+    if (filtros?.vistaEgreso) params.append('vistaEgreso', filtros.vistaEgreso)
     if (filtros?.fechaInicio) params.append('fechaInicio', filtros.fechaInicio)
     if (filtros?.fechaFin) params.append('fechaFin', filtros.fechaFin)
     if (filtros?.page) params.append('page', filtros.page.toString())
