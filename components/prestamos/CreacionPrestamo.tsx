@@ -17,7 +17,7 @@ import {
 import { usePathname, useRouter } from 'next/navigation';
 import { formatCurrency, cn, formatMilesCOP, parseCOPInputToNumber } from '@/lib/utils';
 import { montoEnPalabras } from '@/lib/dinero';
-import { calcularInteresSimple } from '@/lib/interes';
+import { calcularPrestamoPreview, CUOTAS_POR_MES } from '@/lib/creditos/preview-credito';
 import { useNotification } from '@/components/providers/NotificationProvider';
 import NuevoClienteModal from '@/components/clientes/NuevoClienteModal';
 import { clientesService, Cliente } from '@/services/clientes-service';
@@ -86,26 +86,7 @@ const calcularCuotasYResumen = (form: FormularioPrestamo) => {
   const cuotasCalculadas: CuotaCalculada[] = [];
   let saldo = montoFinanciado;
 
-  /**
-   * SEMANAL = 4,33 A PROPOSITO. No cambiar a 4 sin hablarlo.
-   *
-   * 4,33 es 52/12, el promedio real de semanas por mes. El modal de crear credito
-   * y `createLoan` en el backend usan 4 (ver CUOTAS_POR_MES en
-   * lib/creditos/preview-credito). Los dos factores conviven, asi que el mismo
-   * plazo deriva distinto numero de cuotas segun la pantalla:
-   *
-   *   3 meses semanal  -> 13 cuotas aqui, 12 en el modal
-   *   12 meses semanal -> 52 cuotas aqui, 48 en el modal
-   *
-   * Y ese numero se envia al backend, asi que el credito que se crea es distinto.
-   * Esta diferencia se reviso y se decidio dejarla como esta.
-   */
-  const factorFrecuencia = {
-    DIARIO: 30,
-    SEMANAL: 4.33,
-    QUINCENAL: 2,
-    MENSUAL: 1
-  };
+  const factorFrecuencia = CUOTAS_POR_MES;
 
   // Priorizar cantidadCuotas si el usuario la ingresó, si no calcular desde duracionMeses
   const cuotasTotales = form.cantidadCuotas > 0 
@@ -116,69 +97,28 @@ const calcularCuotasYResumen = (form: FormularioPrestamo) => {
   const mesesCalculo = form.duracionMeses > 0 ? form.duracionMeses : (cuotasTotales / factorFrecuencia[form.frecuenciaPago]);
   const tasaPeriodo = tasaMensual / (cuotasTotales / mesesCalculo);
 
-  let cuotaFija = 0;
-  let totalInteres = 0;
-
-  if (form.tipoInteres === TipoAmortizacion.INTERES_SIMPLE) {
-    // Se replica EXACTO el backend: interés TRUNCADO con meses mínimo 1, y la
-    // cuota reparte capital e interés truncados por separado. Antes divergía
-    // (sin redondeo, sin mínimo de meses y con división directa), de modo que el
-    // preview mostraba una cuota distinta a la que se guardaba.
-    const mesesInteres = Math.max(1, mesesCalculo);
-    const interesTotalCalculado = calcularInteresSimple(
-      montoFinanciado,
-      form.tasaInteres,
-      mesesInteres,
-    );
-    const totalPagarCalculado = montoFinanciado + interesTotalCalculado;
-    cuotaFija = cuotasTotales > 0
-      ? Math.floor((totalPagarCalculado - interesTotalCalculado) / cuotasTotales) + Math.floor(interesTotalCalculado / cuotasTotales)
-      : 0;
-  } else {
-    if (tasaPeriodo > 0) {
-      cuotaFija = (montoFinanciado * tasaPeriodo) / (1 - Math.pow(1 + tasaPeriodo, -cuotasTotales));
-    } else {
-      cuotaFija = montoFinanciado / cuotasTotales;
-    }
-  }
+  const preview = calcularPrestamoPreview({
+    monto: montoFinanciado, tasa: form.tasaInteres, meses: mesesCalculo,
+    cuotas: cuotasTotales, tipoInteres: form.tipoInteres,
+  });
+  const cuotaFija = preview?.valorCuota ?? 0;
+  const totalInteres = preview?.intereses ?? 0;
+  const interesBase = Math.floor(totalInteres / cuotasTotales);
 
   const [year, month, day] = form.fechaInicio.split('-').map(Number);
-  const fechaPago = new Date(year, month - 1, day);
-
+  const fechaPago = new Date(year, month - 1, day, 12);
   for (let i = 1; i <= cuotasTotales; i++) {
-    let capital = 0;
-    let interes = 0;
-
-    if (form.tipoInteres === TipoAmortizacion.INTERES_SIMPLE) {
-       interes = (montoFinanciado * tasaMensual * form.duracionMeses) / cuotasTotales;
-       capital = cuotaFija - interes;
-    } else {
-       interes = saldo * tasaPeriodo;
-       capital = cuotaFija - interes;
-    }
-
-    let capitalFinal = capital;
-    if (i === cuotasTotales) {
-      capitalFinal = saldo;
-    }
-
+    const esUltima = i === cuotasTotales;
+    const interes = esUltima ? totalInteres - interesBase * (cuotasTotales - 1) : interesBase;
+    const capitalFinal = esUltima ? saldo : cuotaFija - interes;
     saldo -= capitalFinal;
-
     if (form.frecuenciaPago === 'DIARIO') {
-      fechaPago.setDate(fechaPago.getDate() + 1);
-      // Exceptuar domingos: si cae domingo (0), saltar al lunes
-      if (fechaPago.getDay() === 0) {
-        fechaPago.setDate(fechaPago.getDate() + 1);
-      }
-    } else if (form.frecuenciaPago === 'SEMANAL') {
-      fechaPago.setDate(fechaPago.getDate() + 7);
-      if (fechaPago.getDay() === 0) fechaPago.setDate(fechaPago.getDate() - 1);
-    } else if (form.frecuenciaPago === 'QUINCENAL') {
-      fechaPago.setDate(fechaPago.getDate() + 14);
-      if (fechaPago.getDay() === 0) fechaPago.setDate(fechaPago.getDate() - 1);
-    } else { 
-      fechaPago.setMonth(fechaPago.getMonth() + 1);
-      if (fechaPago.getDay() === 0) fechaPago.setDate(fechaPago.getDate() + 1);
+      do { fechaPago.setDate(fechaPago.getDate() + 1); } while (fechaPago.getDay() === 0);
+    } else if (form.frecuenciaPago === 'SEMANAL' || form.frecuenciaPago === 'QUINCENAL') {
+      fechaPago.setDate(fechaPago.getDate() + (form.frecuenciaPago === 'SEMANAL' ? 7 : 14));
+    } else {
+      const ultimoDia = new Date(year, month + i, 0).getDate();
+      fechaPago.setFullYear(year, month - 1 + i, Math.min(day, ultimoDia));
     }
 
     cuotasCalculadas.push({
@@ -195,7 +135,6 @@ const calcularCuotasYResumen = (form: FormularioPrestamo) => {
     });
   }
 
-  totalInteres = cuotasCalculadas.reduce((sum, c) => sum + c.interes, 0);
   const totalPagar = montoFinanciado + totalInteres;
   const tea = Math.pow(1 + tasaMensual, 12) - 1;
   const tae = Math.pow(1 + tasaPeriodo, cuotasTotales) - 1;
@@ -300,26 +239,7 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
   const [cuotasCantidadInput, setCuotasCantidadInput] = useState('')
 
   useEffect(() => {
-    /**
-     * SEMANAL = 4,33 A PROPOSITO. No cambiar a 4 sin hablarlo.
-     *
-     * 4,33 es 52/12, el promedio real de semanas por mes. El modal de crear credito
-     * y `createLoan` en el backend usan 4 (ver CUOTAS_POR_MES en
-     * lib/creditos/preview-credito). Los dos factores conviven, asi que el mismo
-     * plazo deriva distinto numero de cuotas segun la pantalla:
-     *
-     *   3 meses semanal  -> 13 cuotas aqui, 12 en el modal
-     *   12 meses semanal -> 52 cuotas aqui, 48 en el modal
-     *
-     * Y ese numero se envia al backend, asi que el credito que se crea es distinto.
-     * Esta diferencia se reviso y se decidio dejarla como esta.
-     */
-    const factorFrecuencia = {
-      DIARIO: 30,
-      SEMANAL: 4.33,
-      QUINCENAL: 2,
-      MENSUAL: 1
-    };
+    const factorFrecuencia = CUOTAS_POR_MES;
     
     // Solo sugerimos si el usuario no ha puesto una cantidad manual o si cambia el plazo/frecuencia
     // Para simplificar, siempre sugerimos al cambiar plazo o frecuencia, pero el usuario puede sobreescribir

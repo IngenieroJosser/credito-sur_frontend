@@ -132,11 +132,11 @@ const getDefaultFirstCollectionDate = (frecuencia: string, base: Date = new Date
     case 'DIARIO':
       return getBogotaDateKey(addDaysSkippingSunday(base, 1))
     case 'SEMANAL':
-      return getBogotaDateKey(addDaysSkippingSunday(base, 7))
+      return sumarDiasAClave(getBogotaDateKey(base), 7)
     case 'QUINCENAL':
-      return getBogotaDateKey(addDaysSkippingSunday(base, DIAS_POR_QUINCENA))
+      return sumarDiasAClave(getBogotaDateKey(base), DIAS_POR_QUINCENA)
     case 'MENSUAL':
-      return getBogotaDateKey(addDaysSkippingSunday(addOneMonthClamped(base), 0))
+      return getBogotaDateKey(addOneMonthClamped(base))
     default:
       return getBogotaDateKey(base)
   }
@@ -953,10 +953,10 @@ export default function CrearCreditoModal({
                   {(() => {
                     const esFechaPasada = !puedeUsarFechaAntiguaCredito && !!fechaPrimerCobro && fechaPrimerCobro < hoyBogotaKey
                     const esAnteriorFechaCredito = !!fechaPrimerCobro && fechaPrimerCobro < fechaCreditoKey
-                    const esDomingoInvalido = !!fechaPrimerCobro
+                    const venceEnDomingo = !!fechaPrimerCobro
                       ? new Date(fechaPrimerCobro + 'T12:00:00').getDay() === 0
                       : false
-                    const inputInvalido = esDomingoInvalido || esFechaPasada || esAnteriorFechaCredito
+                    const inputInvalido = esFechaPasada || esAnteriorFechaCredito
                     return (
                       <div className="space-y-1">
                         <CampoFecha
@@ -980,9 +980,9 @@ export default function CrearCreditoModal({
                             <span>⚠</span> La fecha del primer cobro no puede ser anterior a la fecha del crédito.
                           </p>
                         )}
-                        {esDomingoInvalido && (
-                          <p className="text-xs text-red-600 font-semibold flex items-center gap-1">
-                            <span>⚠</span> No se realizan cobros los domingos. Elige otro día.
+                        {venceEnDomingo && (
+                          <p className="text-xs text-slate-600">
+                            Se conserva el vencimiento pactado. El cobro pasa a la próxima jornada.
                           </p>
                         )}
                         {fechaPrimerCobro && !inputInvalido && frecuenciaPago === 'QUINCENAL' && (
@@ -1114,7 +1114,6 @@ export default function CrearCreditoModal({
                     (creditType === 'prestamo' ? !montoPrestamoInput : !calculoCreditoArticulo) ||
                     (creditType === 'articulo' && !esContado && !cuotaInicialArticuloValida) ||
                     (!(creditType === 'articulo' && esContado) && !fechaPrimerCobro) ||
-                    (fechaPrimerCobro ? new Date(fechaPrimerCobro + 'T12:00:00').getDay() === 0 : false) ||
                     (fechaPrimerCobro ? fechaPrimerCobro < fechaCreditoKey : false) ||
                     (!puedeUsarFechaAntiguaCredito && fechaPrimerCobro ? fechaPrimerCobro < hoyBogotaKey : false)
                   }
