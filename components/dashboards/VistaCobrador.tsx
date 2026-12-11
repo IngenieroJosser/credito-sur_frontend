@@ -2407,6 +2407,7 @@ const VistaCobrador = () => {
         const cuotaIdFinal = esCierrePendiente
           ? contextoRegularizacionSnapshot?.cuotaId
           : contexto?.cuotaId || resolveCuotaIdLocal(visitaSnapshot)
+        const tipoRegistro = contexto?.tipoRegistro || (esAbonoSnapshot ? 'ABONO' : 'PAGO')
         const cuotaNumeroFinal = esCierrePendiente
           ? contextoRegularizacionSnapshot?.cuotaNumeroEsperada
           : contexto?.cuotaNumeroEsperada
@@ -2416,7 +2417,7 @@ const VistaCobrador = () => {
             visitaSnapshot?.montoCuotaNormal ||
             visitaSnapshot?.montoCuota
 
-        if (!cuotaIdFinal) {
+        if (tipoRegistro === 'PAGO' && !cuotaIdFinal) {
           setModalAlerta({
             titulo: 'Cuota no identificada',
             mensaje:
@@ -2443,13 +2444,13 @@ const VistaCobrador = () => {
 
           cobradorId: rutaActual?.cobradorId || visitaSnapshot?.cobradorId || userSession?.id || '',
 
-          tipoRegistro: contexto?.tipoRegistro || (esAbonoSnapshot ? 'ABONO' : 'PAGO'),
+          tipoRegistro,
           // El cobrador no elige esta fecha; viaja si la puso otro rol.
           fechaPago: contexto?.fechaPago,
 
           rutaId: esCierrePendiente ? contextoRegularizacionSnapshot?.rutaId : undefined,
 
-          cuotaId: cuotaIdFinal,
+          cuotaId: tipoRegistro === 'PAGO' ? cuotaIdFinal : undefined,
 
           cuotaNumeroEsperada: cuotaNumeroFinal,
 

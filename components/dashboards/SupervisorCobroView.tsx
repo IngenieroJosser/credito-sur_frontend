@@ -1653,6 +1653,7 @@ const handleRegistrarPago = useCallback(async (
       const montoCuotaEsperadoFinal = esCierrePendiente
         ? contextoRegularizacionSnapshot?.montoCuotaEsperado
         : contexto?.montoCuotaEsperado
+      const tipoRegistro = contexto?.tipoRegistro || (esAbono ? 'ABONO' : 'PAGO')
 
       const resultado = await pagosService.registrarPago({
 
@@ -1672,13 +1673,13 @@ const handleRegistrarPago = useCallback(async (
 
         cobradorId: cobradorResponsableId,
 
-        tipoRegistro: contexto?.tipoRegistro || (esAbono ? 'ABONO' : 'PAGO'),
+        tipoRegistro,
         // El dia en que se recibio el dinero, si quien registra lo cambio.
         fechaPago: contexto?.fechaPago,
 
         rutaId: rutaIdFinal,
 
-        cuotaId: cuotaIdFinal,
+        cuotaId: tipoRegistro === 'PAGO' ? cuotaIdFinal : undefined,
 
         cuotaNumeroEsperada: cuotaNumeroFinal,
 
