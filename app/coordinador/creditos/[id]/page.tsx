@@ -57,7 +57,9 @@ export default function PrestamoDetallePage({
           // nunca se reconocia como credito de articulo y la cabecera callaba
           // el nombre de lo financiado.
           tipoPrestamo: typeof data.tipoPrestamo === 'string' ? data.tipoPrestamo : '',
-          cuotaInicial: Number(data.cuotaInicial || 0),
+          cuotaInicial: data.cuotaInicial != null ? Number(data.cuotaInicial) : undefined,
+          precioVentaArticulo: data.precioVentaArticulo,
+          totalPagado: data.totalPagado != null ? Number(data.totalPagado) : undefined,
           producto: typeof data.producto === 'string' ? data.producto : (data.producto?.nombre || undefined),
           productoCodigo: codigoDeProducto(data.producto),
           articuloHistorico: data.articuloHistorico || undefined,

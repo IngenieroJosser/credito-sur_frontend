@@ -1,11 +1,14 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+
 import { codigoDeProducto } from '@/lib/prestamos/articulo-del-credito';
 import type { CuotaOperativa } from '@/lib/types/cobranza'
 import { createPortal } from 'react-dom';
 import { X, Loader2, FileText } from 'lucide-react';
 import DetallePrestamo, { PrestamoDetalle } from '@/components/prestamos/DetallePrestamo';
+import BotonEditarDesdeExpediente from '@/components/prestamos/BotonEditarDesdeExpediente';
 import { prestamosService } from '@/services/prestamos-service';
 import { exportService } from '@/services/export-service';
 import { getLoanAmounts } from '@/lib/loan-calculations';
@@ -22,29 +25,40 @@ import { Skeleton, SkeletonTexto, SkeletonTabla } from '@/components/ui/Skeleton
 import Tooltip from '@/components/ui/Tooltip'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
+import { usePermission } from '@/hooks/usePermission'
+import { puedeCobrarEnOficina } from '@/lib/pagos/cobro-en-oficina'
 interface DetallePrestamoModalProps {
   id: string;
   onClose: () => void;
+  onUpdated?: () => void;
   includeArchived?: boolean;
 }
 
-export default function DetallePrestamoModal({ id, onClose, includeArchived = false }: DetallePrestamoModalProps) {
+export default function DetallePrestamoModal({ id, onClose, onUpdated, includeArchived = false }: DetallePrestamoModalProps) {
   const [prestamo, setPrestamo] = useState<PrestamoDetalle | null>(null);
   const [loading, setLoading] = useState(true);
   const [downloadingContract, setDownloadingContract] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [copiaLocal, setCopiaLocal] = useState(false);
+  const { rol } = usePermission();
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
-  const { capa } = useModalDialog({
-    onClose: onClose,
+  const { capa, contenedorRef, propsDialogo } = useModalDialog({
+    abierto: mounted,
+    onClose,
   })
 
   useEffect(() => {
     setMounted(true);
-    requestAnimationFrame(() => setVisible(true));
+    const frame = requestAnimationFrame(() => setVisible(true));
+    const overflowAnterior = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = 'unset'; };
+    return () => {
+      cancelAnimationFrame(frame);
+      document.body.style.overflow = overflowAnterior;
+    };
   }, []);
 
   const handleClose = () => {
@@ -99,7 +113,7 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
         const tasa = Number(data.tasaInteres || 0);
         const meses = Number(data.plazoMeses || 0);
         let interesTotal = Number(data.interesTotal || 0);
-        if (interesTotal === 0 && tasa > 0 && meses > 0) {
+        if (data.tipoPrestamo !== 'ARTICULO' && interesTotal === 0 && tasa > 0 && meses > 0) {
           interesTotal = (principal * tasa * meses) / 100;
         }
 
@@ -111,7 +125,7 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
         });
 
         const isArticle = amounts.isArticulo;
-        const montoTotal = amounts.totalContrato;
+        const montoTotal = isArticle ? Number(data.montoTotal ?? amounts.totalFinanciado) : amounts.totalContrato;
         const saldoPendiente = Number(data.saldoPendiente || 0);
 
         const rawFotos = Array.isArray(data.fotos)
@@ -136,6 +150,7 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
           )
         );
 
+        setCopiaLocal(false);
         setPrestamo({
           id: data.id || id,
           clienteId: data.clienteId || data.cliente?.id || '',
@@ -147,7 +162,8 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
           montoTotal: montoTotal,
           saldoPendiente: (saldoPendiente === principal && interesTotal > 0 && !isArticle) ? montoTotal : saldoPendiente,
           tasaInteres: tasa,
-          interesTotal: interesTotal,
+          interesTotal: isArticle && data.interesTotal == null ? undefined : interesTotal,
+          interesCondonado: data.interesCondonado != null ? Number(data.interesCondonado) : 0,
           capitalPagado: data.capitalPagado != null ? Number(data.capitalPagado) : undefined,
           interesPagado: data.interesPagado != null ? Number(data.interesPagado) : undefined,
           duracion: meses ? formatLoanTerm({
@@ -163,11 +179,14 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
           estado: data.estado || 'ACTIVO',
           tipoAmortizacion: (data.tipoAmortizacion || 'INTERES_SIMPLE') as 'INTERES_SIMPLE' | 'FRANCESA',
           tipoPrestamo: (typeof data.tipoPrestamo === 'string' ? data.tipoPrestamo : '').toUpperCase(),
-          cuotaInicial: amounts.cuotaInicial,
+          cuotaInicial: data.cuotaInicial != null ? amounts.cuotaInicial : undefined,
+          precioVentaArticulo: data.precioVentaArticulo,
+          totalPagado: data.totalPagado != null ? Number(data.totalPagado) : undefined,
           producto: typeof data.producto === 'string' ? data.producto : (data.producto?.nombre || undefined),
           productoCodigo: codigoDeProducto(data.producto),
           articuloHistorico: data.articuloHistorico ?? undefined,
           soloPruebaHistorica: data.soloPruebaHistorica,
+          cargaHistoricaEn: data.cargaHistoricaEn ?? null,
           // Aqui se leia `serie`, que no existe en ningun sitio del backend (ni columna
           // ni mencion) y para la que tampoco habia formulario donde escribirla. La fila
           // que la pintaba se quito de `DetallePrestamo.tsx`.
@@ -180,14 +199,21 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
           notas: data.notas || '',
           fotos,
           cuotas: cuotasData.map((c) => ({
+            id: c.id,
             numero: c.numeroCuota,
             fecha: c.fechaVencimiento,
+            fechaVencimientoProrroga: c.fechaVencimientoProrroga ?? null,
             monto: c.monto,
             montoPagado: c.montoPagado != null ? Number(c.montoPagado) : undefined,
             montoCapital: c.montoCapital != null ? Number(c.montoCapital) : undefined,
             montoInteres: c.montoInteres != null ? Number(c.montoInteres) : undefined,
             estado: c.estado,
             fechaPago: c.fechaPago || undefined,
+            estadoVisita: c.estadoVisita ?? null,
+            notasVisita: c.notasVisita ?? null,
+            fechaVisita: c.fechaVisita ?? null,
+            rutaVisita: c.rutaVisita ?? null,
+            cobradorVisita: c.cobradorVisita ?? null,
           })),
         });
       } catch (err) {
@@ -196,6 +222,7 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
         try {
           const offP = await offlineStore.getById<OfflinePrestamo>('prestamos', id);
           if (offP) {
+            setCopiaLocal(true);
             const offCuotas = await offlineStore
               .getByIndex<OfflineCuota>('cuotas', 'by-prestamoId', id)
               .catch(() => []);
@@ -231,9 +258,11 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
               fechaVencimiento: offP.fechaFin || '',
               estado: offP.estado || 'ACTIVO',
               tipoAmortizacion: 'INTERES_SIMPLE',
-              // La copia offline no trae el nombre del articulo; dejarlo vacio
-              // ensena solo el tipo, no la palabra ARTICULO.
-              producto: undefined,
+              tipoPrestamo: offP.tipoPrestamo,
+              producto: offP.producto,
+              cuotaInicial: offP.cuotaInicial,
+              precioVentaArticulo: offP.precioVentaArticulo,
+              totalPagado: offP.montoPagado,
               garantia: '',
               fotos: [],
               cuotas: offCuotas.map((c) => ({
@@ -258,7 +287,7 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
     };
 
     fetchPrestamo();
-  }, [id, includeArchived]);
+  }, [id, includeArchived, revision]);
 
   if (!mounted) return null;
 
@@ -284,37 +313,64 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
 
       {/* Centered modal panel */}
       <div
-        className={`relative w-full bg-white shadow-2xl flex flex-col transition-all duration-200 ease-out h-[100dvh] sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-2xl sm:max-w-5xl ${visible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}
+        ref={contenedorRef}
+        {...propsDialogo}
+        aria-label="Detalle del crédito"
+        className={`relative w-full bg-white shadow-2xl flex flex-col transition-all duration-200 ease-out h-[100dvh] sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-2xl sm:max-w-7xl ${visible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Modal actions */}
+        <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3 sm:px-6">
+          <h2 className="mr-auto font-bold text-slate-900">Detalle del crédito</h2>
+          {/* La edición administrativa aplica a cualquier tipo de crédito
+              (el botón se auto-oculta por rol dentro de
+              BotonEditarDesdeExpediente); antes solo se ofrecía en ARTICULO. */}
+          {!includeArchived && !copiaLocal && (
+            <BotonEditarDesdeExpediente
+              id={id}
+              texto="Editar crédito"
+              alGuardar={() => {
+                setRevision(actual => actual + 1);
+                onUpdated?.();
+              }}
+            />
+          )}
+          {puedeCobrarEnOficina(rol) && !includeArchived && !copiaLocal && prestamo?.clienteId && (
+            <Link
+              href={`/pagos/registrar/${prestamo.clienteId}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              Registrar pago
+            </Link>
+          )}
         {showContractButton && (
           <button
             onClick={handleDownloadContract}
             disabled={downloadingContract}
-            className="absolute top-4 left-4 z-20 inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-600 px-4 py-2 text-xs font-black text-white shadow-sm transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            aria-label="Descargar contrato"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 text-sm font-semibold text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {downloadingContract ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <FileText className="h-4 w-4" />
             )}
-            <span className="hidden sm:inline">Descargar contrato</span>
+            <span className="hidden sm:inline">Contrato</span>
           </button>
         )}
 
         <Tooltip texto="Cerrar">
           <button
             onClick={handleClose}
-            className="absolute top-4 right-4 z-20 p-2 bg-white/80 backdrop-blur-sm rounded-full shadow-sm border border-slate-200 text-slate-400 hover:text-slate-900 hover:bg-white transition-all"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             aria-label="Cerrar"
           >
             <X className="w-5 h-5" />
           </button>
         </Tooltip>
+        </header>
 
         {/* Scrollable content */}
-        <div className="flex-1 overflow-y-auto sm:rounded-2xl">
+        <div className="min-h-0 flex-1 overflow-y-auto sm:rounded-b-2xl">
           {loading ? (
             <div className="space-y-6 p-1" aria-busy="true">
               <span className="sr-only">Cargando detalle del crédito…</span>
@@ -327,7 +383,14 @@ export default function DetallePrestamoModal({ id, onClose, includeArchived = fa
               <SkeletonTabla filas={6} columnas={5} />
             </div>
           ) : prestamo ? (
-            <DetallePrestamo prestamo={prestamo} />
+            <DetallePrestamo
+              prestamo={prestamo}
+              onCorregirCuota={
+                includeArchived
+                  ? undefined
+                  : () => setRevision(actual => actual + 1)
+              }
+            />
           ) : (
             <div className="flex items-center justify-center min-h-[50vh]">
               <p className="text-slate-500 font-medium">No se encontró información del crédito.</p>

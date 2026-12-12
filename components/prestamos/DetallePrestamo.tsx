@@ -1,12 +1,18 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { Calendar, User, FileText, TrendingUp, Package, Image as ImageIcon, ChevronRight, Clock, BarChart3, AlertTriangle, History } from 'lucide-react';
+import React, { useId, useState, useMemo, useEffect } from 'react';
+import { Calendar, User, FileText, TrendingUp, Package, Image as ImageIcon, ChevronRight, Clock, BarChart3, AlertTriangle, History, Pencil } from 'lucide-react';
 import { formatCurrency, cn, resolveMediaUrl } from '@/lib/utils';
+import { useAuth } from '@/hooks/useAuth';
+import { useNotification } from '@/components/providers/NotificationProvider';
+import { prestamosService } from '@/services/prestamos-service';
+import { mensajeDeError } from '@/lib/mensaje-de-error';
 import ClientePortalModal from '@/components/cliente/ClientePortalModal';
 import { getBogotaDateKey, normalizeDateKey } from '@/lib/rutas-core'
 import Cifra from '@/components/ui/Cifra'
+import CampoFecha from '@/components/ui/CampoFecha'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import { estadoVisitaClasses } from '@/lib/display-labels'
 import {
   describirArticuloDelCredito,
   tituloDelCredito,
@@ -58,8 +64,12 @@ export interface PrestamoDetalle {
   montoPrestamo: number;
   montoTotal: number;
   saldoPendiente: number;
+  totalPagado?: number;
+  precioVentaArticulo?: number | string | null;
   tasaInteres: number;
   interesTotal?: number;
+  /** Interés pactado que ya no se cobrará (abonos extraordinarios, ajustes). */
+  interesCondonado?: number;
   capitalPagado?: number;
   interesPagado?: number;
   duracion: string;
@@ -96,8 +106,13 @@ export interface PrestamoDetalle {
     }[];
   }[];
   cuotas: {
+    id?: string;
     numero: number;
     fecha: string;
+    /** Vencimiento de la prórroga cuando la cuota está PRORROGADA: es la
+     *  fecha que manda para exigibilidad y mora. */
+    fechaVencimientoProrroga?: string | null;
+    fechaEfectiva?: string | null;
     monto: number;
     montoPagado?: number;
     montoCapital?: number;
@@ -110,26 +125,89 @@ export interface PrestamoDetalle {
     rutaVisita?: {
       id: string;
       nombre: string;
-      codigo?: string;
+      codigo?: string | null;
     } | null;
     cobradorVisita?: string | null;
+    /** Quien registro la gestion de ruta; puede ser oficina/supervisor. */
+    registradoPorVisita?: string | null;
   }[];
 }
 
 interface DetallePrestamoProps {
   prestamo: PrestamoDetalle;
+  onCorregirCuota?: () => void;
 }
 
-export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
+export default function DetallePrestamo({ prestamo, onCorregirCuota }: DetallePrestamoProps) {
   const [activeTab, setActiveTab] = useState<'info' | 'cuotas' | 'documentos'>('cuotas');
   const [showClienteModal, setShowClienteModal] = useState(false);
   const [cuotaPage] = useState(1);
   const CUOTAS_PER_PAGE = Number.MAX_SAFE_INTEGER;
   // Estados de asignación de mora removidos: acción se realiza desde Cuentas en Mora
+  const { user } = useAuth();
+  const { showNotification } = useNotification();
+  const esAdminCuotas = (user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR') &&
+    Boolean(onCorregirCuota) && prestamo.estado !== 'PERDIDA';
+  const [editandoCuota, setEditandoCuota] = useState<{
+    id: string; numero: number;
+    fecha: string; fechaOriginal: string;
+    fechaAbono: string; fechaAbonoOriginal: string; tieneAbono: boolean;
+    motivo: string;
+  } | null>(null);
+  const [guardandoCuota, setGuardandoCuota] = useState(false);
+
+  // La corrección de fecha aplica a cualquier cuota del crédito: las que ya
+  // tienen pagos, abonos parciales o prórroga conservan su estado (el backend
+  // lo garantiza), así que no hay razón para esconder el botón en el front.
+  const cuotaCorregible = (c: (typeof prestamo.cuotas)[number]) =>
+    esAdminCuotas && Boolean(c.id);
+
+  async function guardarCorreccionCuota() {
+    if (!editandoCuota || guardandoCuota) return;
+    if (editandoCuota.motivo.trim().length < 10) {
+      showNotification('warning', 'El motivo debe tener al menos 10 caracteres.', 'Corrección de cuota');
+      return;
+    }
+    const cambioVencimiento =
+      editandoCuota.fecha !== editandoCuota.fechaOriginal ? editandoCuota.fecha : undefined;
+    const cambioAbono =
+      editandoCuota.tieneAbono && editandoCuota.fechaAbono !== editandoCuota.fechaAbonoOriginal
+        ? editandoCuota.fechaAbono
+        : undefined;
+    if (!cambioVencimiento && !cambioAbono) {
+      showNotification('warning', 'No hay cambios que guardar.', 'Corrección de cuota');
+      return;
+    }
+    setGuardandoCuota(true);
+    try {
+      await prestamosService.corregirFechaCuota(prestamo.id, editandoCuota.id, {
+        ...(cambioVencimiento ? { nuevaFechaVencimiento: cambioVencimiento } : {}),
+        ...(cambioAbono ? { nuevaFechaPago: cambioAbono } : {}),
+        motivo: editandoCuota.motivo.trim(),
+      });
+      showNotification('success', `La fecha de la cuota ${editandoCuota.numero} fue corregida.`, 'Cuota actualizada');
+      setEditandoCuota(null);
+      onCorregirCuota?.();
+    } catch (error) {
+      showNotification('error', mensajeDeError(error, 'No se pudo corregir la cuota.'), 'Error');
+    } finally {
+      setGuardandoCuota(false);
+    }
+  }
 
   const isArticle = prestamo.tipoPrestamo?.toUpperCase() === 'ARTICULO';
-  const cuotaInicialNum = Number(prestamo.cuotaInicial || 0);
-  const valorArticuloTotal = isArticle ? Number(prestamo.montoPrestamo || 0) + cuotaInicialNum : Number(prestamo.montoPrestamo || 0);
+  const tituloResumen = useId();
+  const precioRegistrado = Number(prestamo.precioVentaArticulo);
+  const valorArticulo = Number.isFinite(precioRegistrado) && precioRegistrado > 0 ? precioRegistrado : null;
+  const inicial = prestamo.cuotaInicial;
+  const aFinanciar = valorArticulo !== null && inicial != null && inicial >= 0 && inicial <= valorArticulo
+    ? (Math.round(valorArticulo * 100) - Math.round(inicial * 100)) / 100
+    : null;
+  const capitalNoCoincide = aFinanciar !== null &&
+    Math.round(aFinanciar * 100) !== Math.round(prestamo.montoPrestamo * 100);
+  const obligacionFinanciada = aFinanciar !== null && prestamo.interesTotal != null
+    ? (Math.round(aFinanciar * 100) + Math.round(prestamo.interesTotal * 100)) / 100
+    : null;
 
   // La cabecera nombra el articulo financiado; sin el, el expediente de un
   // televisor y el de una nevera se leen igual.
@@ -161,18 +239,8 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
     }
   };
 
-  // Abonado a la fecha:
-  // - En EFECTIVO: (montoTotal - saldoPendiente)
-  // - En ARTICULO: no debe contar la cuota inicial como "abonado".
-  //   La base financiada es (montoTotal - cuotaInicial) y el abono real es la reducción
-  //   del saldoPendiente contra esa base.
-  const baseFinanciada = isArticle
-    ? Math.max(0, Number(prestamo.montoTotal || 0) - cuotaInicialNum)
-    : Number(prestamo.montoTotal || 0)
-
-  const montoAbonado = isArticle
-    ? Math.max(0, baseFinanciada - Number(prestamo.saldoPendiente || 0))
-    : (Number(prestamo.montoTotal || 0) - Number(prestamo.saldoPendiente || 0))
+  const baseFinanciada = Number(prestamo.montoTotal || 0);
+  const montoAbonado = baseFinanciada - Number(prestamo.saldoPendiente || 0);
 
   const progresoPorcentaje = baseFinanciada > 0
     ? Math.round((montoAbonado / baseFinanciada) * 100)
@@ -195,11 +263,24 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
   }, [prestamo.cuotas, prestamo.montoPrestamo]);
 
   const cuotaActual = useMemo(() => {
-    const pendiente = cuotasConSaldo.find((c) => {
+    /*
+     * La "próxima cuota" es la pendiente con vencimiento efectivo más
+     * temprano, no la primera del arreglo: tras una corrección administrativa
+     * el número de cuota puede no coincidir con el orden cronológico (una
+     * cuota 3 corregida al 15 puede vencer antes que la cuota 2 del 26).
+     * El vencimiento efectivo es el de la prórroga cuando existe —la misma
+     * regla que usa el backend para mora y exigibilidad.
+     */
+    const pendientes = cuotasConSaldo.filter((c) => {
       const s = c.estado;
       return s === 'PENDIENTE' || s === 'PARCIAL' || s === 'VENCIDO' || s === 'VENCIDA';
     });
-    return pendiente || cuotasConSaldo[cuotasConSaldo.length - 1];
+    if (pendientes.length === 0) return cuotasConSaldo[cuotasConSaldo.length - 1];
+    const claveEfectiva = (c: (typeof pendientes)[number]) =>
+      normalizeDateKey(c.fechaVencimientoProrroga || c.fecha) || '9999-99-99';
+    return pendientes.reduce((masTemprana, c) =>
+      claveEfectiva(c) < claveEfectiva(masTemprana) ? c : masTemprana,
+    );
   }, [cuotasConSaldo]);
 
   const cuotasPagadas = prestamo.cuotas.filter((c) => c.estado === 'PAGADO' || c.estado === 'PAGADA').length;
@@ -318,8 +399,17 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
     const st = String(prestamo.estado || '').toUpperCase()
     const dm = Number(diasMora || 0)
 
-    // Si el crédito ya está saldado, nunca debe mostrarse en mora.
-    if (Number(prestamo?.saldoPendiente || 0) <= 0) return 'PAGADO'
+    // Si el crédito ya está saldado, nunca debe mostrarse en mora. Pero un
+    // crédito reabierto por corrección administrativa queda ACTIVO/EN_MORA
+    // con saldo 0 a propósito: ahí el estado guardado es el que manda y el
+    // saldo cero se lee en las tarjetas, no en la etiqueta de estado.
+    if (
+      Number(prestamo?.saldoPendiente || 0) <= 0 &&
+      st !== 'ACTIVO' &&
+      st !== 'EN_MORA'
+    ) {
+      return 'PAGADO'
+    }
 
     // Regla UI: si hay días en mora calculados por cuotas vencidas, forzamos EN_MORA
     // aunque el backend todavía marque el préstamo como ACTIVO.
@@ -424,32 +514,52 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
         </div>
       </div>
 
-      {/* 2. Loan Summary Grid (The 6 Requested Metrics) */}
-      <div>
-        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2 mb-4">
+      <section aria-labelledby={tituloResumen}>
+        <h3 id={tituloResumen} className="text-sm font-black text-slate-900 flex items-center gap-2 mb-4">
           <Package className="w-5 h-5 text-blue-600" />
           Resumen de la Cuenta
         </h3>
-        <div className="grid grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+        {isArticle && (
+          <>
+            {/* Las mismas tarjetas que el resto del resumen: misma caja,
+                misma etiqueta y misma cifra. Antes eran una lista <dl> con
+                otro radio, otro tamaño de letra y otro alto, y se veian
+                como de otro componente. */}
+            <dl className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+              {([
+                ['Valor del artículo', valorArticulo, 'text-slate-900'],
+                ['Cuota inicial', inicial, 'text-slate-900'],
+                ['A financiar', aFinanciar, 'text-slate-900'],
+                ['Interés total', prestamo.interesTotal, 'text-amber-700'],
+                ['Total de la obligación financiada', obligacionFinanciada, 'text-slate-900'],
+                ['Abonado a la fecha', prestamo.totalPagado, 'text-emerald-700'],
+                ['Saldo pendiente', prestamo.saldoPendiente, 'text-rose-600'],
+              ] as const).map(([etiqueta, valor, color]) => (
+                <div key={etiqueta} className="flex min-w-0 flex-col justify-between h-28 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                  <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400">{etiqueta}</dt>
+                  <dd><Cifra valor={valor} tamano="grande" className={cn('font-bold', color)} /></dd>
+                </div>
+              ))}
+            </dl>
+            {valorArticulo === null ? (
+              <p role="status" className="mt-3 text-sm text-slate-600">No hay un precio de venta pactado registrado.</p>
+            ) : capitalNoCoincide ? (
+              <p role="status" className="mt-3 text-sm text-amber-800">
+                El precio menos la inicial no coincide con el capital registrado. Verifique el acuerdo y el plan de cuotas antes de corregirlos.
+              </p>
+            ) : null}
+          </>
+        )}
+        <div className={cn('grid grid-cols-2 gap-4 xl:grid-cols-3', isArticle && 'mt-4')}>
+          {!isArticle && <>
           <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between h-28">
-             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{isArticle ? 'Valor del Artículo' : 'Monto Prestado'}</span>
+             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Monto Prestado</span>
              <Cifra
-               valor={isArticle ? valorArticuloTotal : prestamo.montoPrestamo}
+               valor={prestamo.montoPrestamo}
                tamano="grande"
                className="font-bold text-slate-900 tracking-tight"
              />
           </div>
-
-          {isArticle && (
-            <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between h-28">
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">A Financiar</span>
-              <Cifra
-                valor={prestamo.montoPrestamo}
-                tamano="grande"
-                className="font-bold text-slate-900 tracking-tight"
-              />
-            </div>
-          )}
 
           <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between h-28">
              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest inline-flex items-center gap-1">
@@ -505,6 +615,12 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                tamano="grande"
                className="font-bold text-amber-700 tracking-tight"
              />
+             {(prestamo.interesCondonado ?? 0) > 0 && prestamo.interesTotal != null && (
+               <p className="mt-1 text-[10px] font-semibold text-amber-700/80">
+                 Vigente {formatCurrency(Math.max(0, prestamo.interesTotal - (prestamo.interesCondonado ?? 0)))}
+                 {' '}· {formatCurrency(prestamo.interesCondonado ?? 0)} condonado
+               </p>
+             )}
           </div>
 
           {/* Capital Pagado */}
@@ -533,6 +649,7 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
              />
           </div>
 
+          </>}
           {/* Frecuencia (now Row 2) */}
           <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between h-28">
              <div className="flex items-center gap-2">
@@ -625,37 +742,25 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
              </div>
           </div>
 
-          {/* Cuota Inicial (Only for Articles) */}
-          {isArticle && (
-          <div className="bg-orange-50/70 p-5 rounded-2xl border border-orange-200 shadow-sm flex flex-col justify-between h-28">
-             <span className="text-[10px] font-black text-orange-600 uppercase tracking-widest inline-flex items-center gap-1">
-               Cuota Inicial
-               <AyudaContextual ayuda="cuotaInicialDeArticulo" de="la cuota inicial" tamano="pequeno" />
-             </span>
-             <Cifra
-               valor={prestamo.cuotaInicial || 0}
-               tamano="grande"
-               className="font-bold text-orange-700 tracking-tight"
-             />
-          </div>
-          )}
-          
-          <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between h-28">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest inline-flex items-center gap-1">
-                Interés por Mora
+          <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between h-28 min-w-0">
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest inline-flex items-center gap-1 min-w-0 leading-tight">
+                {/* El texto va en su propio span con min-w-0: como item flex
+                    su min-width:auto le impedía encogerse y «Interés por Mora»
+                    se salía de la tarjeta en vez de partirse en dos líneas. */}
+                <span className="min-w-0 break-words">Interés por Mora</span>
                 <AyudaContextual ayuda="interesPorMora" de="el interés por mora" tamano="pequeno" />
               </span>
-              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             </div>
             <p className="text-2xl font-black text-rose-600 tracking-tight">—</p>
-            <div>
+            <div className="min-w-0">
               <span className="text-[10px] font-bold text-slate-500 block">Días en mora: {diasMora}</span>
-              <span className="text-[10px] font-medium text-slate-400">Gestionar en Cuentas en Mora</span>
+              <span className="text-[10px] font-medium text-slate-400 break-words">Gestionar en Cuentas en Mora</span>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Tabs de Navegación */}
       <div className="border-b border-slate-200">
@@ -760,7 +865,7 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                   </div>
 
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                    <div className="bg-slate-50 rounded-2xl p-3 border border-slate-100">
                       <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
                         {(cuotaActualUI?.estadoUI === 'VENCIDO' || cuotaActualUI?.estadoUI === 'VENCIDA')
                           ? 'Cuota Vencida'
@@ -768,7 +873,7 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                       </span>
                       <span className="text-sm font-bold text-slate-900">{formatDate(cuotaActual.fecha)}</span>
                     </div>
-                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                    <div className="bg-slate-50 rounded-2xl p-3 border border-slate-100">
                       <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Cuota</span>
                       {/* Sin `montoNominal`: ese campo solo lo arma la respuesta de RUTAS
                           para la cuota objetivo (routes.service.ts:823), no viene en las
@@ -777,11 +882,11 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                         Number(cuotaActual?.monto ?? (Number(cuotaActual?.montoCapital || 0) + Number(cuotaActual?.montoInteres || 0)))
                       )}</span>
                     </div>
-                    <div className="bg-blue-50 rounded-xl p-3 border border-blue-100">
+                    <div className="bg-blue-50 rounded-2xl p-3 border border-blue-100">
                       <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider block">Capital</span>
                       <span className="text-lg font-bold text-blue-700">{cuotaActual.montoCapital != null ? formatCurrency(cuotaActual.montoCapital) : '-'}</span>
                     </div>
-                    <div className="bg-violet-50 rounded-xl p-3 border border-violet-100">
+                    <div className="bg-violet-50 rounded-2xl p-3 border border-violet-100">
                       <span className="text-[10px] font-bold text-violet-600 uppercase tracking-wider block">Interés</span>
                       <span className="text-lg font-bold text-violet-700">{cuotaActual.montoInteres != null ? formatCurrency(cuotaActual.montoInteres) : '-'}</span>
                     </div>
@@ -819,13 +924,16 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
               {cuotasConSaldoUI.map((cuota) => {
                 const esCuotaActual =
                   cuotaActual && cuota.numero === cuotaActual.numero
-                const montoPagado = Number(cuota?.montoPagado ?? 0)
+                const abonoConocido = cuota?.montoPagado != null ? Number(cuota.montoPagado) : null;
                 const montoCuota = Number(
                   cuota?.monto ??
                     Number(cuota?.montoCapital || 0) +
                       Number(cuota?.montoInteres || 0),
                 )
-                const pendienteCuota = Math.max(0, montoCuota - montoPagado)
+                const esCuotaPagada = ['PAGADA', 'PAGADO'].includes(String(cuota?.estado || '').toUpperCase());
+                const pendienteCuota = abonoConocido == null ? null
+                  : esCuotaPagada ? 0
+                  : Math.max(0, montoCuota - abonoConocido);
 
                 return (
                   <div
@@ -876,9 +984,9 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                         <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
                           Pendiente
                         </p>
-                        {/* Sin abono NO se pinta un cero: ahi no se sabe,
-                            y un "$ 0" se lee como "no debe nada". */}
-                        {montoPagado > 0 ? (
+                        {/* Abono desconocido (copia offline) se distingue del
+                            cero real: solo el desconocido pinta '—'. */}
+                        {pendienteCuota != null ? (
                           <Cifra
                             valor={pendienteCuota}
                             tamano="normal"
@@ -888,13 +996,13 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                           <p className="text-sm font-bold text-slate-400">—</p>
                         )}
                       </div>
-                      {montoPagado > 0 ? (
+                      {abonoConocido != null ? (
                         <div>
                           <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
                             Abonado
                           </p>
                           <Cifra
-                            valor={montoPagado}
+                            valor={abonoConocido}
                             tamano="normal"
                             className="font-bold text-amber-700"
                           />
@@ -930,11 +1038,18 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                       </span>
                     </div>
 
-                    {String(cuota.estadoVisita || '').toLowerCase() ===
-                    'ausente' ? (
-                      <div className="mt-3 rounded-xl border border-rose-100 bg-rose-50 px-3 py-2">
-                        <p className="text-[10px] font-black uppercase tracking-wide text-rose-700">
-                          Visita ausente
+                    {String(cuota.estadoVisita || '').trim() ? (
+                      <div className={cn(
+                        "mt-3 rounded-2xl border px-3 py-2",
+                        String(cuota.estadoVisita).toLowerCase() === 'ausente'
+                          ? 'border-rose-100 bg-rose-50'
+                          : 'border-slate-100 bg-slate-50'
+                      )}>
+                        <p className={cn(
+                          "text-[10px] font-black uppercase tracking-wide",
+                          String(cuota.estadoVisita).toLowerCase() === 'ausente' ? 'text-rose-700' : 'text-slate-600'
+                        )}>
+                          Gestión ruta: {String(cuota.estadoVisita).replace(/_/g, ' ').toLowerCase()}
                         </p>
                         {cuota.notasVisita ? (
                           <p className="mt-0.5 text-[11px] font-semibold text-slate-600">
@@ -944,6 +1059,11 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                         {cuota.cobradorVisita ? (
                           <p className="text-[10px] text-slate-400">
                             {cuota.cobradorVisita}
+                          </p>
+                        ) : null}
+                        {cuota.registradoPorVisita && cuota.registradoPorVisita !== cuota.cobradorVisita ? (
+                          <p className="text-[10px] font-semibold text-indigo-500">
+                            Registró: {cuota.registradoPorVisita}
                           </p>
                         ) : null}
                       </div>
@@ -958,33 +1078,39 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
             <table className="min-w-full divide-y divide-slate-200">
               <thead className="bg-slate-50/50">
                 <tr>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">#</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Vencimiento</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Cuota</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Abono</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Pendiente</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Capital</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Interés</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Saldo Capital</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Estado</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Gestión ruta</th>
-                  <th scope="col" className="px-4 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest min-w-[110px]">Fecha Pago</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">#</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Vencimiento</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Cuota</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Abono</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Pendiente</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Capital</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Interés</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Saldo Capital</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Estado</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Gestión ruta</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Fecha Pago</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-slate-100">
                 {cuotasConSaldoUI.map((cuota) => {
                     const esCuotaActual = cuotaActual && cuota.numero === cuotaActual.numero;
-                    const montoPagado = Number(cuota?.montoPagado ?? 0)
+                    // `montoPagado` desconocido (copia offline, dato no
+                    // informado) se distingue del cero real: null/undefined
+                    // pinta '—'; un 0 conocido pinta $0.
+                    const abonoConocido = cuota?.montoPagado != null ? Number(cuota.montoPagado) : null;
                     const montoCuota = Number(
                       cuota?.monto ?? (Number(cuota?.montoCapital || 0) + Number(cuota?.montoInteres || 0))
                     )
-                    const pendienteCuota = Math.max(0, montoCuota - montoPagado)
+                    const esCuotaPagada = ['PAGADA', 'PAGADO'].includes(String(cuota?.estado || '').toUpperCase());
+                    const pendienteCuota = abonoConocido == null ? null
+                      : esCuotaPagada ? 0
+                      : Math.max(0, montoCuota - abonoConocido);
                     return (
                   <tr key={cuota.numero} className={cn(
                     "transition-colors group",
                     esCuotaActual ? "bg-blue-50/60 ring-1 ring-inset ring-blue-200" : "hover:bg-slate-50"
                   )}>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-bold text-slate-500">
+                    <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-500">
                       {esCuotaActual ? (
                         <span className="inline-flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
@@ -992,54 +1118,92 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                         </span>
                       ) : cuota.numero}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-700 font-medium">{formatDate(cuota.fecha)}</td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-bold text-slate-900">
+                    <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-700 font-medium">
+                      <span className="inline-flex items-center gap-1.5">
+                        {formatDate(cuota.fecha)}
+                        {cuotaCorregible(cuota) && (
+                          <button type="button"
+                            aria-label={`Corregir fecha de la cuota ${cuota.numero}`}
+                            onClick={() => {
+                              const claveVenc = normalizeDateKey(cuota.fecha);
+                              // En cartera histórica el abono vive en la cuota
+                              // (no hay Pago real detrás), así que su fecha se
+                              // corrige aquí; en créditos normales la fecha del
+                              // pago se corrige desde el historial de pagos.
+                              const tieneAbono = Boolean(prestamo.cargaHistoricaEn && cuota.fechaPago);
+                              const claveAbono = tieneAbono && cuota.fechaPago
+                                ? getBogotaDateKey(cuota.fechaPago)
+                                : '';
+                              setEditandoCuota({
+                                id: cuota.id as string, numero: cuota.numero,
+                                fecha: claveVenc, fechaOriginal: claveVenc,
+                                fechaAbono: claveAbono, fechaAbonoOriginal: claveAbono,
+                                tieneAbono, motivo: '',
+                              });
+                            }}
+                            className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-700">
+                            <Pencil size={13} aria-hidden="true" />
+                          </button>
+                        )}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-900">
                       {formatCurrency(montoCuota)}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-bold text-amber-700">
-                      {montoPagado > 0 ? formatCurrency(montoPagado) : '—'}
+                    <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-amber-700">
+                      {abonoConocido != null ? formatCurrency(abonoConocido) : '—'}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-bold text-slate-700">
-                      {montoPagado > 0 ? formatCurrency(pendienteCuota) : '—'}
+                    <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-700">
+                      {pendienteCuota != null ? formatCurrency(pendienteCuota) : '—'}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm text-blue-700 font-medium">
+                    <td className="px-3 py-2 whitespace-nowrap text-xs text-blue-700 font-medium">
                       {cuota.montoCapital != null ? formatCurrency(cuota.montoCapital) : '-'}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm text-violet-700 font-medium">
+                    <td className="px-3 py-2 whitespace-nowrap text-xs text-violet-700 font-medium">
                       {cuota.montoInteres != null ? formatCurrency(cuota.montoInteres) : '-'}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-bold text-slate-600">
+                    <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-600">
                       {formatCurrency(cuota.saldoRestante)}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-3 py-2 whitespace-nowrap">
                       <span className={cn("px-2.5 py-1 rounded-full text-[10px] font-black tracking-wide uppercase border", getCuotaEstadoColor(cuota.estadoUI))}>
                         {cuota.estadoUI}
                       </span>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      {String(cuota.estadoVisita || '').toLowerCase() === 'ausente' ? (
-                        <div className="flex flex-col gap-1">
-                          <span className="w-fit px-2.5 py-1 rounded-full text-[10px] font-black tracking-wide uppercase border text-rose-700 bg-rose-50 border-rose-100">
-                            Ausente
-                          </span>
-
-                          {cuota.notasVisita ? (
-                            <span className="text-[10px] font-semibold text-slate-500 max-w-[180px] truncate">
-                              {cuota.notasVisita}
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {(() => {
+                        const estadoVisita = String(cuota.estadoVisita || '').toLowerCase()
+                        if (!estadoVisita) {
+                          return <span className="text-xs font-bold text-slate-400">—</span>
+                        }
+                        return (
+                          <div className="flex flex-col gap-1">
+                            <span className={cn(
+                              "w-fit px-2 py-0.5 rounded-full text-[10px] font-black tracking-wide uppercase border",
+                              estadoVisitaClasses(estadoVisita)
+                            )}>
+                              {estadoVisita.replace(/_/g, ' ')}
                             </span>
-                          ) : null}
-
-                          {cuota.cobradorVisita ? (
-                            <span className="text-[10px] text-slate-400">
-                              {cuota.cobradorVisita}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <span className="text-xs font-bold text-slate-400">—</span>
-                      )}
+                            {estadoVisita === 'ausente' && cuota.notasVisita ? (
+                              <span className="text-[10px] font-semibold text-slate-500 max-w-[160px] truncate">
+                                {cuota.notasVisita}
+                              </span>
+                            ) : null}
+                            {cuota.cobradorVisita ? (
+                              <span className="text-[10px] text-slate-400">
+                                {cuota.cobradorVisita}
+                              </span>
+                            ) : null}
+                            {cuota.registradoPorVisita && cuota.registradoPorVisita !== cuota.cobradorVisita ? (
+                              <span className="text-[10px] font-semibold text-indigo-500">
+                                Registró: {cuota.registradoPorVisita}
+                              </span>
+                            ) : null}
+                          </div>
+                        )
+                      })()}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-500 min-w-[110px]">
+                    <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-500">
                       {cuota.fechaPago ? formatFechaPagoBogota(cuota.fechaPago) : '—'}
                     </td>
                   </tr>
@@ -1050,6 +1214,50 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
 
             {/* Paginador de cuotas removido: se muestran todas las cuotas */}
             </div>
+
+        {editandoCuota && (
+          <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4">
+            <h4 className="text-sm font-bold text-slate-900">Corregir fechas de la cuota {editandoCuota.numero}</h4>
+            <p className="mt-1 text-xs text-slate-600">
+              La corrección aplica aunque la cuota tenga pagos, prórrogas o cargos: conserva su
+              estado y sus movimientos. En cartera histórica también puede corregirse la fecha del
+              abono (el pago real se corrige desde el historial de pagos). El cambio queda auditado.
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="block text-xs font-semibold text-slate-700">
+                Nueva fecha de vencimiento (opcional)
+                <CampoFecha value={editandoCuota.fecha}
+                  onChange={(valor) => setEditandoCuota({ ...editandoCuota, fecha: valor })} />
+              </div>
+              {editandoCuota.tieneAbono && (
+                <div className="block text-xs font-semibold text-slate-700">
+                  Nueva fecha del abono (opcional)
+                  <CampoFecha value={editandoCuota.fechaAbono}
+                    onChange={(valor) => setEditandoCuota({ ...editandoCuota, fechaAbono: valor })} />
+                </div>
+              )}
+              <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
+                Motivo (mínimo 10 caracteres)
+                <input type="text" value={editandoCuota.motivo} maxLength={300}
+                  onChange={(e) => setEditandoCuota({ ...editandoCuota, motivo: e.target.value })}
+                  placeholder="Ej.: la cuota quedó con la fecha del plan anterior"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </label>
+            </div>
+            <div className="mt-3 flex justify-end gap-2">
+              <button type="button" disabled={guardandoCuota}
+                onClick={() => setEditandoCuota(null)}
+                className="rounded-xl border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-50">
+                Cancelar
+              </button>
+              <button type="button" disabled={guardandoCuota || !editandoCuota.motivo.trim()}
+                onClick={() => void guardarCorreccionCuota()}
+                className="rounded-xl bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
+                {guardandoCuota ? 'Guardando…' : 'Guardar corrección'}
+              </button>
+            </div>
+          </div>
+        )}
           </div>
         )}
 
@@ -1076,7 +1284,7 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                   <dd className="text-sm font-bold text-slate-700">{formatCurrency(prestamo.montoPrestamo)}</dd>
                 </div>
                 {prestamo.soloPruebaHistorica && (
-                  <div className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                  <div className="rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
                     <dt className="font-semibold">Crédito histórico de prueba</dt>
                     <dd>Cobranza no habilitada</dd>
                   </div>
@@ -1133,7 +1341,9 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                 )}
                 <div className="flex justify-between border-b border-slate-50 pb-2">
                   <dt className="text-xs font-bold text-slate-400">{isArticle ? 'Precio de Venta' : 'Monto Total a Pagar'}</dt>
-                  <dd className="text-sm font-bold text-slate-700">{formatCurrency(prestamo.montoTotal)}</dd>
+                  <dd className="text-sm font-bold text-slate-700">{isArticle
+                    ? (valorArticulo === null ? '—' : formatCurrency(valorArticulo))
+                    : formatCurrency(prestamo.montoTotal)}</dd>
                 </div>
                 {prestamo.garantia && (
                   <div className="flex justify-between border-b border-slate-50 pb-2">
@@ -1174,7 +1384,7 @@ export default function DetallePrestamo({ prestamo }: DetallePrestamoProps) {
                        href={src || undefined}
                        target="_blank"
                        rel="noreferrer"
-                       className="aspect-square bg-slate-100 rounded-xl overflow-hidden relative group block"
+                       className="aspect-square bg-slate-100 rounded-2xl overflow-hidden relative group block"
                      >
                        {isImage && (
                          <img src={src} alt={`Documento ${index + 1}`} className="w-full h-full object-cover" />

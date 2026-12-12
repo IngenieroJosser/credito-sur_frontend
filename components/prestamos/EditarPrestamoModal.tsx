@@ -19,9 +19,10 @@ import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { normalizeDateKey } from '@/lib/rutas-core'
 import { BARRA_DE_ARRASTRE, CUERPO_HOJA_MODAL, FONDO_HOJA_MODAL, PANEL_HOJA_MODAL, PIE_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 import { cn, formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
-import { articulosService, type OpcionCuotas } from '@/services/articulos-service'
+import { articulosService, type Articulo, type OpcionCuotas } from '@/services/articulos-service'
 import { prestamosService, type CambiosPlanAdministrativo, type CondicionesArticuloHistorico,
-  type SimulacionEdicionPrestamo, type TipoCambioPlan } from '@/services/prestamos-service'
+  type CorreccionCuotaObligacion, type SimulacionEdicionPrestamo, type TipoCambioPlan,
+  type TratamientoExcedente } from '@/services/prestamos-service'
 import type { Cuota, Prestamo } from '@/types/domain'
 import { TipoAmortizacion } from '@/types/enums'
 
@@ -83,10 +84,55 @@ type Borrador = {
   tipo: TipoAmortizacion | ''
   notas: string
   precio: string
+  articulo: string
   abonos: string
   inicio: string
   primerCobro: string
   primeraFutura: string
+}
+
+/** Componentes corregidos de una cuota, en texto editable (pesos). */
+type CorreccionBorrador = { capital: string; interes: string; mora: string }
+type CorreccionesBorrador = Record<string, CorreccionBorrador>
+
+const tratamientosExcedente: { value: TratamientoExcedente; label: string; ayuda: string }[] = [
+  { value: 'VENCIDAS', label: 'Cuotas vencidas', ayuda: 'Abona primero las obligaciones vencidas, de la más antigua a la más reciente.' },
+  { value: 'CAPITAL', label: 'Capital', ayuda: 'Como un abono extraordinario: cubre lo exigible y luego prepaga capital desde la última cuota, condonando el interés no corrido.' },
+  { value: 'SALDO_FAVOR', label: 'Saldo a favor', ayuda: 'Reconoce el dinero a favor del cliente sin aplicarlo a ninguna cuota.' },
+  { value: 'DEVOLUCION', label: 'Devolución', ayuda: 'Registra la salida del dinero por caja cuando efectivamente se devuelve.' },
+]
+
+/** La cuota tiene historial que la hace "protegida": pagos, mora, prórroga o ya no está pendiente. */
+function cuotaCorregible(cuota: Partial<Cuota>, hoy: string) {
+  const efectiva = normalizeDateKey(cuota.fechaVencimientoProrroga ?? cuota.fechaVencimiento)
+  return Boolean(cuota.id) && (Number(cuota.montoPagado ?? 0) > 0 ||
+    (cuota.estado != null && cuota.estado !== 'PENDIENTE') ||
+    Number(cuota.montoInteresMora ?? 0) > 0 || Boolean(cuota.fechaVencimientoProrroga) ||
+    (efectiva !== '' && efectiva <= hoy))
+}
+
+function correccionesDeBorrador(
+  cuotas: Partial<Cuota>[], borradorCorrecciones: CorreccionesBorrador,
+): { lista: CorreccionCuotaObligacion[]; invalidas: boolean } {
+  const porId = new Map(cuotas.flatMap((c) => (c.id ? [[c.id, c] as const] : [])))
+  const lista: CorreccionCuotaObligacion[] = []
+  let invalidas = false
+  for (const [cuotaId, texto] of Object.entries(borradorCorrecciones)) {
+    const cuota = porId.get(cuotaId)
+    if (!cuota) continue
+    const capital = parseCOPInputToNumber(texto.capital) ?? NaN
+    const interes = parseCOPInputToNumber(texto.interes) ?? NaN
+    const mora = parseCOPInputToNumber(texto.mora) ?? NaN
+    const cambio = capital !== Number(cuota.montoCapital ?? 0) || interes !== Number(cuota.montoInteres ?? 0) ||
+      mora !== Number(cuota.montoInteresMora ?? 0)
+    if (!cambio) continue
+    const valida = [texto.capital, texto.interes, texto.mora].every((v) => pesosEditables.test(v)) &&
+      [capital, interes, mora].every((n) => Number.isSafeInteger(n) && n >= 0) &&
+      capital + interes + mora > 0
+    if (!valida) { invalidas = true; continue }
+    lista.push({ cuotaId, montoCapital: capital, montoInteres: interes, montoInteresMora: mora })
+  }
+  return { lista, invalidas }
 }
 
 function numeroDePlazo(texto?: string): number {
@@ -109,6 +155,7 @@ function datosIniciales(prestamo: Prestamo): Borrador {
     notas: prestamo.notas ?? '',
     precio: prestamo.precioVentaArticulo != null && Number.isSafeInteger(Number(prestamo.precioVentaArticulo))
       ? formatCOPInputValue(String(Number(prestamo.precioVentaArticulo))) : '',
+    articulo: prestamo.producto?.id ?? '',
     abonos: '',
     inicio: normalizeDateKey(prestamo.fechaInicio),
     primerCobro: normalizeDateKey(prestamo.fechaPrimerCobro ?? prestamo.cuotas?.[0]?.fechaVencimiento),
@@ -132,6 +179,7 @@ function condicionesEditadas(actual: Borrador, original: Borrador, esArticulo: b
   if (!esArticulo && actual.tipo !== original.tipo && actual.tipo) cambios.tipoAmortizacion = actual.tipo
   if (admin) {
     if (esArticulo && actual.precio !== original.precio) cambios.precioPactado = String(parseCOPInputToNumber(actual.precio))
+    if (esArticulo && actual.articulo !== original.articulo) cambios.productoId = actual.articulo
     if (actual.inicio !== original.inicio) cambios.fechaInicio = actual.inicio
     if (actual.primerCobro !== original.primerCobro) cambios.fechaPrimerCobro = actual.primerCobro
     if (actual.primeraFutura) cambios.fechaSiguienteCuota = actual.primeraFutura
@@ -163,6 +211,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const { showNotification } = useNotification()
   const { refreshNotificaciones } = useNotificaciones()
   const [carga, setCarga] = useState<Carga | null>(null)
+  const [articulos, setArticulos] = useState<Articulo[]>([])
   const [borrador, setBorrador] = useState<Borrador | null>(null)
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
   const [intentoCarga, setIntentoCarga] = useState(0)
@@ -175,6 +224,12 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const [motivo, setMotivo] = useState('')
   const [tipoCambio, setTipoCambio] = useState<TipoCambioPlan>('CORRECCION')
   const [huellaAutorizada, setHuellaAutorizada] = useState<string | null>(null)
+  const [reabriendo, setReabriendo] = useState(false)
+  const [motivoReapertura, setMotivoReapertura] = useState('')
+  const [errorReapertura, setErrorReapertura] = useState<string | null>(null)
+  const [correcciones, setCorrecciones] = useState<CorreccionesBorrador>({})
+  const [tratamientoExcedente, setTratamientoExcedente] = useState<TratamientoExcedente>('VENCIDAS')
+  const [regenerarCalendario, setRegenerarCalendario] = useState(false)
   const motivoRef = useRef<HTMLTextAreaElement>(null)
   const guardandoRef = useRef(false)
   const cerrar = () => { if (!guardandoRef.current) onClose() }
@@ -216,17 +271,50 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const bloqueo = credito?.motivoBloqueoPlan
   const admin = user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR'
   const estadoCerrado = credito?.estado === 'PAGADO' || credito?.estado === 'PERDIDA' || credito?.estado === 'INCUMPLIDO'
+  const puedeReabrirCerrado = admin && estadoCerrado &&
+    (credito?.estado === 'PAGADO' || credito?.estado === 'INCUMPLIDO')
   const bloqueado = estadoCerrado || Boolean(bloqueo && !admin)
   const articuloHistorico = admin && esArticulo && Boolean(credito?.cargaHistoricaEn)
   const cambios = useMemo(() => borrador && original && !bloqueado
     ? condicionesEditadas(borrador, original, esArticulo, admin) : {}, [borrador, original, bloqueado, esArticulo, admin])
+  const cuotasRegistradas = credito?.cuotas ?? []
+  const hoyKey = normalizeDateKey(new Date().toISOString())
+  const cuotasCorregibles = admin && !bloqueado
+    ? cuotasRegistradas.filter((c) => cuotaCorregible(c, hoyKey)) : []
+  const correccionParsed = useMemo(
+    () => credito ? correccionesDeBorrador(cuotasRegistradas, correcciones) : { lista: [], invalidas: false },
+    [credito, cuotasRegistradas, correcciones],
+  )
+  const hayCorrecciones = correccionParsed.lista.length > 0
+  const correccionesInvalidas = correccionParsed.invalidas ||
+    Object.values(correcciones).some((c) => !pesosEditables.test(c.capital) || !pesosEditables.test(c.interes) || !pesosEditables.test(c.mora))
+  const cambiosConCorrecciones = useMemo<CambiosPlanAdministrativo>(() => ({
+    ...cambios,
+    ...(hayCorrecciones ? {
+      correccionesCuotas: correccionParsed.lista,
+      tratamientoExcedente,
+    } : {}),
+  }), [cambios, hayCorrecciones, correccionParsed.lista, tratamientoExcedente])
   const { cuotaInicial: nuevaInicial, ...cambiosCalendario } = cambios
   const corrigeImportes = articuloHistorico && !bloqueado &&
     Boolean(cambios.precioPactado !== undefined || nuevaInicial !== undefined || borrador?.abonos)
-  const cambiaCalendario = Object.keys(cambiosCalendario).length > 0 || corrigeImportes || (admin && nuevaInicial !== undefined)
+  // La corrección de cuotas no se combina con la corrección de importes del
+  // artículo histórico (precio/inicial/abonos): son dos endpoints distintos.
+  const correccionesCompatibles = !hayCorrecciones || !corrigeImportes
+  const cambiaCalendario = Object.keys(cambiosCalendario).length > 0 || corrigeImportes || hayCorrecciones ||
+    (admin && nuevaInicial !== undefined)
   const puedeEditarNotas = admin || !bloqueo
   const cambiaNotas = Boolean(puedeEditarNotas && borrador && original && borrador.notas !== original.notas)
-  const hayCambios = cambiaCalendario || nuevaInicial !== undefined || cambiaNotas
+  // Corrección exclusivamente de calendario: solo aplica a créditos de
+  // carga histórica cuando el único cambio es de fechas/frecuencia. El
+  // backend la ejecuta por un camino propio que conserva todas las cuotas
+  // protegidas (abonos históricos, pagos reales, prórrogas).
+  const CLAVES_SOLO_CALENDARIO = new Set(['fechaInicio', 'fechaPrimerCobro', 'frecuenciaPago'])
+  const cambiosNoCalendario = Object.keys(cambios).some((k) => !CLAVES_SOLO_CALENDARIO.has(k)) ||
+    corrigeImportes || hayCorrecciones
+  const regenerarForzado = admin && Boolean(credito?.cargaHistoricaEn) && regenerarCalendario &&
+    !cambiosNoCalendario
+  const hayCambios = cambiaCalendario || regenerarForzado || nuevaInicial !== undefined || cambiaNotas
   const validarCondiciones = Boolean(borrador && cambiaCalendario)
   const precioPactado = parseCOPInputToNumber(borrador?.precio ?? '')
   const inicialCapturada = parseCOPInputToNumber(borrador?.inicial ?? '')
@@ -239,7 +327,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const plazoValido = !validarCondiciones || (Number.isFinite(plazo) && plazo >= 1 &&
     (esArticulo ? Number.isSafeInteger(plazo) : /^\d+([,.]\d{1,2})?$/.test(borrador?.plazo ?? '')))
   const tasaValida = !validarCondiciones || esArticulo || (Boolean(borrador?.tasa) && Number.isFinite(Number(borrador?.tasa)))
-  const { precioPactado: _precioCambio, ...calendarioArticulo } = cambiosCalendario
+  const { precioPactado: _precioCambio, productoId: _articuloCambio, ...calendarioArticulo } = cambiosCalendario
   const faltaImporte = (corrigeImportes && (!borrador?.abonos || !borrador.inicial || !borrador.precio)) ||
     (editaPrecio && admin && (!borrador?.precio || !borrador.inicial))
   const fechaVacia = Object.entries(cambiosCalendario).some(([k, valor]) => k.startsWith('fecha') && !valor)
@@ -248,16 +336,31 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   ].some(i => !pesosEditables.test(i)))
   const errorParametros = !capitalValido || !cuotasValidas || !plazoValido || !tasaValida || faltaImporte || fechaVacia || importeInvalido
   const notasEditadas = cambiaNotas && borrador ? { notas: borrador.notas } : {}
-  const peticion: Peticion | null = !cambiaCalendario || errorParametros ? null
+  const soloCalendario = admin && Boolean(credito?.cargaHistoricaEn) && cambiaCalendario &&
+    !corrigeImportes && !hayCorrecciones &&
+    Object.keys(cambios).length > 0 && Object.keys(cambios).every((k) => CLAVES_SOLO_CALENDARIO.has(k))
+  const peticion: Peticion | null = (!cambiaCalendario && !regenerarForzado) || errorParametros || !correccionesCompatibles || correccionesInvalidas ? null
     : corrigeImportes ? { modo: 'articulo', datos: { precio: precioPactado, inicial: inicialCapturada,
       abonosPosterioresALaInicial: parseCOPInputToNumber(borrador!.abonos), version: credito?.version, ...notasEditadas,
       ...(Object.keys(calendarioArticulo).length > 0 ? { calendario: calendarioArticulo } : {}),
     } }
     : { modo: admin ? 'administrativo' : 'ordinario', datos: {
-      ...(admin ? { ...cambios, ...notasEditadas } : cambiosCalendario), version: credito?.version,
+      ...(admin ? { ...cambiosConCorrecciones, ...notasEditadas } : cambiosCalendario), version: credito?.version,
+      ...(regenerarForzado && cambios.fechaPrimerCobro === undefined ? { fechaPrimerCobro: borrador!.primerCobro } : {}),
+      ...(regenerarForzado && cambios.frecuenciaPago === undefined ? { frecuenciaPago: borrador!.frecuencia } : {}),
+      ...(soloCalendario || regenerarForzado ? { soloCalendario: true } : {}),
     } }
   const solicitud = peticion ? JSON.stringify(peticion) : ''
   const clave = solicitud && `${id}:${intentoSimular}:${solicitud}`
+
+  useEffect(() => {
+    if (!esArticulo || !admin || credito?.cargaHistoricaEn) return
+    let vigente = true
+    articulosService.obtenerArticulos()
+      .then((lista) => { if (vigente) setArticulos(lista) })
+      .catch(() => { /* El selector queda deshabilitado si el catálogo no carga. */ })
+    return () => { vigente = false }
+  }, [esArticulo, admin, credito?.cargaHistoricaEn])
 
   useEffect(() => {
     if (!solicitud) return
@@ -292,32 +395,37 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const plan = respuesta && 'plan' in respuesta ? respuesta.plan : null
   const errorPlan = respuesta && 'error' in respuesta ? respuesta.error : null
   const calculando = Boolean(clave && !respuesta)
-  const cuotasRegistradas = credito?.cuotas ?? []
-  const mostrarProyectado = cambiaCalendario && !verRegistrado
+  const conCalendario = cambiaCalendario || regenerarForzado
+  const mostrarProyectado = conCalendario && !verRegistrado
   const filas: Array<Partial<Cuota>> = mostrarProyectado ? (plan?.cuotas ?? []) : cuotasRegistradas
   const interesRegistrado = credito?.interesTotal
   const totalRegistrado = credito?.montoTotal ??
     (credito?.monto != null && interesRegistrado != null ? Number(credito.monto) + Number(interesRegistrado) : null)
   const primeraCuotaRegistrada = cuotasRegistradas[0]?.monto
   const siguienteRegistrada = cuotasRegistradas[plan?.cuotasConservadas ?? 0]?.monto
-  const interes = cambiaCalendario ? plan?.interesTotal : interesRegistrado
-  const total = cambiaCalendario ? plan?.totalFinal : totalRegistrado
-  const primeraCuota = cambiaCalendario ? plan?.cuotaProyectada : primeraCuotaRegistrada
-  const plazoDeCalculo = cambiaCalendario ? plan?.plazoInteresMeses : credito?.plazoInteresMeses
+  const interes = conCalendario ? plan?.interesTotal : interesRegistrado
+  const total = conCalendario ? plan?.totalFinal : totalRegistrado
+  const primeraCuota = conCalendario ? plan?.cuotaProyectada : primeraCuotaRegistrada
+  const plazoDeCalculo = conCalendario ? plan?.plazoInteresMeses : credito?.plazoInteresMeses
   const estadoProyeccion = errorParametros ? 'Datos por corregir'
     : calculando ? 'Calculando proyección…'
-    : cambiaCalendario ? (plan ? 'Proyección sin guardar' : 'Proyección no disponible')
+    : conCalendario ? (plan ? 'Proyección sin guardar' : 'Proyección no disponible')
     : nuevaInicial !== undefined ? 'Cuota inicial sin guardar' : 'Plan registrado'
-  const cantidadCambios = Object.keys(cambios).length + Number(cambiaNotas)
+  const cantidadCambios = Object.keys(cambios).length + Number(cambiaNotas) + Number(hayCorrecciones) + Number(regenerarForzado)
   const estado = credito?.estadoEfectivo ?? credito?.estado
   const estadoAprobacion = credito?.estadoAprobacion === 'APROBADO' ? 'Aprobado'
     : credito?.estadoAprobacion === 'PENDIENTE' ? 'Pendiente de aprobación'
     : credito?.estadoAprobacion === 'RECHAZADO' ? 'Rechazado' : null
   const ajusteCartera = plan?.ajusteCartera
+  const ajusteVenta = plan?.ajusteVenta
+  const cambioArticulo = plan?.cambioArticulo
+  const requiereAutorizacion = Boolean(ajusteCartera || ajusteVenta || cambioArticulo ||
+    plan?.ajusteCorreccion || (plan?.correccionesCuotas?.length ?? 0) > 0 ||
+    (plan?.excedente?.total ?? 0) > 0)
   const autorizaAjuste = Boolean(plan?.huella && huellaAutorizada === plan.huella && tipoCambio === 'CORRECCION')
-  const puedeGuardar = Boolean(credito && hayCambios && !guardando && (!cambiaCalendario || (plan && (!admin || plan.huella))) &&
-    (!ajusteCartera || autorizaAjuste))
-  const pideMotivo = cambiaCalendario && admin
+  const puedeGuardar = Boolean(credito && hayCambios && !guardando && (!conCalendario || (plan && (!admin || plan.huella))) &&
+    (!requiereAutorizacion || autorizaAjuste))
+  const pideMotivo = conCalendario && admin
   const totalPagado = corrigeImportes ? plan?.pagado : credito?.totalPagado
   const inicialPropuesta = esArticulo ? (nuevaInicial ?? credito?.cuotaInicial) : 0
   const totalRecibido = totalPagado != null && inicialPropuesta != null ? Number(totalPagado) + Number(inicialPropuesta) : null
@@ -331,6 +439,9 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
       fechaCorta(plan.cuotas[0]?.fechaVencimientoProrroga ?? plan.cuotas[0]?.fechaVencimiento)],
     ...(plan.estadoPropuesto && estado && plan.estadoPropuesto !== estado
       ? [['Estado', estados[estado] ?? estado, estados[plan.estadoPropuesto]]]
+      : []),
+    ...(plan.cambioArticulo
+      ? [['Artículo', plan.cambioArticulo.nombreAnterior ?? '—', `${plan.cambioArticulo.nombreNuevo} (${plan.cambioArticulo.unidades} und)`]]
       : []),
     ['Último vencimiento', fechaCorta(cuotasRegistradas.at(-1)?.fechaVencimientoProrroga ?? cuotasRegistradas.at(-1)?.fechaVencimiento),
       fechaCorta(plan.cuotas.at(-1)?.fechaVencimientoProrroga ?? plan.cuotas.at(-1)?.fechaVencimiento)],
@@ -369,6 +480,23 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
     })
   }
 
+  async function reabrirCredito() {
+    if (!credito || reabriendo || motivoReapertura.trim().length < 10) return
+    setReabriendo(true)
+    setErrorReapertura(null)
+    try {
+      await prestamosService.reabrirCreditoCerrado(id, motivoReapertura.trim())
+      showNotification('success', 'El crédito volvió a la operación. Ábralo de nuevo para corregirlo.', 'Crédito reabierto')
+      void Promise.resolve().then(refreshNotificaciones).catch(() => {})
+      onSuccess?.()
+      onClose()
+    } catch (error) {
+      setErrorReapertura(mensajeDeError(error, 'No se pudo reabrir el crédito.'))
+    } finally {
+      setReabriendo(false)
+    }
+  }
+
   async function guardar(evento: React.FormEvent) {
     evento.preventDefault()
     if (!puedeGuardar || guardandoRef.current || !credito || !borrador) return
@@ -386,7 +514,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
         ? await prestamosService.confirmarCorreccionArticuloHistorico(id, { ...peticion.datos, ...confirmacion, tipoCambio: 'CORRECCION' })
         : peticion?.modo === 'administrativo'
           ? await prestamosService.confirmarPlanAdministrativo(id, { ...peticion.datos, ...confirmacion,
-              ...(ajusteCartera && { autorizaAjusteCartera: autorizaAjuste }) })
+              ...(requiereAutorizacion && { autorizaAjusteCartera: autorizaAjuste }) })
           : await prestamosService.actualizarPrestamo(id, {
         ...cambios,
         ...(cambiaNotas ? { notas: borrador.notas } : {}),
@@ -551,9 +679,28 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     <div className="space-y-4 p-4">
                       {(bloqueado || bloqueo && admin) && <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                         <AlertCircle size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
-                        {bloqueado ? bloqueo ?? 'El crédito está cerrado. Solo se pueden editar las observaciones.'
+                        {bloqueado ? bloqueo ?? (puedeReabrirCerrado
+                          ? 'El crédito está cerrado. Puede corregir las observaciones o reabrirlo con un motivo para ajustar importes y condiciones; los pagos y asientos se conservan.'
+                          : 'El crédito está cerrado. Solo se pueden editar las observaciones.')
                           : 'El ajuste del plan conserva las cuotas con historial y recalcula las futuras.'}
                       </p>}
+                      {puedeReabrirCerrado && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+                        <label htmlFor={`${titulo}-motivo-reapertura`} className="block text-xs font-semibold text-amber-950">
+                          Motivo de la reapertura (obligatorio, mínimo 10 caracteres)
+                        </label>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <input id={`${titulo}-motivo-reapertura`} className={campo} value={motivoReapertura}
+                            onChange={(evento) => setMotivoReapertura(evento.target.value)}
+                            placeholder="Ej.: corregir capital mal registrado" disabled={reabriendo || guardando} />
+                          <button type="button" onClick={() => void reabrirCredito()}
+                            disabled={reabriendo || guardando || motivoReapertura.trim().length < 10}
+                            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45">
+                            {reabriendo ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                            Reabrir crédito
+                          </button>
+                        </div>
+                        {errorReapertura && <p className="text-xs font-medium text-red-700">{errorReapertura}</p>}
+                      </div>}
                       <fieldset disabled={bloqueado || guardando} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
                         <legend className="sr-only">Condiciones editables</legend>
                         <div className="min-w-0">
@@ -579,6 +726,19 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                               onChange={(evento) => cambiar('tasa', evento.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} />
                           </div>
                         )}
+                        {esArticulo && admin && !articuloHistorico && <div className="col-span-2 min-w-0">
+                          <FieldLabel htmlFor={`${titulo}-articulo`}>Artículo entregado</FieldLabel>
+                          <Selector id={`${titulo}-articulo`} etiqueta="Artículo entregado"
+                            opciones={articulos.map((articulo) => ({
+                              value: articulo.id,
+                              label: `${articulo.nombre} · stock ${articulo.stock}`,
+                            }))}
+                            value={borrador.articulo}
+                            disabled={articulos.length === 0 || guardando}
+                            placeholder={articulos.length === 0 ? 'Cargando artículos…' : 'Seleccionar artículo'}
+                            className={estiloCampo(cambios.productoId !== undefined)}
+                            onChange={(valor) => cambiar('articulo', valor)} />
+                        </div>}
                         {articuloHistorico && <div className="col-span-2 min-w-0">
                           <FieldLabel htmlFor={`${titulo}-abonos`}>Abonos anteriores al sistema (sin la inicial)</FieldLabel>
                           <input id={`${titulo}-abonos`} className={estiloCampo(Boolean(borrador.abonos))}
@@ -663,11 +823,132 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           importeInvalido && 'Los importes se ingresan en pesos enteros no negativos.',
                         ].filter(Boolean).join(' ')}
                       </p>}
+                      {admin && !bloqueado && Boolean(credito?.cargaHistoricaEn) && (
+                        <label className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm',
+                          regenerarForzado ? 'border-sky-300 bg-sky-50 text-sky-950' : 'border-slate-200 bg-white text-slate-700',
+                          cambiosNoCalendario && 'opacity-60')}>
+                          <input type="checkbox" className="mt-0.5" checked={regenerarCalendario}
+                            disabled={guardando || cambiosNoCalendario}
+                            onChange={(evento) => setRegenerarCalendario(evento.target.checked)} />
+                          <span>
+                            <span className="font-semibold">Regenerar solo el calendario</span>
+                            <span className="mt-0.5 block text-xs text-slate-600">
+                              Recalcula los vencimientos de todas las cuotas con la frecuencia y el primer cobro
+                              actuales —por ejemplo, para corregir intervalos mal importados—. Conserva capital,
+                              intereses, abonos históricos, pagos reales, prórrogas y saldos. No se puede combinar
+                              con cambios de capital, precio, inicial, tasa, método ni plazo.
+                            </span>
+                          </span>
+                        </label>
+                      )}
                       <div>
                         <FieldLabel htmlFor={`${titulo}-notas`}>Notas / observaciones</FieldLabel>
                         <textarea id={`${titulo}-notas`} className={estiloCampo(cambiaNotas)} rows={2} disabled={guardando || !puedeEditarNotas} value={borrador.notas}
                           onChange={(evento) => cambiar('notas', evento.target.value)} />
                       </div>
+                      {admin && !bloqueado && cuotasCorregibles.length > 0 && (
+                        <details open={hayCorrecciones || undefined}
+                          className="group rounded-lg border border-violet-200 bg-violet-50/60">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 [&::-webkit-details-marker]:hidden">
+                            <span>
+                              <span className="block text-sm font-bold text-violet-950">Corregir la obligación de una cuota</span>
+                              <span className="mt-0.5 block text-xs text-violet-900">
+                                {cuotasCorregibles.length === 1 ? '1 cuota corregible' : `${cuotasCorregibles.length} cuotas corregibles`}
+                                {hayCorrecciones && ' · hay correcciones sin guardar'}
+                              </span>
+                            </span>
+                            <ChevronRight size={16} aria-hidden="true"
+                              className="shrink-0 text-violet-700 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+                          </summary>
+                          <div className="space-y-3 border-t border-violet-200/70 p-3">
+                          <p className="text-xs text-violet-900">
+                            Use esto cuando el valor pactado de la cuota estaba mal registrado. Los pagos y abonos
+                            recibidos se conservan; si el nuevo valor queda por debajo de lo abonado, la diferencia
+                            se trata como excedente del cliente. No se puede combinar con cambios de capital, precio,
+                            inicial, tasa, método ni plazo.
+                          </p>
+                          <div className="mt-3 space-y-2">
+                            {cuotasCorregibles.map((cuota) => {
+                              const cuotaId = cuota.id!
+                              const registrado = {
+                                capital: Number(cuota.montoCapital ?? 0),
+                                interes: Number(cuota.montoInteres ?? 0),
+                                mora: Number(cuota.montoInteresMora ?? 0),
+                              }
+                              const correccion = correcciones[cuotaId]
+                              const valor = (campo: keyof CorreccionBorrador) =>
+                                correccion?.[campo] ?? formatCOPInputValue(String(Math.round(registrado[campo])))
+                              const corregida = Boolean(correccion) &&
+                                (parseCOPInputToNumber(correccion!.capital) !== registrado.capital ||
+                                  parseCOPInputToNumber(correccion!.interes) !== registrado.interes ||
+                                  parseCOPInputToNumber(correccion!.mora) !== registrado.mora)
+                              return (
+                                <div key={cuotaId}
+                                  className={cn('rounded-lg border bg-white p-3', corregida ? 'border-violet-400' : 'border-slate-200')}>
+                                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                    <p className="text-sm font-semibold text-slate-900">
+                                      Cuota {cuota.numeroCuota ?? '—'} · vence {fechaCorta(cuota.fechaVencimientoProrroga ?? cuota.fechaVencimiento)}
+                                    </p>
+                                    <p className="text-xs text-slate-600">
+                                      Registrada {formatoNumero(cuota.monto)} · abonado {formatoNumero(cuota.montoPagado)}
+                                      {cuota.estado != null && cuota.estado !== 'PENDIENTE' && ` · ${cuota.estado}`}
+                                    </p>
+                                  </div>
+                                  <div className="mt-2 grid grid-cols-3 gap-2">
+                                    {([
+                                      ['capital', 'Capital corregido'],
+                                      ['interes', 'Interés corregido'],
+                                      ['mora', 'Mora / prórroga corregida'],
+                                    ] as const).map(([campoCorreccion, etiqueta]) => (
+                                      <div key={campoCorreccion} className="min-w-0">
+                                        <label htmlFor={`${titulo}-correccion-${cuotaId}-${campoCorreccion}`}
+                                          className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">{etiqueta}</label>
+                                        <input id={`${titulo}-correccion-${cuotaId}-${campoCorreccion}`}
+                                          className={cn('mt-0.5 min-h-10 w-full rounded-lg border px-2 py-1.5 text-sm tabular-nums',
+                                            corregida ? 'border-violet-400 bg-violet-50' : 'border-slate-300 bg-white')}
+                                          inputMode="numeric" disabled={guardando}
+                                          value={valor(campoCorreccion)}
+                                          onChange={(evento) => setCorrecciones((prev) => ({
+                                            ...prev,
+                                            [cuotaId]: {
+                                              capital: valor('capital'),
+                                              interes: valor('interes'),
+                                              mora: valor('mora'),
+                                              [campoCorreccion]: importeEditado(evento.target.value),
+                                            },
+                                          }))} />
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                          {hayCorrecciones && (
+                            <div className="mt-3">
+                              <FieldLabel htmlFor={`${titulo}-tratamiento-excedente`}>Tratamiento del excedente</FieldLabel>
+                              <Selector id={`${titulo}-tratamiento-excedente`} etiqueta="Tratamiento del excedente"
+                                opciones={tratamientosExcedente} value={tratamientoExcedente}
+                                disabled={guardando} onChange={(valor) => setTratamientoExcedente(valor as TratamientoExcedente)} />
+                              <p className="mt-1 text-xs text-violet-900">
+                                {tratamientosExcedente.find((t) => t.value === tratamientoExcedente)?.ayuda}
+                                {' '}Solo se aplica si la corrección deja dinero a favor del cliente.
+                              </p>
+                            </div>
+                          )}
+                          {correccionesInvalidas && (
+                            <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+                              Los importes corregidos deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.
+                            </p>
+                          )}
+                          {!correccionesCompatibles && (
+                            <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+                              La corrección de cuotas no se combina con la corrección de precio, inicial o abonos del artículo.
+                            </p>
+                          )}
+                          </div>
+                        </details>
+                      )}
                     </div>
                   </section>
                 </div>
@@ -718,6 +999,80 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         </table>
                       </details>
                     )}
+                  </section>
+                )}
+
+                {(plan?.correccionesCuotas?.length ?? 0) > 0 && (
+                  <section aria-label="Corrección de cuotas" className="min-w-0 overflow-hidden rounded-lg border border-violet-200 bg-white">
+                    <h3 className="border-b border-violet-100 bg-violet-50 px-4 py-3 text-sm font-bold text-violet-950">
+                      Corrección de la obligación (pagos conservados)
+                    </h3>
+                    <div className="overflow-x-auto p-3">
+                      <table className="w-full text-left text-sm tabular-nums">
+                        <thead className="text-xs text-slate-600"><tr>
+                          <th scope="col" className="p-1">N.º</th>
+                          <th scope="col" className="p-1 text-right">Registrada</th>
+                          <th scope="col" className="p-1 text-right">Corregida</th>
+                          <th scope="col" className="p-1 text-right">Abonado conservado</th>
+                          <th scope="col" className="p-1 text-right">Pendiente</th>
+                        </tr></thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {plan!.correccionesCuotas!.map((c) => (
+                            <tr key={c.cuotaId}>
+                              <th scope="row" className="p-1 font-medium">{c.numeroCuota}</th>
+                              <td className="p-1 text-right">{formatoNumero(c.antes.monto)}</td>
+                              <td className="p-1 text-right font-semibold text-violet-900">{formatoNumero(c.despues.monto)}</td>
+                              <td className="p-1 text-right">{formatoNumero(c.despues.montoPagado)}</td>
+                              <td className="p-1 text-right">{formatoNumero(Math.max(0, c.despues.monto - c.despues.montoPagado))}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
+                {(plan?.excedente?.total ?? 0) > 0 && plan?.excedente && (
+                  <section aria-label="Excedente a favor del cliente" className="min-w-0 overflow-hidden rounded-lg border border-amber-200 bg-white">
+                    <h3 className="border-b border-amber-100 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-950">
+                      Excedente a favor del cliente: {formatoNumero(plan.excedente.total)}
+                    </h3>
+                    <div className="space-y-3 p-4 text-sm">
+                      <p className="text-slate-700">
+                        Tratamiento: <span className="font-semibold">
+                          {tratamientosExcedente.find((t) => t.value === plan.excedente!.tratamiento)?.label ?? plan.excedente.tratamiento ?? '—'}
+                        </span>
+                        {plan.excedente.interesCondonadoAdicional > 0 &&
+                          ` · Interés condonado por prepago: ${formatoNumero(plan.excedente.interesCondonadoAdicional)}`}
+                      </p>
+                      {plan.excedente.aplicaciones.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-slate-600">Se aplica a obligaciones del mismo crédito</p>
+                          <ul className="mt-1 space-y-1">
+                            {plan.excedente.aplicaciones.map((a, i) => (
+                              <li key={i} className="flex flex-wrap justify-between gap-x-3 text-slate-800">
+                                <span>Cuota {a.numeroCuota} ({a.tratamiento === 'CAPITAL' ? 'capital' : 'vencidas'})</span>
+                                <span className="font-semibold tabular-nums">{formatoNumero(a.monto)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {plan.excedente.remanentes.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-slate-600">
+                            {plan.excedente.tratamiento === 'DEVOLUCION' ? 'Se devuelve por caja' : 'Queda como saldo a favor'}
+                          </p>
+                          <ul className="mt-1 space-y-1">
+                            {plan.excedente.remanentes.map((r, i) => (
+                              <li key={i} className="flex flex-wrap justify-between gap-x-3 text-slate-800">
+                                <span>De la cuota {r.numeroCuota}</span>
+                                <span className="font-semibold tabular-nums">{formatoNumero(r.monto)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
                   </section>
                 )}
 
@@ -789,23 +1144,25 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         Corrección de datos
                       </button>
                       <button type="button" aria-pressed={tipoCambio === 'ACUERDO'} aria-label="Nuevo acuerdo"
-                        disabled={Boolean(ajusteCartera)}
+                        disabled={requiereAutorizacion}
                         onClick={() => setTipoCambio('ACUERDO')}
                         className={cn('min-h-11 rounded-md px-3 text-sm font-semibold',
                           tipoCambio === 'ACUERDO' ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-white')}>
                         Nuevo acuerdo
                       </button>
                     </div>}
-                    {ajusteCartera && <div className="space-y-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
-                      <p className="font-semibold">Ajuste de cartera: {ajusteCartera.diferenciaCapital > 0 ? 'aumenta' : 'disminuye'} {formatoNumero(Math.abs(ajusteCartera.diferenciaCapital))}</p>
-                      <p>El desembolso original se conserva. No se mueve dinero de caja.</p>
+                    {requiereAutorizacion && <div className="space-y-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
+                      {ajusteCartera && <p className="font-semibold">Ajuste de cartera: {ajusteCartera.diferenciaCapital > 0 ? 'aumenta' : 'disminuye'} {formatoNumero(Math.abs(ajusteCartera.diferenciaCapital))}</p>}
+                      {ajusteVenta && <p className="font-semibold">Ajuste de la venta: precio {formatoNumero(ajusteVenta.precioAnterior)} → {formatoNumero(ajusteVenta.precioNuevo)} · inicial {formatoNumero(ajusteVenta.inicialAnterior)} → {formatoNumero(ajusteVenta.inicialNueva)}</p>}
+                      {cambioArticulo && <p className="font-semibold">Cambio de artículo: {cambioArticulo.nombreAnterior ?? '—'} → {cambioArticulo.nombreNuevo} ({cambioArticulo.unidades} und)</p>}
+                      <p>El movimiento original se conserva y el ajuste queda auditado. No se entrega ni devuelve mercancía física.</p>
                       <label className="flex items-start gap-2 font-semibold">
                         <input type="checkbox" className="mt-0.5 size-4 accent-emerald-700" checked={autorizaAjuste}
                           onChange={e => {
                             if (e.target.checked) setTipoCambio('CORRECCION')
                             setHuellaAutorizada(e.target.checked ? plan.huella ?? null : null)
                           }} />
-                        Confirmo que los soportes justifican corregir el capital registrado.
+                        Confirmo que los soportes justifican corregir los datos registrados.
                       </label>
                     </div>}
                     <FieldLabel htmlFor={`${titulo}-motivo`}>Motivo del cambio</FieldLabel>

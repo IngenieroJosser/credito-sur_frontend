@@ -167,6 +167,8 @@ export interface Prestamo {
   montoTotal?: number;             // monto + intereses
   montoPrestado?: number;          // capital inicial sin intereses
   interesTotal?: number;
+  /** Interés pactado que ya no se cobrará (abonos extraordinarios, ajustes). */
+  interesCondonado?: number;
   montoPendiente?: number;
   saldoVencido?: number;
   capitalPagado?: number;
@@ -327,6 +329,7 @@ export interface PrestamoDelListado {
   interesTotal: number;
   moraAcumulada: number;
   cuotaInicial: number;
+  precioVentaArticulo?: number | null;
   valorCuota: number;
   cuotasTotales: number;
   cuotasPagadas: number;
@@ -511,6 +514,12 @@ export interface Pago {
    * id/nombre/codigo). Parciales porque cada endpoint selecciona lo suyo.
    */
   cobrador?: Partial<Usuario> | null;
+  /**
+   * Quien registro el pago de verdad (`Transaccion.creadoPor`), que no siempre
+   * es `cobrador`: ese es el cobrador de la ruta —el recaudo y la meta lo
+   * cuentan a el— aunque quien lo haya digitado sea oficina o supervisor.
+   */
+  registradoPor?: Partial<Usuario> | null;
   ruta?: Partial<Ruta> | null;
 
   /**

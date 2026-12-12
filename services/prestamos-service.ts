@@ -71,6 +71,14 @@ export interface Cuota {
   montoPagado: number
   fechaPago: string | null
   fechaVencimientoProrroga: string | null
+  /** Gestión de ruta de esa fecha: la trae `GET /loans/:id/cuotas`. */
+  estadoVisita?: string | null
+  notasVisita?: string | null
+  fechaVisita?: string | null
+  rutaVisita?: { id: string; nombre: string; codigo?: string | null } | null
+  cobradorVisita?: string | null
+  /** Quien registro la gestion; puede ser oficina/supervisor, no el cobrador. */
+  registradoPorVisita?: string | null
   creadoEn: string
   actualizadoEn: string
 }
@@ -162,12 +170,76 @@ export interface SimulacionEdicionPrestamo {
   pagosPosteriores?: number
   estadoPropuesto?: EstadoPrestamo
   ajusteCartera?: { diferenciaCapital: number } | null
+  ajusteVenta?: {
+    precioAnterior: number
+    precioNuevo: number
+    inicialAnterior: number
+    inicialNueva: number
+  } | null
+  cambioArticulo?: {
+    productoAnteriorId: string | null
+    productoNuevoId: string
+    nombreAnterior: string | null
+    nombreNuevo: string
+    unidades: number
+    costoAnterior: number
+    costoNuevo: number
+  } | null
+  ajusteCorreccion?: {
+    tipo: 'EFECTIVO' | 'ARTICULO'
+    diferenciaCapital: number
+    precioAnterior: number | null
+    precioNuevo: number | null
+  } | null
+  correccionesCuotas?: Array<{
+    cuotaId: string
+    numeroCuota: number
+    antes: { monto: number; montoCapital: number; montoInteres: number; montoInteresMora: number; montoPagado: number }
+    despues: { monto: number; montoCapital: number; montoInteres: number; montoInteresMora: number; montoPagado: number }
+  }>
+  excedente?: {
+    total: number
+    tratamiento: 'VENCIDAS' | 'CAPITAL' | 'SALDO_FAVOR' | 'DEVOLUCION' | null
+    aplicaciones: Array<{
+      origenCuotaId: string
+      numeroCuota: number
+      monto: number
+      montoCapital: number
+      montoInteres: number
+      montoInteresMora: number
+      tratamiento: string
+    }>
+    remanentes: Array<{
+      origenCuotaId: string
+      numeroCuota: number
+      monto: number
+      montoCapital: number
+      montoInteres: number
+      montoInteresMora: number
+    }>
+    interesCondonadoAdicional: number
+    saldoAFavor: number
+  } | null
 }
+
+export interface CorreccionCuotaObligacion {
+  cuotaId: string
+  montoCapital: number
+  montoInteres: number
+  montoInteresMora?: number
+}
+
+export type TratamientoExcedente = 'VENCIDAS' | 'CAPITAL' | 'SALDO_FAVOR' | 'DEVOLUCION'
 
 export interface CambiosPlanAdministrativo extends CambiosPrestamo {
   precioPactado?: string
+  productoId?: string
   fechaPrimerCobro?: string
   fechaSiguienteCuota?: string
+  correccionesCuotas?: CorreccionCuotaObligacion[]
+  tratamientoExcedente?: TratamientoExcedente
+  /** Solo créditos de carga histórica: reescribe únicamente los vencimientos. */
+  soloCalendario?: boolean
 }
 
 export type TipoCambioPlan = 'CORRECCION' | 'ACUERDO'
@@ -317,18 +389,26 @@ export const prestamosService = {
   /**
    * Restaurar un préstamo eliminado
    */
-  async restaurarPrestamo(id: string): Promise<Prestamo> {
+  async restaurarPrestamo(id: string, motivo?: string): Promise<Prestamo> {
     return conRespaldoOffline(
-      () => apiRequest<Prestamo>('PATCH', `/loans/${id}/restore`, {}),
+      () => apiRequest<Prestamo>('PATCH', `/loans/${id}/restore`, { motivo }),
       {
         type: 'prestamo_restaurar',
         endpoint: `/loans/${id}/restore`,
         method: 'PATCH',
-        data: {},
+        data: { motivo },
         description: `Restaurar préstamo ${id}`,
       },
       { id } as Prestamo,
     )
+  },
+
+  /**
+   * Reabrir un crédito cerrado (pagado o incumplido) para corregirlo.
+   * Operación administrativa en línea: no se encola offline.
+   */
+  async reabrirCreditoCerrado(id: string, motivo: string): Promise<unknown> {
+    return apiRequest('PATCH', `/loans/${id}/reabrir-cerrado`, { motivo })
   },
 
   /**
@@ -476,6 +556,14 @@ export const prestamosService = {
     id: string, datos: CondicionesArticuloHistorico & { motivo: string; huella: string; tipoCambio?: 'CORRECCION' },
   ): Promise<RevisionArticuloHistorico> {
     return apiRequest('PATCH', `/loans/${id}/correccion-articulo-historico`, datos)
+  },
+
+  async corregirFechaCuota(
+    prestamoId: string,
+    cuotaId: string,
+    datos: { nuevaFechaVencimiento?: string; nuevaFechaPago?: string; motivo: string },
+  ): Promise<{ cuota: Cuota; estadoPrestamo: string }> {
+    return apiRequest('PATCH', `/loans/${prestamoId}/cuotas/${cuotaId}`, datos)
   },
 
   async simularPlanAdministrativo(id: string, datos: CambiosPlanAdministrativo): Promise<SimulacionEdicionPrestamo> {

@@ -47,8 +47,6 @@ interface FormularioPrestamo {
 
   // Campos adicionales de negocio (no necesariamente en Prestamo model directo, o calculados)
   cuotaInicial: number; // Puede ser un pago inicial
-  gastosAdministrativos: number; // Puede ser un Gasto asociado
-  comision: number; // %
   observaciones: string;
 }
 
@@ -70,17 +68,14 @@ const calcularCuotasYResumen = (form: FormularioPrestamo) => {
         totalInteres: 0,
         totalPagar: 0,
         valorCuota: 0,
-        costoTotalCredito: 0,
         tea: 0,
-        tae: 0,
-        comisionTotal: 0
+        tae: 0
       }
     };
   }
 
-  const montoNeto = form.montoTotal - form.cuotaInicial;
-  const comisionTotal = (form.montoTotal * form.comision) / 100;
-  const montoFinanciado = montoNeto + comisionTotal;
+  // La creación de créditos en efectivo no añade cargos al capital.
+  const montoFinanciado = form.montoTotal;
 
   const tasaMensual = form.tasaInteres / 100;
   const cuotasCalculadas: CuotaCalculada[] = [];
@@ -146,10 +141,8 @@ const calcularCuotasYResumen = (form: FormularioPrestamo) => {
       totalInteres: Math.trunc(totalInteres),
       totalPagar: Math.trunc(totalPagar),
       valorCuota: Math.trunc(cuotaFija),
-      costoTotalCredito: Math.trunc(totalInteres + form.gastosAdministrativos + comisionTotal),
       tea: Number((tea * 100).toFixed(2)),
-      tae: Number((tae * 100).toFixed(2)),
-      comisionTotal: Math.trunc(comisionTotal)
+      tae: Number((tae * 100).toFixed(2))
     }
   };
 };
@@ -225,8 +218,6 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
     fechaInicio: formatFechaBogota(new Date(), undefined, 'en-CA'),
     tasaInteresMora: 2.0,
     cuotaInicial: 0,
-    gastosAdministrativos: 10000,
-    comision: 1.0,
     observaciones: ''
   });
 
@@ -273,7 +264,7 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
     const { name, value } = e.target;
     setForm(prev => ({
       ...prev,
-      [name]: name.includes('tasa') || name.includes('gastos') || name.includes('comision')
+      [name]: name.includes('tasa')
         ? parseFloat(value) || 0
         : name === 'montoTotal' || name === 'cuotaInicial'
           ? parseFloat(value) || 0
@@ -782,6 +773,7 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
                                     <Cifra
                                       valor={resumenPrestamo.valorCuota}
                                       tamano="grande"
+                                      classNameCaja="flex-1 text-right"
                                       className="font-black text-blue-900"
                                     />
                                  </div>

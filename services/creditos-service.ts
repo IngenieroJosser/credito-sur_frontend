@@ -160,10 +160,10 @@ class CreditosService {
     }
   }
 
-  async restaurarCredito(id: string, userId: string) {
+  async restaurarCredito(id: string, motivo?: string) {
     try {
       const response = await apiRequest<unknown>('PATCH', `loans/${id}/restore`, {
-        userId,
+        motivo,
       })
       return response
     } catch (error) {
@@ -173,7 +173,7 @@ class CreditosService {
           'prestamo_restaurar',
           `loans/${id}/restore`,
           'PATCH',
-          { userId },
+          { motivo },
           `Restaurar crédito ID: ${id}`,
         )
       }

@@ -82,6 +82,12 @@ for (const { rol, ancho, alto, articulo } of [
             ...(i === 1 && !confirmada ? { monto: 174000, montoInteres: 24000, fechaVencimiento: '2027-01-01' } : {}),
           }))
         if (url.pathname.endsWith(`/loans/${id}/cuotas`)) return route.fulfill({ json: cuotas })
+        if (url.pathname.endsWith('/loans')) return route.fulfill({ json: {
+          prestamos: [{ id, cliente: 'Cliente de prueba', numeroPrestamo: 'ART-PRUEBA-123',
+            producto: 'Nevera de prueba', tipoProducto: 'electrodomestico', tipoPrestamo: 'ARTICULO',
+            montoTotal: ficha.monto, montoPendiente: ficha.saldo, estado: 'ACTIVO' }],
+          paginacion: { total: 1, totalPaginas: 1 },
+        } })
         if (url.pathname.endsWith(`/loans/${id}`)) return route.fulfill({ json: {
           id, numeroPrestamo: articulo ? 'ART-PRUEBA-123' : 'PRES-PRUEBA-123', tipoPrestamo: articulo ? 'ARTICULO' : 'EFECTIVO', version: confirmada ? 3 : 2,
           clienteId: 'prueba', cliente: { id: 'prueba', nombres: 'Cliente', apellidos: 'de prueba', dni: '111222333' },
@@ -97,8 +103,16 @@ for (const { rol, ancho, alto, articulo } of [
       }
       return url.origin === origen.origin ? route.continue() : route.abort()
     })
-    await page.goto(articulo ? `/creditos-articulos/${id}` : `/admin/prestamos/${id}`)
-    await page.getByRole('button', { name: articulo ? 'Editar crédito' : 'Editar préstamo' }).click()
+    await page.goto(articulo ? '/creditos-articulos' : `/admin/prestamos/${id}`)
+    const expediente = page.getByRole('dialog', { name: 'Detalle del crédito' })
+    if (articulo) {
+      const abrir = ancho < 640 ? 'Ver el crédito de Cliente de prueba' : 'Ver detalle'
+      await page.getByRole('button', { name: abrir, exact: true }).first().click()
+      await expect(expediente.getByRole('region', { name: 'Resumen de la Cuenta' })).toContainText('370.000')
+      await expediente.getByRole('button', { name: 'Editar crédito' }).click()
+    } else {
+      await page.getByRole('button', { name: 'Editar préstamo' }).click()
+    }
     const modal = page.getByRole('dialog', { name: articulo ? 'Editar crédito de artículo' : 'Editar préstamo' })
     if (articulo) {
       await modal.getByLabel('Precio pactado (COP)').fill('300000')
@@ -132,7 +146,17 @@ for (const { rol, ancho, alto, articulo } of [
     expect((await guardar.boundingBox())!.y + (await guardar.boundingBox())!.height).toBeLessThanOrEqual(alto)
     await guardar.click()
     await expect(modal).toHaveCount(0)
-    await expect(page.getByText(articulo ? /\$\s*230\.000/ : requiereAjuste ? /\$\s*314\.000/ : /\$\s*294\.000/).first()).toBeVisible()
+    if (!articulo) await expect(page.getByText(requiereAjuste ? /\$\s*314\.000/ : /\$\s*294\.000/).first()).toBeVisible()
     expect(confirmada).toBe(true)
+    if (articulo) {
+      await expect(expediente.getByRole('region', { name: 'Resumen de la Cuenta' })).toContainText('230.000')
+      await expediente.getByRole('button', { name: 'Cerrar', exact: true }).click()
+      await expect(expediente).toHaveCount(0)
+      await expect(page).toHaveURL(/\/creditos-articulos$/)
+
+      await page.goto(`/creditos-articulos/${id}`)
+      await expect(page).toHaveURL(new RegExp(`/creditos-articulos\\?credito=${id}$`))
+      await expect(expediente.getByRole('region', { name: 'Resumen de la Cuenta' })).toContainText('230.000')
+    }
   })
 }
