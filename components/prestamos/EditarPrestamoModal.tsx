@@ -48,6 +48,7 @@ const campo = 'min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 
 const boton = 'min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50'
 const campoCambiado = 'border-blue-400 bg-blue-50/60'
 const pesosEditables = /^[\d.]*$/
+const cuotasVacias: never[] = []
 
 function importeEditado(valor: string) {
   return pesosEditables.test(valor) ? formatCOPInputValue(valor) : valor
@@ -277,7 +278,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const articuloHistorico = admin && esArticulo && Boolean(credito?.cargaHistoricaEn)
   const cambios = useMemo(() => borrador && original && !bloqueado
     ? condicionesEditadas(borrador, original, esArticulo, admin) : {}, [borrador, original, bloqueado, esArticulo, admin])
-  const cuotasRegistradas = credito?.cuotas ?? []
+  const cuotasRegistradas = credito?.cuotas ?? cuotasVacias
   const hoyKey = normalizeDateKey(new Date().toISOString())
   const cuotasCorregibles = admin && !bloqueado
     ? cuotasRegistradas.filter((c) => cuotaCorregible(c, hoyKey)) : []
