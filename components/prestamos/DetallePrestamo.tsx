@@ -112,6 +112,8 @@ export interface PrestamoDetalle {
     /** Vencimiento de la prórroga cuando la cuota está PRORROGADA: es la
      *  fecha que manda para exigibilidad y mora. */
     fechaVencimientoProrroga?: string | null;
+    extensionId?: string | null;
+    cargoProrroga?: number;
     fechaEfectiva?: string | null;
     monto: number;
     montoPagado?: number;
@@ -161,6 +163,25 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: DetallePr
   // lo garantiza), así que no hay razón para esconder el botón en el front.
   const cuotaCorregible = (c: (typeof prestamo.cuotas)[number]) =>
     esAdminCuotas && Boolean(c.id);
+
+  const [cargo, setCargo] = useState<{ id: string; motivo: string } | null>(null);
+  const cargos = esAdminCuotas && ['ACTIVO', 'EN_MORA'].includes(prestamo.estado)
+    ? prestamo.cuotas.filter(c => c.extensionId && Number(c.cargoProrroga) > 0) : [];
+
+  async function reversarCargo() {
+    if (!cargo || guardandoCuota || cargo.motivo.trim().length < 10) return;
+    setGuardandoCuota(true);
+    try {
+      const resultado = await prestamosService.reversarCargoProrroga(prestamo.id, cargo.id, cargo.motivo.trim());
+      showNotification('success', formatCurrency(resultado.montoReversado), 'Cargo de prórroga revertido');
+      setCargo(null);
+      onCorregirCuota?.();
+    } catch (error) {
+      showNotification('error', mensajeDeError(error, 'No se pudo reversar este cargo.'), 'Prórroga');
+    } finally {
+      setGuardandoCuota(false);
+    }
+  }
 
   async function guardarCorreccionCuota() {
     if (!editandoCuota || guardandoCuota) return;
@@ -334,9 +355,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: DetallePr
     })
 
     const keys = unpaid
-      // Solo `fecha`: en esta pantalla la cuota se declara con `fecha` (linea 89), no con
-      // `fechaVencimiento`, asi que el segundo eslabon no resolvia nunca.
-      .map((c) => normalizeDateKey(String(c?.fecha || '')))
+      .map(c => normalizeDateKey(c.fechaVencimientoProrroga || c.fecha))
       .filter(Boolean) as string[]
 
     const vencidas = keys.filter((k) => !!hoyBogotaKey && k < hoyBogotaKey)
@@ -354,20 +373,8 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: DetallePr
   }, [prestamo.cuotas, hoyBogotaKey])
 
   const diasMora = (() => {
-    const vencidas = prestamo.cuotas.filter((c) => {
-      const st = String(c.estado || '').toUpperCase()
-      if (st === 'PAGADA' || st === 'PAGADO' || st === 'ANULADA' || st === 'ANULADO') return false
-      const vtoKey = normalizeDateKey(c.fecha)
-      return !!vtoKey && !!hoyBogotaKey && vtoKey < hoyBogotaKey
-    })
-    if (vencidas.length === 0) return 0
-    if (!nowTs) return 0
-    const oldestKey = vencidas
-      .map((c) => normalizeDateKey(c.fecha))
-      .filter(Boolean)
-      .reduce((min, k) => (k < min ? k : min), normalizeDateKey(vencidas[0].fecha))
-
-    if (!oldestKey) return 0
+    const oldestKey = cuotaVencidaDesdeKey
+    if (!nowTs || !oldestKey) return 0
     const isDiario = String((prestamo)?.frecuencia || '').toUpperCase() === 'DIARIO'
     if (!isDiario) {
       const parseKeyToBogotaMidday = (key: string) => new Date(`${key}T12:00:00-05:00`)
@@ -399,10 +406,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: DetallePr
     const st = String(prestamo.estado || '').toUpperCase()
     const dm = Number(diasMora || 0)
 
-    // Si el crédito ya está saldado, nunca debe mostrarse en mora. Pero un
-    // crédito reabierto por corrección administrativa queda ACTIVO/EN_MORA
-    // con saldo 0 a propósito: ahí el estado guardado es el que manda y el
-    // saldo cero se lee en las tarjetas, no en la etiqueta de estado.
+    // No deducir el cierre administrativo solo a partir de la cifra mostrada.
     if (
       Number(prestamo?.saldoPendiente || 0) <= 0 &&
       st !== 'ACTIVO' &&
@@ -423,7 +427,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: DetallePr
   const cuotasConSaldoUI = useMemo(() => {
     return (cuotasConSaldo || []).map((c) => {
       const st = String(c?.estado || '').toUpperCase()
-      const vtoKey = normalizeDateKey(c?.fecha)
+      const vtoKey = normalizeDateKey(c.fechaVencimientoProrroga || c.fecha)
       const esNoPagada = st !== 'PAGADA' && st !== 'PAGADO' && st !== 'ANULADA' && st !== 'ANULADO'
       const esVencidaHoyBackend = (st === 'VENCIDA' || st === 'VENCIDO') && vtoKey && hoyBogotaKey && vtoKey === hoyBogotaKey
       const esVencidaPorFecha = esNoPagada && vtoKey && hoyBogotaKey && vtoKey < hoyBogotaKey
@@ -956,7 +960,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: DetallePr
                           Cuota {cuota.numero}
                         </p>
                         <p className="mt-0.5 text-sm font-bold text-slate-700">
-                          {formatDate(cuota.fecha)}
+                          {formatDate(cuota.fechaVencimientoProrroga || cuota.fecha)}
                         </p>
                       </div>
                       <span
@@ -1120,7 +1124,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: DetallePr
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-700 font-medium">
                       <span className="inline-flex items-center gap-1.5">
-                        {formatDate(cuota.fecha)}
+                        {formatDate(cuota.fechaVencimientoProrroga || cuota.fecha)}
                         {cuotaCorregible(cuota) && (
                           <button type="button"
                             aria-label={`Corregir fecha de la cuota ${cuota.numero}`}
@@ -1214,6 +1218,32 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: DetallePr
 
             {/* Paginador de cuotas removido: se muestran todas las cuotas */}
             </div>
+
+        {!editandoCuota && cargos.map(c => (
+          <div key={c.id} className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>Prórroga · Cuota {c.numero} · {formatCurrency(Number(c.cargoProrroga))}</strong>
+              <button type="button" disabled={guardandoCuota} className="min-h-10 font-semibold underline"
+                onClick={() => setCargo({ id: c.extensionId!, motivo: '' })}>Reversar cargo</button>
+            </div>
+            {cargo && cargo.id === c.extensionId && (
+              <>
+                <p>Se retirará solo el cargo autorizado sin cobrar. Se conserva el vencimiento de la prórroga.</p>
+                <label className="block font-semibold">Motivo de la reversión (mínimo 10 caracteres)
+                  <textarea value={cargo.motivo} maxLength={500} disabled={guardandoCuota}
+                    className="mt-1 block w-full rounded-lg border border-slate-200 bg-white p-2 font-normal"
+                    onChange={e => setCargo({ ...cargo, motivo: e.target.value })} />
+                </label>
+                <div className="flex flex-wrap justify-end gap-3">
+                  <button type="button" disabled={guardandoCuota} onClick={() => setCargo(null)}>Cancelar</button>
+                  <button type="button" className="min-h-11 rounded-lg bg-rose-700 px-3 font-semibold text-white disabled:opacity-50"
+                    disabled={guardandoCuota || cargo.motivo.trim().length < 10}
+                    onClick={() => void reversarCargo()}>Confirmar reversión</button>
+                </div>
+              </>
+            )}
+          </div>
+        ))}
 
         {editandoCuota && (
           <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4">

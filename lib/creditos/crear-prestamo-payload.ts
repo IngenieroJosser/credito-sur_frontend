@@ -161,6 +161,7 @@ export function buildVentaContadoPayload(
     precioVenta: Number(data.monto || 0),
     creadoPorId: creadoPorId || resolveCurrentUserId(),
     metodoPago: data.metodoPago ?? 'EFECTIVO',
+    ...(data.fechaInicio && { fechaEfectiva: data.fechaInicio }),
     notas: data.notas || 'Venta de artículo de contado',
   }
 }

@@ -272,15 +272,16 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const bloqueo = credito?.motivoBloqueoPlan
   const admin = user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR'
   const estadoCerrado = credito?.estado === 'PAGADO' || credito?.estado === 'PERDIDA' || credito?.estado === 'INCUMPLIDO'
-  const puedeReabrirCerrado = admin && estadoCerrado &&
-    (credito?.estado === 'PAGADO' || credito?.estado === 'INCUMPLIDO')
+  const puedeReabrirCerrado = admin && credito?.estado === 'INCUMPLIDO'
+  const corrigeLiquidado = admin && credito?.estado === 'PAGADO'
+  const permiteCorregirCuotas = admin && (!estadoCerrado || corrigeLiquidado)
   const bloqueado = estadoCerrado || Boolean(bloqueo && !admin)
   const articuloHistorico = admin && esArticulo && Boolean(credito?.cargaHistoricaEn)
   const cambios = useMemo(() => borrador && original && !bloqueado
     ? condicionesEditadas(borrador, original, esArticulo, admin) : {}, [borrador, original, bloqueado, esArticulo, admin])
   const cuotasRegistradas = credito?.cuotas ?? cuotasVacias
   const hoyKey = normalizeDateKey(new Date().toISOString())
-  const cuotasCorregibles = admin && !bloqueado
+  const cuotasCorregibles = permiteCorregirCuotas
     ? cuotasRegistradas.filter((c) => cuotaCorregible(c, hoyKey)) : []
   const correccionParsed = useMemo(
     () => credito ? correccionesDeBorrador(cuotasRegistradas, correcciones) : { lista: [], invalidas: false },
@@ -301,7 +302,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
     Boolean(cambios.precioPactado !== undefined || nuevaInicial !== undefined || borrador?.abonos)
   // La corrección de cuotas no se combina con la corrección de importes del
   // artículo histórico (precio/inicial/abonos): son dos endpoints distintos.
-  const correccionesCompatibles = !hayCorrecciones || !corrigeImportes
+  const correccionesCompatibles = !corrigeImportes || (!hayCorrecciones && cambios.productoId === undefined)
   const cambiaCalendario = Object.keys(cambiosCalendario).length > 0 || corrigeImportes || hayCorrecciones ||
     (admin && nuevaInicial !== undefined)
   const puedeEditarNotas = admin || !bloqueo
@@ -347,7 +348,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
     } }
     : { modo: admin ? 'administrativo' : 'ordinario', datos: {
       ...(admin ? { ...cambiosConCorrecciones, ...notasEditadas } : cambiosCalendario), version: credito?.version,
-      ...(regenerarForzado && cambios.fechaPrimerCobro === undefined ? { fechaPrimerCobro: borrador!.primerCobro } : {}),
+      ...((regenerarForzado || soloCalendario) && cambios.fechaPrimerCobro === undefined ? { fechaPrimerCobro: borrador!.primerCobro } : {}),
       ...(regenerarForzado && cambios.frecuenciaPago === undefined ? { frecuenciaPago: borrador!.frecuencia } : {}),
       ...(soloCalendario || regenerarForzado ? { soloCalendario: true } : {}),
     } }
@@ -355,13 +356,13 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const clave = solicitud && `${id}:${intentoSimular}:${solicitud}`
 
   useEffect(() => {
-    if (!esArticulo || !admin || credito?.cargaHistoricaEn) return
+    if (!esArticulo || !admin || estadoCerrado) return
     let vigente = true
     articulosService.obtenerArticulos()
       .then((lista) => { if (vigente) setArticulos(lista) })
       .catch(() => { /* El selector queda deshabilitado si el catálogo no carga. */ })
     return () => { vigente = false }
-  }, [esArticulo, admin, credito?.cargaHistoricaEn])
+  }, [esArticulo, admin, estadoCerrado])
 
   useEffect(() => {
     if (!solicitud) return
@@ -680,7 +681,8 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     <div className="space-y-4 p-4">
                       {(bloqueado || bloqueo && admin) && <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                         <AlertCircle size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
-                        {bloqueado ? bloqueo ?? (puedeReabrirCerrado
+                        {corrigeLiquidado ? 'Crédito liquidado. Corrija la cuota y revise la simulación. Solo se reabrirá al guardar si queda saldo pendiente.'
+                          : bloqueado ? bloqueo ?? (puedeReabrirCerrado
                           ? 'El crédito está cerrado. Puede corregir las observaciones o reabrirlo con un motivo para ajustar importes y condiciones; los pagos y asientos se conservan.'
                           : 'El crédito está cerrado. Solo se pueden editar las observaciones.')
                           : 'El ajuste del plan conserva las cuotas con historial y recalcula las futuras.'}
@@ -727,7 +729,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                               onChange={(evento) => cambiar('tasa', evento.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} />
                           </div>
                         )}
-                        {esArticulo && admin && !articuloHistorico && <div className="col-span-2 min-w-0">
+                        {esArticulo && admin && !estadoCerrado && <div className="col-span-2 min-w-0">
                           <FieldLabel htmlFor={`${titulo}-articulo`}>Artículo entregado</FieldLabel>
                           <Selector id={`${titulo}-articulo`} etiqueta="Artículo entregado"
                             opciones={articulos.map((articulo) => ({
@@ -847,7 +849,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         <textarea id={`${titulo}-notas`} className={estiloCampo(cambiaNotas)} rows={2} disabled={guardando || !puedeEditarNotas} value={borrador.notas}
                           onChange={(evento) => cambiar('notas', evento.target.value)} />
                       </div>
-                      {admin && !bloqueado && cuotasCorregibles.length > 0 && (
+                      {permiteCorregirCuotas && cuotasCorregibles.length > 0 && (
                         <details open={hayCorrecciones || undefined}
                           className="group rounded-lg border border-violet-200 bg-violet-50/60">
                           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 [&::-webkit-details-marker]:hidden">
@@ -944,7 +946,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           )}
                           {!correccionesCompatibles && (
                             <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
-                              La corrección de cuotas no se combina con la corrección de precio, inicial o abonos del artículo.
+                              Guarde el cambio de artículo o de cuotas por separado del precio, la inicial y los abonos históricos.
                             </p>
                           )}
                           </div>
@@ -1154,6 +1156,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     </div>}
                     {requiereAutorizacion && <div className="space-y-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
                       {ajusteCartera && <p className="font-semibold">Ajuste de cartera: {ajusteCartera.diferenciaCapital > 0 ? 'aumenta' : 'disminuye'} {formatoNumero(Math.abs(ajusteCartera.diferenciaCapital))}</p>}
+                      {plan?.devolucion && <p className="font-semibold">Caja de devolución: {plan.devolucion.nombre}</p>}
                       {ajusteVenta && <p className="font-semibold">Ajuste de la venta: precio {formatoNumero(ajusteVenta.precioAnterior)} → {formatoNumero(ajusteVenta.precioNuevo)} · inicial {formatoNumero(ajusteVenta.inicialAnterior)} → {formatoNumero(ajusteVenta.inicialNueva)}</p>}
                       {cambioArticulo && <p className="font-semibold">Cambio de artículo: {cambioArticulo.nombreAnterior ?? '—'} → {cambioArticulo.nombreNuevo} ({cambioArticulo.unidades} und)</p>}
                       <p>El movimiento original se conserva y el ajuste queda auditado. No se entrega ni devuelve mercancía física.</p>

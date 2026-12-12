@@ -878,7 +878,7 @@ export default function CrearCreditoModal({
                   )}
 
                   <div>
-                    <FieldLabel htmlFor="crearcreditomodal-fecha-credito-2" required>Fecha Crédito</FieldLabel>
+                    <FieldLabel htmlFor="crearcreditomodal-fecha-credito-2" required>{esContado ? 'Fecha de venta' : 'Fecha Crédito'}</FieldLabel>
                     <CampoFecha
                       id="crearcreditomodal-fecha-credito-2"
                       value={fechaCreditoKey}

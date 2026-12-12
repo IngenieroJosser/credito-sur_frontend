@@ -1,6 +1,10 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import DetallePrestamo, { type PrestamoDetalle } from '@/components/prestamos/DetallePrestamo'
 
+import { prestamosService } from '@/services/prestamos-service'
+jest.mock('@/services/prestamos-service', () => ({
+  prestamosService: { reversarCargoProrroga: jest.fn() },
+}))
 jest.mock('@/components/cliente/ClientePortalModal', () => ({ __esModule: true, default: () => null }))
 jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { rol: 'ADMIN' } }) }))
 jest.mock('@/components/providers/NotificationProvider', () => ({
@@ -14,6 +18,26 @@ const credito: PrestamoDetalle = {
   montoPrestamo: 1440000, montoTotal: 1440000, precioVentaArticulo: 1680000, cuotaInicial: 240000,
   totalPagado: 90000, saldoPendiente: 1350000, cuotas: [],
 }
+
+test('respeta la prórroga y exige motivo para reversar su cargo sin mover el vencimiento', async () => {
+  const actualizar = jest.fn()
+  const reversar = jest.mocked(prestamosService.reversarCargoProrroga)
+  reversar.mockResolvedValue({ montoReversado: 5000 })
+  render(<DetallePrestamo onCorregirCuota={actualizar} prestamo={{ ...credito, cuotas: [{
+    numero: 1, id: 'cuota', fecha: '2020-01-10', fechaVencimientoProrroga: '2099-01-10',
+    monto: 95000, montoPagado: 0, estado: 'PRORROGADA', extensionId: 'prorroga', cargoProrroga: 5000,
+  }] }} />)
+  expect(screen.queryByText(/Cuota vencida desde/i)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Reversar cargo' }))
+  const confirmar = screen.getByRole('button', { name: 'Confirmar reversión' })
+  expect(confirmar).toBeDisabled()
+  fireEvent.change(screen.getByRole('textbox', { name: /Motivo de la reversión/ }), {
+    target: { value: 'Cargo registrado por error' },
+  })
+  fireEvent.click(confirmar)
+  await waitFor(() => expect(actualizar).toHaveBeenCalledTimes(1))
+  expect(reversar).toHaveBeenCalledWith(credito.id, 'prorroga', 'Cargo registrado por error')
+})
 
 test('identifica precio, inicial, total a financiar y abonos sin descontar la inicial dos veces', () => {
   render(<DetallePrestamo prestamo={credito} />)

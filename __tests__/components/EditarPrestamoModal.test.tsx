@@ -4,6 +4,9 @@ import { prestamosService } from '@/services/prestamos-service'
 import type { Prestamo } from '@/types/domain'
 import { FrecuenciaPago, TipoAmortizacion } from '@/types/enums'
 
+jest.mock('@/services/articulos-service', () => ({
+  articulosService: { obtenerArticulos: jest.fn().mockResolvedValue([]) },
+}))
 jest.mock('@/services/prestamos-service', () => ({
   prestamosService: { obtenerPrestamoPorId: jest.fn(), simularEdicion: jest.fn(), actualizarPrestamo: jest.fn(),
     simularCorreccionArticuloHistorico: jest.fn(), confirmarCorreccionArticuloHistorico: jest.fn(),
@@ -93,6 +96,29 @@ it('no ofrece al coordinador la corrección administrativa de cartera', async ()
   render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
   await screen.findByText('Crédito de artículo')
   expect(screen.queryByLabelText(/Abonos anteriores/)).not.toBeInTheDocument()
+})
+
+it('conserva el primer cobro al simular solo la frecuencia histórica', async () => {
+  rol = 'ADMIN'
+  obtener.mockResolvedValue({ ...credito, cargaHistoricaEn: '2026-08-10' })
+  const simularPlan = jest.mocked(prestamosService.simularPlanAdministrativo)
+  simularPlan.mockRejectedValueOnce(new Error('Fin de prueba'))
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  fireEvent.click(await screen.findByRole('combobox', { name: 'Frecuencia de pago' }))
+  fireEvent.click(await screen.findByRole('option', { name: /Quincenal/i }))
+  await waitFor(() => expect(simularPlan).toHaveBeenCalledWith(credito.id, expect.objectContaining({
+    fechaPrimerCobro: '2026-08-08', frecuenciaPago: 'QUINCENAL', soloCalendario: true,
+  })))
+})
+
+it('permite corregir una cuota liquidada sin reactivar el crédito al abrir el editor', async () => {
+  rol = 'ADMIN'
+  obtener.mockResolvedValue({ ...credito, estado: 'PAGADO', saldoPendiente: 0,
+    cuotas: [{ ...credito.cuotas![0], id: 'cuota-1', montoPagado: 195000, estado: 'PAGADA' }] })
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  expect(await screen.findByText('Corregir la obligación de una cuota')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Reabrir crédito' })).toBeNull()
+  expect(prestamosService.confirmarPlanAdministrativo).not.toHaveBeenCalled()
 })
 
 it('permite administrar cuotas futuras de efectivo con pagos sin ofrecer una segunda acción de guardado', async () => {

@@ -70,6 +70,8 @@ export interface Cuota {
   estado: EstadoCuota
   montoPagado: number
   fechaPago: string | null
+  extensionId?: string | null
+  cargoProrroga?: number
   fechaVencimientoProrroga: string | null
   /** Gestión de ruta de esa fecha: la trae `GET /loans/:id/cuotas`. */
   estadoVisita?: string | null
@@ -157,6 +159,7 @@ export type CuotaSimuladaEdicion = Pick<Cuota, 'numeroCuota' | 'fechaVencimiento
   & Partial<Pick<Cuota, 'montoPagado' | 'fechaVencimientoProrroga'>>
 
 export interface SimulacionEdicionPrestamo {
+  devolucion?: { cajaId: string; nombre: string } | null
   interesTotal: number
   totalFinal: number
   cuotaProyectada: number | null
@@ -556,6 +559,10 @@ export const prestamosService = {
     id: string, datos: CondicionesArticuloHistorico & { motivo: string; huella: string; tipoCambio?: 'CORRECCION' },
   ): Promise<RevisionArticuloHistorico> {
     return apiRequest('PATCH', `/loans/${id}/correccion-articulo-historico`, datos)
+  },
+
+  async reversarCargoProrroga(id: string, extensionId: string, motivo: string): Promise<{ montoReversado: number }> {
+    return apiRequest('POST', `/loans/${id}/prorrogas/${extensionId}/reversar-cargo`, { motivo })
   },
 
   async corregirFechaCuota(

@@ -97,8 +97,8 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
           };
 
           const sorted = [...cuotasArr].sort((a, b) => {
-            const ak = normalizeDateKey(String(a?.fechaVencimiento || ''));
-            const bk = normalizeDateKey(String(b?.fechaVencimiento || ''));
+            const ak = normalizeDateKey(String(a.fechaVencimientoProrroga || a.fechaVencimiento || ''));
+            const bk = normalizeDateKey(String(b.fechaVencimientoProrroga || b.fechaVencimiento || ''));
             if (ak && bk) return ak.localeCompare(bk);
             if (ak) return -1;
             if (bk) return 1;
@@ -106,7 +106,7 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
           });
 
           const next = sorted.find(isNoPagada);
-          return next?.fechaVencimiento ? String(next.fechaVencimiento) : undefined;
+          return next?.fechaVencimientoProrroga || next?.fechaVencimiento || undefined;
         })();
         
         const principal = Number(data.monto || 0);
@@ -203,6 +203,8 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
             numero: c.numeroCuota,
             fecha: c.fechaVencimiento,
             fechaVencimientoProrroga: c.fechaVencimientoProrroga ?? null,
+            extensionId: c.extensionId,
+            cargoProrroga: c.cargoProrroga,
             monto: c.monto,
             montoPagado: c.montoPagado != null ? Number(c.montoPagado) : undefined,
             montoCapital: c.montoCapital != null ? Number(c.montoCapital) : undefined,
