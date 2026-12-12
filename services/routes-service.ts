@@ -382,4 +382,15 @@ export const routesService = {
       throw error
     }
   },
+
+  // Anula una ausencia registrada en una jornada pasada (cierre pendiente).
+  // Solo oficina: el backend la limita a ADMIN/COORDINADOR/SUPER_ADMIN.
+  async anularVisitaAusencia(rutaId: string, clienteId: string, fechaOperativa: string) {
+    return apiRequest<unknown>(
+      'DELETE',
+      `/routes/${rutaId}/clientes/${clienteId}/visita`,
+      undefined,
+      { params: { fechaOperativa } },
+    )
+  },
 }

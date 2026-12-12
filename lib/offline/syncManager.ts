@@ -322,6 +322,7 @@ export function mapearPrestamoDescargado(p: FilaPrestamoDescargable): OfflinePre
     interesTotal: num(p.interesTotal),
     moraAcumulada: num(p.moraAcumulada),
     cuotaInicial: num(p.cuotaInicial),
+    precioVentaArticulo: p.precioVentaArticulo,
     valorCuota: num(p.valorCuota),
 
     tasaInteres: num(p.tasaInteres),

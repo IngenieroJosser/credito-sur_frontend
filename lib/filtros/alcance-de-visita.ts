@@ -31,7 +31,7 @@
  * ── Por qué un filtro y no «la regla buena» ─────────────────────────────────
  *
  * Unificar sin más con la regla estricta escondía lo que ya se atendió hoy, y
- * eso hace falta: para el seguimiento del supervisor (`credisur.md`) y para que
+ * eso hace falta: para el seguimiento del supervisor (`AGENTS.md` raíz) y para que
  * quien llega a una ruta ya empezada vea lo que se hizo. Dejar la regla ancha
  * escondía lo contrario: que la lista no es la de quien está cobrando.
  *

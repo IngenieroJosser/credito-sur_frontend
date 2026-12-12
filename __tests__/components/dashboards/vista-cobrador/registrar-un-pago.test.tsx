@@ -108,7 +108,7 @@ describe('VistaCobrador: registrar un pago', () => {
     })
   })
 
-  it('un abono se manda como ABONO y con el monto tecleado', async () => {
+  it('un abono se manda con el monto tecleado y sin forzarlo sobre una sola cuota', async () => {
     montar()
     await conJornadaLista()
     fireEvent.click(screen.getByText('Abono'))
@@ -121,7 +121,7 @@ describe('VistaCobrador: registrar un pago', () => {
       tipoRegistro: 'ABONO',
       montoTotal: 20000,
       prestamoId: 'p-1',
-      cuotaId: 'q-1',
+      cuotaId: undefined,
     })
   })
 

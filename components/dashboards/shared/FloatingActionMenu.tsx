@@ -96,7 +96,7 @@ export default function FloatingActionMenu({ actions }: FloatingActionMenuProps)
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 capa-modal bg-slate-950/[0.08]"
+          className="fixed inset-0 z-[59] bg-slate-950/[0.08]"
           onClick={() => setIsOpen(false)}
           aria-hidden="true"
         />

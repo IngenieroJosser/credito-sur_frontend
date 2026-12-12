@@ -2450,7 +2450,7 @@ Qué visitas se ven
             canCerrarJornada: canAdministrarJornada,
             canRegistrarPago: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
             canMarcarAusente: false,
-            canAnularAusencia: false,
+            canAnularAusencia: canAdministrarJornada,
             canReprogramar: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
             canVerPago: false,
             canVerComprobante: false,
@@ -2460,7 +2460,32 @@ Qué visitas se ven
         handlers={{
           onExportarDetalle: undefined,
           onSolicitarCorreccion: undefined,
-          onAnularAusencia: undefined,
+          onAnularAusencia: async (cliente, contextoRegularizacion) => {
+            const fechaOperativa =
+              contextoRegularizacion?.fechaOperativa ||
+              contextoRegularizacion?.fechaOperativaRuta
+            if (!rutaId || !cliente.clienteId || !fechaOperativa) {
+              toast.error('No se pudo identificar la jornada o el cliente.')
+              return
+            }
+
+            try {
+              await routesService.anularVisitaAusencia(
+                rutaId,
+                cliente.clienteId,
+                fechaOperativa,
+              )
+              toast.success('Ausencia anulada. El cliente vuelve a quedar pendiente.')
+              setShowDetalleCierre(false)
+              void Promise.allSettled([
+                refreshCierrePendiente(),
+                cargarDetalle(),
+                onRutaRefresh?.(),
+              ])
+            } catch (error) {
+              toast.error(mensajeDeError(error, 'No se pudo anular la ausencia.'))
+            }
+          },
           onVerPago: undefined,
           onVerComprobante: undefined,
           onAgregarObservacion: undefined,

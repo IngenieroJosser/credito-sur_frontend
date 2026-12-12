@@ -76,6 +76,7 @@ export interface OfflinePrestamo {
   interesTotal?: number;
   moraAcumulada?: number;
   cuotaInicial?: number;
+  precioVentaArticulo?: number | null;
   valorCuota?: number;
 
   tasaInteres: number;

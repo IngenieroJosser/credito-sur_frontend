@@ -3130,6 +3130,8 @@ Qué visitas se ven
           
           gastosDia={rutaStats.gastos}
 
+          permitirFechaEfectiva
+
           onConfirm={async (data) => {
             if (!rutaId) return
 
@@ -3153,6 +3155,7 @@ Qué visitas se ven
                 comprobante: data.comprobante,
                 rutaId: rutaId as string,
                 cobradorId: cobradorIdReal,
+                ...(data.fechaEfectiva ? { fechaEfectiva: data.fechaEfectiva } : {}),
               })
               toast.success('Gasto registrado. Se envió a aprobación.')
               setShowGastoModal(false)
@@ -3543,7 +3546,7 @@ Qué visitas se ven
               canCerrarJornada: canAdministrarJornada,
               canRegistrarPago: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
               canMarcarAusente: false,
-              canAnularAusencia: false,
+              canAnularAusencia: canAdministrarJornada,
               canReprogramar: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
               canVerPago: false,
               canVerComprobante: false,
@@ -3553,7 +3556,33 @@ Qué visitas se ven
           handlers={{
             onExportarDetalle: undefined,
             onSolicitarCorreccion: undefined,
-            onAnularAusencia: undefined,
+            onAnularAusencia: async (cliente, contextoRegularizacion) => {
+              const fechaOperativa =
+                contextoRegularizacion?.fechaOperativa ||
+                contextoRegularizacion?.fechaOperativaRuta
+              if (!rutaId || !cliente.clienteId || !fechaOperativa) {
+                toast.error('No se pudo identificar la jornada o el cliente.')
+                return
+              }
+
+              try {
+                await routesApi.anularVisitaAusencia(
+                  rutaId,
+                  cliente.clienteId,
+                  fechaOperativa,
+                )
+                toast.success('Ausencia anulada. El cliente vuelve a quedar pendiente.')
+                setShowDetalleCierre(false)
+
+                void Promise.allSettled([
+                  cargarDetalle(),
+                  refreshCierrePendiente?.(),
+                  cargarVisitasRuta?.(),
+                ])
+              } catch (error) {
+                toast.error(mensajeDeError(error, 'No se pudo anular la ausencia.'))
+              }
+            },
             onVerPago: undefined,
             onVerComprobante: undefined,
             onAgregarObservacion: undefined,

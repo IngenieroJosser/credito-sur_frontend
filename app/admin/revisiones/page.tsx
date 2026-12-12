@@ -1,6 +1,7 @@
 'use client'
 
-import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { mensajeDeError } from '@/lib/mensaje-de-error'
+
 import { numero, texto } from '@/lib/valores-de-api'
 import { formatFechaBogota } from '@/lib/format-date'
 /**
@@ -67,7 +68,8 @@ import ReprogramacionDetalleModal, { type ReprogramacionData } from '@/component
 import ConfirmRejectModal from '@/components/ui/ConfirmRejectModal'
 import { SkeletonTarjetas } from '@/components/ui/Skeleton'
 import TipoCreditoIndicador from '@/components/creditos/TipoCreditoIndicador'
-import {
+import {
+
   enriquecerAprobacionConContexto,
   montoSolicitudConocido,
   resumenAprobacionOperativa,
@@ -915,9 +917,13 @@ export default function RevisionesPage() {
     const Icon = cat.icon
     const datos = item.datosSolicitud || {}
     const isProcessing = processingId === item.id
-    const puedeRestaurarse =
-      item.tipoAprobacion !== TipoAprobacion.REPROGRAMACION_CUOTA &&
-      !isGastoProvisional(item)
+    // El backend ya dice si la solicitud puede volver a pendiente
+    // (`restaurable` + `motivoNoRestaurable`, misma regla que el REVERTIR).
+    // El cálculo local queda como respaldo para respuestas viejas sin el campo.
+    const puedeRestaurarse = item.restaurable !== undefined
+      ? item.restaurable
+      : item.tipoAprobacion !== TipoAprobacion.REPROGRAMACION_CUOTA &&
+        !isGastoProvisional(item)
 
     const getResumen = () => {
       const resumenOperativo = resumenAprobacionOperativa(item)
@@ -1138,6 +1144,13 @@ export default function RevisionesPage() {
               </>
             )}
           </div>
+
+          {isReviewMode && !puedeRestaurarse && (
+            <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-800">
+              {item.motivoNoRestaurable ||
+                'Esta solicitud no puede restaurarse: su rechazo ya revirtió el efecto aplicado. Para continuar, cree una nueva solicitud.'}
+            </p>
+          )}
         </div>
       </div>
     )
