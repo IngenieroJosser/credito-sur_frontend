@@ -953,7 +953,7 @@ export default function CrearCreditoModal({
                   {(() => {
                     const esFechaPasada = !puedeUsarFechaAntiguaCredito && !!fechaPrimerCobro && fechaPrimerCobro < hoyBogotaKey
                     const esAnteriorFechaCredito = !!fechaPrimerCobro && fechaPrimerCobro < fechaCreditoKey
-                    const venceEnDomingo = !!fechaPrimerCobro
+                    const venceEnDomingo = fechaPrimerCobro
                       ? new Date(fechaPrimerCobro + 'T12:00:00').getDay() === 0
                       : false
                     const inputInvalido = esFechaPasada || esAnteriorFechaCredito

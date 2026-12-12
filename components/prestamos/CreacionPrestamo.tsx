@@ -324,7 +324,7 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
 
     } catch (error) {
       console.error('Error al crear el préstamo:', error);
-      showNotification('error', mensajeDeError(error, 'Ocurrió un error al intentar crear el préstamo'), 'Error');
+      showNotification('error', mensajeDeError(error, 'Ocurrió un error al intentar crear el préstamo', { operacionFinanciera: true }), 'Error');
     } finally {
       setCreandoPrestamo(false);
     }

@@ -1199,7 +1199,7 @@ const ListadoPrestamosElegante = () => {
               setPaginaActual(1)
             }
           } catch (error) {
-            const msg = mensajeDeError(error, 'No se pudo crear el crédito')
+            const msg = mensajeDeError(error, 'No se pudo crear el crédito', { operacionFinanciera: true })
             showNotification(
               'error',
               Array.isArray(msg) ? msg.join(', ') : msg,

@@ -178,8 +178,12 @@ export function mapHistorialEgreso(m: ApiMovimientoLedger, vista: VistaEgreso): 
   const base = mapMovimientoLedger(m)
   const primera = lineas[0]
   const monto = lineas.reduce((total, linea) => total + (vista === 'SALIDAS_CAJA' ? -saldoDebe(linea) : saldoDebe(linea)), 0)
-  const categoria = vista === 'SALIDAS_CAJA' ? operacionesDeSalida[m.tipo] ?? 'Otra salida de caja'
-    : (monto < 0 ? 'Reversión · ' : '') + (primera?.accountName ?? (vista === 'COSTOS' ? 'Costo' : 'Gasto'))
+  let categoria: string
+  if (vista === 'SALIDAS_CAJA') {
+    categoria = operacionesDeSalida[m.tipo] ?? 'Otra salida de caja'
+  } else {
+    categoria = (monto < 0 ? 'Reversión · ' : '') + (primera?.accountName ?? (vista === 'COSTOS' ? 'Costo' : 'Gasto'))
+  }
   return { ...base, tipo: 'EGRESO', monto, categoria, accountCode: primera?.accountCode,
     accountName: primera?.accountName, cajaId: primera?.cajaId ?? base.cajaId, caja: primera?.caja ?? base.caja }
 }

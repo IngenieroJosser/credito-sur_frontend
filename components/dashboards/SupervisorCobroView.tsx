@@ -1795,7 +1795,7 @@ const handleRegistrarPago = useCallback(async (
       const error = e
       const isConflict =
         (esApiError(error) && error.isConflict === true) || estadoDeError(error) === 409
-      const mensaje = mensajeDeError(error, 'No se pudo registrar el pago')
+      const mensaje = mensajeDeError(error, 'No se pudo registrar el pago', { operacionFinanciera: true })
 
       if (isConflict) {
         try {
@@ -1945,7 +1945,7 @@ const handleRegistrarPago = useCallback(async (
       setModalAlerta({
         titulo: 'Error',
         mensaje:
-          mensajeDeError(error, 'No se pudo crear el crédito. Inténtelo de nuevo.'),
+          mensajeDeError(error, 'No se pudo crear el crédito. Inténtelo de nuevo.', { operacionFinanciera: true }),
         tipo: 'error',
       })
     } finally {
@@ -3161,7 +3161,7 @@ Qué visitas se ven
               setShowGastoModal(false)
             } catch (e) {
               console.error('Error al registrar gasto (SupervisorCobroView):', e)
-              const msg = mensajeDeError(e, 'No se pudo registrar el gasto')
+              const msg = mensajeDeError(e, 'No se pudo registrar el gasto', { operacionFinanciera: true })
               setModalAlerta({ titulo: 'Error', mensaje: msg, tipo: 'error' })
             } finally {
               setIsLoading(false)

@@ -134,18 +134,17 @@ export default function ArchivadosPage() {
     const toastId = toast.loading(`Restaurando ${selectedItem.tipo}...`)
     
     try {
-      let result
       const { entidadId, tipo } = selectedItem
       
       switch (tipo) {
         case 'cliente':
-          result = await clientesService.restaurar(entidadId)
+          await clientesService.restaurar(entidadId)
           break
         case 'prestamo':
-          result = await prestamosService.restaurarPrestamo(entidadId, motivoRestauracion.trim() || undefined)
+          await prestamosService.restaurarPrestamo(entidadId, motivoRestauracion.trim() || undefined)
           break
         case 'producto':
-          result = await inventarioService.restaurarProducto(entidadId)
+          await inventarioService.restaurarProducto(entidadId)
           break
         case 'usuario':
           // result = await usuariosService.restaurar(entidadId) // Si se implementa después

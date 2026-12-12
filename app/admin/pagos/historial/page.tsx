@@ -62,6 +62,159 @@ interface Pago {
   origenGestion?: string | null
 }
 
+/*
+ * Cuanto se le pide al servidor de una vez.
+ *
+ * Eran 500 pagos y 500 gastos, y esta pantalla pagina EN LOCAL de veinte en
+ * veinte: con 2.000 pagos en el historial se veian 500, el paginador decia
+ * «25 paginas» y no habia manera de llegar al pago 501. Un techo silencioso,
+ * y en la pantalla donde se audita el dinero.
+ *
+ * Los dos endpoints mandan el total del conjunto —`paginacion.total` y
+ * `meta.total`— y los dos se tiraban a la basura. Ahora se guardan y el
+ * resumen del paginador DICE cuando lo que se ve es un tope.
+ *
+ * Lo correcto a futuro es paginar en el servidor: hay filtros que esta
+ * pantalla calcula en local (busqueda, cobrador, metodo), asi que antes hay
+ * que subirlos al backend.
+ */
+const LIMITE_DE_LA_PETICION = 2000
+
+const formatFechaPago = (fechaRaw: string) => {
+  const d = new Date(fechaRaw)
+  if (Number.isNaN(d.getTime())) return fechaRaw
+  const fecha = formatFechaBogota(d, { day: '2-digit', month: 'short', year: 'numeric' })
+  const hora = formatHoraBogota(d, { hour: '2-digit', minute: '2-digit', hour12: true })
+  return `${fecha} • ${hora}`
+}
+
+const getCategoriaGasto = (gasto: Gasto | null | undefined) => {
+  const categoria = String(gasto?.categoria || '').trim()
+  return categoria || 'Sin categoría registrada'
+}
+
+type GrupoGastosCobrador = { cobradorId: string; cobrador: string; ruta: string; total: number; count: number; gastos: Gasto[] }
+
+function SeccionGastos({ totalGastos, grupos, totalRegistros, totalServidor, cargando, onVerGasto }: {
+  totalGastos: number
+  grupos: GrupoGastosCobrador[]
+  totalRegistros: number
+  totalServidor: number | null
+  cargando: boolean
+  onVerGasto: (gasto: Gasto) => void
+}) {
+  return (
+    <>
+      {/* KPI Gastos */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Total Gastos</p>
+          <p className="text-xl font-black text-rose-600">{formatCurrency(totalGastos)}</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Cobradores</p>
+          <p className="text-xl font-black text-slate-900">{grupos.length}</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 col-span-2 md:col-span-1">
+          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Registros</p>
+          <p className="text-xl font-black text-slate-900">{totalRegistros}</p>
+          {/*
+            * Si el servidor tiene mas gastos de los que se pidieron, este
+            * contador —y el «Total Gastos» de al lado— hablan solo de lo
+            * cargado. Decirlo es la diferencia entre una cifra incompleta
+            * y una cifra falsa.
+            */}
+          {(totalServidor ?? 0) > LIMITE_DE_LA_PETICION && (
+            <p className="text-[10px] font-bold text-amber-600 mt-0.5">
+              de {totalServidor} · acote por ruta para ver el resto
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Lista de cobradores con gastos */}
+      {cargando ? (
+        <div className="space-y-2" aria-busy="true">
+          <span className="sr-only">Cargando…</span>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-12 rounded-xl" />
+          ))}
+        </div>
+      ) : grupos.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-12 gap-3">
+          <div className="shrink-0 p-4 bg-slate-50 rounded-2xl border border-slate-100">
+            <ReceiptText className="h-7 w-7 text-slate-300" />
+          </div>
+          <p className="text-sm font-bold text-slate-400">No hay gastos registrados</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {grupos.map((c) => (
+            <div
+              key={c.cobradorId}
+              className="bg-white border border-slate-200 rounded-xl overflow-hidden hover:border-slate-300 transition-all cursor-pointer"
+              onClick={() => { if (c.gastos.length === 1) onVerGasto(c.gastos[0]) }}
+            >
+              <div className="flex items-center gap-3 px-4 py-3">
+                <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
+                  <User className="h-4 w-4 text-rose-500" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-black text-slate-900 truncate">{c.cobrador}</p>
+                  <p className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">
+                    {c.ruta} · {c.count} gasto{c.count !== 1 ? 's' : ''}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-sm font-black text-rose-600">{formatCurrency(c.total)}</p>
+                  <p className="text-[9px] text-rose-400 font-bold uppercase tracking-widest">Gastado</p>
+                </div>
+              </div>
+
+              {/* Desglose de gastos del cobrador */}
+              <div className="border-t border-slate-100 px-4 py-2 bg-slate-50/50 space-y-1.5">
+                {c.gastos.slice(0, 5).map((g) => (
+                  <div
+                    key={g.id}
+                    className="flex items-center justify-between py-1.5 px-2 rounded-lg hover:bg-white transition-colors cursor-pointer"
+                    onClick={(e) => { e.stopPropagation(); onVerGasto(g) }}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className={cn(
+                          "text-[8px] font-black uppercase px-1.5 py-0.5 rounded",
+                          g.estado === 'APROBADO' ? "bg-emerald-100 text-emerald-700" :
+                          g.estado === 'RECHAZADO' ? "bg-rose-100 text-rose-700" :
+                          "bg-amber-100 text-amber-700"
+                        )}>
+                          {g.estado}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-600 truncate">{g.descripcion || g.tipo}</span>
+                      </div>
+                      <p className="text-[9px] text-slate-400 mt-0.5">
+                        {getCategoriaGasto(g)} · {formatFechaPago(g.fecha)}
+                        {g.registradoPor && `${g.registradoPor.nombres} ${g.registradoPor.apellidos}` !== g.cobrador && (
+                          <span className="font-semibold text-indigo-500"> · Reg: {g.registradoPor.nombres} {g.registradoPor.apellidos}</span>
+                        )}
+                      </p>
+                    </div>
+                    <span className="text-xs font-black text-rose-600 shrink-0 ml-2">{formatCurrency(g.monto)}</span>
+                  </div>
+                ))}
+                {c.gastos.length > 5 && (
+                  <p className="text-[10px] text-slate-400 font-bold text-center py-1">
+                    +{c.gastos.length - 5} más...
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
 const HistorialPagosPage = () => {
   const router = useRouter()
   const pathname = usePathname()
@@ -69,19 +222,6 @@ const HistorialPagosPage = () => {
   const { user } = useAuth()
   const puedeReversar = user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR'
   const period = (searchParams.get('period') as TimeFilterPeriod) || 'today'
-
-  const formatFechaPago = (fechaRaw: string) => {
-    const d = new Date(fechaRaw)
-    if (Number.isNaN(d.getTime())) return fechaRaw
-    const fecha = formatFechaBogota(d, { day: '2-digit', month: 'short', year: 'numeric' })
-    const hora = formatHoraBogota(d, { hour: '2-digit', minute: '2-digit', hour12: true })
-    return `${fecha} • ${hora}`
-  }
-
-  const getCategoriaGasto = (gasto: Gasto | null | undefined) => {
-    const categoria = String(gasto?.categoria || '').trim()
-    return categoria || 'Sin categoría registrada'
-  }
 
   const handlePeriodChange = (newPeriod: TimeFilterPeriod) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -91,24 +231,6 @@ const HistorialPagosPage = () => {
 
   const [busqueda, setBusqueda] = useState('')
   const [paginaActual, setPaginaActual] = useState(1)
-  /*
-   * Cuanto se le pide al servidor de una vez.
-   *
-   * Eran 500 pagos y 500 gastos, y esta pantalla pagina EN LOCAL de veinte en
-   * veinte: con 2.000 pagos en el historial se veian 500, el paginador decia
-   * «25 paginas» y no habia manera de llegar al pago 501. Un techo silencioso,
-   * y en la pantalla donde se audita el dinero.
-   *
-   * Los dos endpoints mandan el total del conjunto —`paginacion.total` y
-   * `meta.total`— y los dos se tiraban a la basura. Ahora se guardan y el
-   * resumen del paginador DICE cuando lo que se ve es un tope.
-   *
-   * Lo correcto a futuro es paginar en el servidor: hay filtros que esta
-   * pantalla calcula en local (busqueda, cobrador, metodo), asi que antes hay
-   * que subirlos al backend.
-   */
-  const LIMITE_DE_LA_PETICION = 2000
-
   const [totalPagosServidor, setTotalPagosServidor] = useState<number | null>(null)
   const [totalGastosServidor, setTotalGastosServidor] = useState<number | null>(null)
 
@@ -118,7 +240,7 @@ const HistorialPagosPage = () => {
   const [detallePagoId, setDetallePagoId] = useState<string | null>(null)
 
   // Pestañas y gastos
-  const [tabGuardada, setTab] = useState<'pagos' | 'gastos' | 'revertidos'>('pagos')
+  const [tabGuardada, setTabGuardada] = useState<'pagos' | 'gastos' | 'revertidos'>('pagos')
   const tab = tabGuardada === 'revertidos' && !puedeReversar ? 'pagos' : tabGuardada
   const [gastos, setGastos] = useState<Gasto[]>([])
   const [isLoadingGastos, setIsLoadingGastos] = useState(true)
@@ -474,7 +596,7 @@ const HistorialPagosPage = () => {
         <div className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-xl w-fit">
           <button
             aria-pressed={tab === 'pagos'}
-            onClick={() => { setTab('pagos'); setPaginaActual(1); }}
+            onClick={() => { setTabGuardada('pagos'); setPaginaActual(1); }}
             className={cn(
               'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all',
               tab === 'pagos'
@@ -487,7 +609,7 @@ const HistorialPagosPage = () => {
           </button>
           <button
             aria-pressed={tab === 'gastos'}
-            onClick={() => { setTab('gastos'); setPaginaActual(1); }}
+            onClick={() => { setTabGuardada('gastos'); setPaginaActual(1); }}
             className={cn(
               'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all',
               tab === 'gastos'
@@ -499,7 +621,7 @@ const HistorialPagosPage = () => {
             Gastos
           </button>
           {puedeReversar && (
-            <button type="button" aria-pressed={tab === 'revertidos'} onClick={() => setTab('revertidos')}
+            <button type="button" aria-pressed={tab === 'revertidos'} onClick={() => setTabGuardada('revertidos')}
               className={cn('flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold',
                 tab === 'revertidos' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:bg-slate-50')}>
               <Undo2 className="h-4 w-4" aria-hidden="true" /> Revertidos
@@ -714,114 +836,14 @@ const HistorialPagosPage = () => {
 
           {/* ==================== PESTAÑA GASTOS ==================== */}
           {tab === 'gastos' && (
-          <>
-            {/* KPI Gastos */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              <div className="bg-white border border-slate-200 rounded-xl p-4">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Total Gastos</p>
-                <p className="text-xl font-black text-rose-600">{formatCurrency(totalGastos)}</p>
-              </div>
-              <div className="bg-white border border-slate-200 rounded-xl p-4">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Cobradores</p>
-                <p className="text-xl font-black text-slate-900">{gastosPorCobradorFiltrado.length}</p>
-              </div>
-              <div className="bg-white border border-slate-200 rounded-xl p-4 col-span-2 md:col-span-1">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Registros</p>
-                <p className="text-xl font-black text-slate-900">{gastosFiltrados.length}</p>
-                {/*
-                  * Si el servidor tiene mas gastos de los que se pidieron, este
-                  * contador —y el «Total Gastos» de al lado— hablan solo de lo
-                  * cargado. Decirlo es la diferencia entre una cifra incompleta
-                  * y una cifra falsa.
-                  */}
-                {(totalGastosServidor ?? 0) > LIMITE_DE_LA_PETICION && (
-                  <p className="text-[10px] font-bold text-amber-600 mt-0.5">
-                    de {totalGastosServidor} · acote por ruta para ver el resto
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Lista de cobradores con gastos */}
-            {isLoadingGastos ? (
-              <div className="space-y-2" aria-busy="true">
-                <span className="sr-only">Cargando…</span>
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} className="h-12 rounded-xl" />
-                ))}
-              </div>
-            ) : gastosPorCobradorFiltrado.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 gap-3">
-                <div className="shrink-0 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                  <ReceiptText className="h-7 w-7 text-slate-300" />
-                </div>
-                <p className="text-sm font-bold text-slate-400">No hay gastos registrados</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {gastosPorCobradorFiltrado.map((c) => (
-                  <div
-                    key={c.cobradorId}
-                    className="bg-white border border-slate-200 rounded-xl overflow-hidden hover:border-slate-300 transition-all cursor-pointer"
-                    onClick={() => { if (c.gastos.length === 1) setGastoDetalle(c.gastos[0]) }}
-                  >
-                    <div className="flex items-center gap-3 px-4 py-3">
-                      <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
-                        <User className="h-4 w-4 text-rose-500" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-black text-slate-900 truncate">{c.cobrador}</p>
-                        <p className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">
-                          {c.ruta} · {c.count} gasto{c.count !== 1 ? 's' : ''}
-                        </p>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <p className="text-sm font-black text-rose-600">{formatCurrency(c.total)}</p>
-                        <p className="text-[9px] text-rose-400 font-bold uppercase tracking-widest">Gastado</p>
-                      </div>
-                    </div>
-
-                    {/* Desglose de gastos del cobrador */}
-                    <div className="border-t border-slate-100 px-4 py-2 bg-slate-50/50 space-y-1.5">
-                      {c.gastos.slice(0, 5).map((g) => (
-                        <div
-                          key={g.id}
-                          className="flex items-center justify-between py-1.5 px-2 rounded-lg hover:bg-white transition-colors cursor-pointer"
-                          onClick={(e) => { e.stopPropagation(); setGastoDetalle(g) }}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className={cn(
-                                "text-[8px] font-black uppercase px-1.5 py-0.5 rounded",
-                                g.estado === 'APROBADO' ? "bg-emerald-100 text-emerald-700" :
-                                g.estado === 'RECHAZADO' ? "bg-rose-100 text-rose-700" :
-                                "bg-amber-100 text-amber-700"
-                              )}>
-                                {g.estado}
-                              </span>
-                              <span className="text-[10px] font-bold text-slate-600 truncate">{g.descripcion || g.tipo}</span>
-                            </div>
-                            <p className="text-[9px] text-slate-400 mt-0.5">
-                              {getCategoriaGasto(g)} · {formatFechaPago(g.fecha)}
-                              {g.registradoPor && `${g.registradoPor.nombres} ${g.registradoPor.apellidos}` !== g.cobrador && (
-                                <span className="font-semibold text-indigo-500"> · Reg: {g.registradoPor.nombres} {g.registradoPor.apellidos}</span>
-                              )}
-                            </p>
-                          </div>
-                          <span className="text-xs font-black text-rose-600 shrink-0 ml-2">{formatCurrency(g.monto)}</span>
-                        </div>
-                      ))}
-                      {c.gastos.length > 5 && (
-                        <p className="text-[10px] text-slate-400 font-bold text-center py-1">
-                          +{c.gastos.length - 5} más...
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
+            <SeccionGastos
+              totalGastos={totalGastos}
+              grupos={gastosPorCobradorFiltrado}
+              totalRegistros={gastosFiltrados.length}
+              totalServidor={totalGastosServidor}
+              cargando={isLoadingGastos}
+              onVerGasto={setGastoDetalle}
+            />
           )}
 
         </section>}

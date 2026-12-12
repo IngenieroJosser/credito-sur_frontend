@@ -6,11 +6,11 @@ import { useAuth } from '@/hooks/useAuth'
 import BotonAccion from '@/components/ui/BotonAccion'
 import EditarPrestamoModal from './EditarPrestamoModal'
 
-export default function BotonEditarDesdeExpediente({ id, texto, alGuardar }: {
+export default function BotonEditarDesdeExpediente({ id, texto, alGuardar }: Readonly<{
   id: string
   texto: string
   alGuardar: () => void
-}) {
+}>) {
   const { user } = useAuth()
   const [editar, setEditar] = useState(false)
   if (user?.rol !== 'ADMIN' && user?.rol !== 'SUPER_ADMINISTRADOR') return null

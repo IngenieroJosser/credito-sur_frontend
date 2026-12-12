@@ -18,39 +18,37 @@ export type ConteoDeCola = {
 const VACIO: ConteoDeCola = { total: -1, pendientes: -1, completadas: -1, fallidas: -1 }
 
 const leer = (page: Page): Promise<ConteoDeCola> =>
-  page.evaluate(
-    () =>
-      new Promise<{
-        total: number
-        pendientes: number
-        completadas: number
-        fallidas: number
-      }>((resolver) => {
-        const fallo = { total: -1, pendientes: -1, completadas: -1, fallidas: -1 }
-        const pedido = indexedDB.open('creditsur-offline')
-        pedido.onerror = () => resolver(fallo)
-        pedido.onsuccess = () => {
-          try {
-            const tx = pedido.result.transaction('offline-queue', 'readonly')
-            const todo = tx.objectStore('offline-queue').getAll()
-            todo.onsuccess = () => {
-              const filas = todo.result as { status?: string }[]
-              resolver({
-                total: filas.length,
-                pendientes: filas.filter(
-                  (f) => f.status === 'pending' || f.status === 'syncing',
-                ).length,
-                completadas: filas.filter((f) => f.status === 'completed').length,
-                fallidas: filas.filter((f) => f.status === 'failed').length,
-              })
-            }
-            todo.onerror = () => resolver(fallo)
-          } catch {
-            resolver(fallo)
-          }
+  page.evaluate(() => {
+    const fallo = { total: -1, pendientes: -1, completadas: -1, fallidas: -1 }
+    const contar = (filas: { status?: string }[]) => ({
+      total: filas.length,
+      pendientes: filas.filter(
+        (f) => f.status === 'pending' || f.status === 'syncing',
+      ).length,
+      completadas: filas.filter((f) => f.status === 'completed').length,
+      fallidas: filas.filter((f) => f.status === 'failed').length,
+    })
+    return new Promise<{
+      total: number
+      pendientes: number
+      completadas: number
+      fallidas: number
+    }>((resolver) => {
+      const pedido = indexedDB.open('creditsur-offline')
+      pedido.onerror = () => resolver(fallo)
+      pedido.onsuccess = () => {
+        try {
+          const tx = pedido.result.transaction('offline-queue', 'readonly')
+          const todo = tx.objectStore('offline-queue').getAll()
+          todo.onsuccess = () =>
+            resolver(contar(todo.result as { status?: string }[]))
+          todo.onerror = () => resolver(fallo)
+        } catch {
+          resolver(fallo)
         }
-      }),
-  )
+      }
+    })
+  })
 
 /**
  * Cuantas operaciones hay en la cola, por estado.

@@ -131,30 +131,35 @@ export default function PagoModal({ visita, tipo, onClose, onConfirm, montoCuota
     }
   }
 
-  const handleConfirmClick = async () => {
-    if (isSubmitting) return
-    const montoNum = parseCOPInputToNumber(montoPagoInput)
+  const validarPago = (montoNum: number): string | null => {
     if (tipo === 'PAGO') {
       const cuota = Number(montoCuotaEsperado || 0)
       const cuotaMostrada = getDisplayedCOPInteger(cuota)
       if (cuotaMostrada > 0 && !isSameDisplayedCOPAmount(montoNum, cuota)) {
-        setErrorMsg(`Para un PAGO, el monto debe ser exactamente $${formatMilesCOP(cuotaMostrada)}. Para otros valores use ABONO.`)
-        return
+        return `Para un PAGO, el monto debe ser exactamente $${formatMilesCOP(cuotaMostrada)}. Para otros valores use ABONO.`
       }
     }
 
     if (tipo === 'ABONO' && montoNum < MONTO_MINIMO_ABONO_COP) {
-      setErrorMsg(`El abono mínimo permitido es $${formatMilesCOP(MONTO_MINIMO_ABONO_COP)}.`)
-      return
+      return `El abono mínimo permitido es $${formatMilesCOP(MONTO_MINIMO_ABONO_COP)}.`
     }
 
     const saldoTotal = Number(visita?.saldoTotal || 0)
     if (saldoTotal > 0 && montoNum > saldoTotal + 1) {
-      setErrorMsg(`El monto no puede exceder el saldo total del préstamo ($${formatMilesCOP(saldoTotal)})`)
-      return
+      return `El monto no puede exceder el saldo total del préstamo ($${formatMilesCOP(saldoTotal)})`
     }
     if (metodoPago === MetodoPago.TRANSFERENCIA && !numeroReferencia.trim()) {
-      setErrorMsg('Ingrese la referencia bancaria de la transferencia.')
+      return 'Ingrese la referencia bancaria de la transferencia.'
+    }
+    return null
+  }
+
+  const handleConfirmClick = async () => {
+    if (isSubmitting) return
+    const montoNum = parseCOPInputToNumber(montoPagoInput)
+    const errorValidacion = validarPago(montoNum)
+    if (errorValidacion) {
+      setErrorMsg(errorValidacion)
       return
     }
     setIsSubmitting(true)

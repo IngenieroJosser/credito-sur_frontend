@@ -97,9 +97,10 @@ import {
   type MovimientoLedger as ApiMovimientoLedger,
   getHistorialCierres,
   obtenerSaldoDisponibleRuta,
-  type SaldoDisponibleRuta
+  type SaldoDisponibleRuta,
+  type CierreHistorialItem,
+  type VistaEgreso
 } from '@/services/contabilidad-service'
-import type { CierreHistorialItem, VistaEgreso } from '@/services/contabilidad-service'
 import { toast } from 'sonner'
 import { rutasService, type Ruta as ApiRuta } from '@/services/rutas-service'
 import { exportService } from '@/services/export-service'
@@ -285,6 +286,22 @@ const normalizarConceptoContable = (concepto: string, movimiento?: MovimientoCon
   }
 
   return limpio
+}
+
+type DetalleTipoModal = 'INGRESOS' | 'EGRESOS' | 'CUOTAS_INICIALES' | 'UTILIDAD' | 'CIERRES' | 'CIERRES_RUTA' | 'CAJA_TODOS' | null
+
+function etiquetaDetalleCajaModal(
+  detalleCajaFocus: 'RECAUDO' | 'GASTOS' | null,
+  detalleTipo: DetalleTipoModal,
+  vistaEgreso: VistaEgreso,
+): string {
+  if (detalleCajaFocus === 'RECAUDO') return 'Entradas del rango'
+  if (detalleCajaFocus === 'GASTOS') return 'Salidas del rango'
+  if (detalleTipo === 'CAJA_TODOS') return 'Neto del rango'
+  if (detalleTipo === 'EGRESOS' && vistaEgreso === 'SALIDAS_CAJA') return 'Salidas del rango'
+  if (detalleTipo === 'EGRESOS' && vistaEgreso === 'COSTOS') return 'Costos netos del rango'
+  if (detalleTipo === 'EGRESOS') return 'Gastos netos del rango'
+  return 'Total registrado'
 }
 
 const ModuloContableContent = () => {
@@ -2547,15 +2564,7 @@ const ModuloContableContent = () => {
                         <div className={cn('flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 sm:p-5', paletaHistorial.superficie, paletaHistorial.texto)}>
                            <div className="flex flex-col">
                                <span className="mb-1 text-xs font-semibold">
-                                 {detalleCajaFocus === 'RECAUDO'
-                                   ? 'Entradas del rango'
-                                   : detalleCajaFocus === 'GASTOS'
-                                     ? 'Salidas del rango'
-                                     : detalleTipo === 'CAJA_TODOS'
-                                       ? 'Neto del rango'
-                                       : detalleTipo === 'EGRESOS' && vistaEgreso === 'SALIDAS_CAJA' ? 'Salidas del rango'
-                                         : detalleTipo === 'EGRESOS' && vistaEgreso === 'COSTOS' ? 'Costos netos del rango'
-                                           : detalleTipo === 'EGRESOS' ? 'Gastos netos del rango' : 'Total registrado'}
+                                 {etiquetaDetalleCajaModal(detalleCajaFocus, detalleTipo, vistaEgreso)}
                                </span>
                                <span className="text-2xl font-bold tabular-nums sm:text-3xl">
                                  {(() => {

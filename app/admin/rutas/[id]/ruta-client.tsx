@@ -1908,7 +1908,7 @@ Qué visitas se ven
               // Parece un buscar-y-reemplazar de `error.statusCode` que cayo adentro del
               // acceso. Ahora se usa la funcion importada, que es la que hace eso.
               const isConflict = estadoDeError(error) === 409
-              const mensaje = mensajeDeError(error, 'No se pudo registrar el pago/abono')
+              const mensaje = mensajeDeError(error, 'No se pudo registrar el pago/abono', { operacionFinanciera: true })
               if (isConflict) {
                 setEnrichNonce((n) => n + 1)
                 try {

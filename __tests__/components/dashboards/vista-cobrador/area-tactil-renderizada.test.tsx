@@ -207,7 +207,7 @@ describe('VistaCobrador: el área táctil de lo que se renderiza', () => {
    */
   it('los seis del menu de acciones llegan a 44 px por su contenido, no por su relleno', () => {
     const acciones = [...document.querySelectorAll<HTMLElement>('button[data-fab-action]')]
-    expect(acciones.length).toBe(6)
+    expect(acciones).toHaveLength(6)
     for (const accion of acciones) {
       expect(altoDelContenidoFijo(accion)).toBe(MINIMO)
       expect(altoEfectivo(accion)).toBeGreaterThanOrEqual(MINIMO)

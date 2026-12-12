@@ -288,6 +288,19 @@ interface UserSession {
   avatar?: string
 }
 
+function etiquetaBotonCompletarJornada(flags: {
+  comprobando: boolean
+  completada: boolean
+  sinActivar: boolean
+  desdeRespaldo: boolean
+}): string {
+  if (flags.comprobando) return 'Comprobando...'
+  if (flags.completada) return 'Jornada completada hoy'
+  if (flags.sinActivar) return 'Jornada sin activar'
+  if (flags.desdeRespaldo) return 'Completar jornada (sin conexión)'
+  return 'Completar jornada'
+}
+
 const VistaCobrador = () => {
   const { socket } = useNotificaciones()
 
@@ -3094,15 +3107,12 @@ const VistaCobrador = () => {
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   <span className="hidden md:inline">
-                    {isCheckingActivacion
-                      ? 'Comprobando...'
-                      : rutaCompletada
-                        ? 'Jornada completada hoy'
-                        : !rutaActivadaHoy
-                          ? 'Jornada sin activar'
-                          : activacionDesdeRespaldo
-                            ? 'Completar jornada (sin conexión)'
-                            : 'Completar jornada'}
+                    {etiquetaBotonCompletarJornada({
+                      comprobando: isCheckingActivacion,
+                      completada: rutaCompletada,
+                      sinActivar: !rutaActivadaHoy,
+                      desdeRespaldo: activacionDesdeRespaldo,
+                    })}
                   </span>
                 </button>
               </div>
@@ -3864,7 +3874,7 @@ const VistaCobrador = () => {
                 estadoDeError(error) === 404 &&
                 mensajeDeError(error, '').toLowerCase().includes('caja de ruta')
                   ? 'No se encontró una caja de ruta asociada para registrar el gasto. Informe al coordinador para que configure la caja de ruta en el módulo contable.'
-                  : mensajeDeError(error, 'Error al registrar el gasto. Intente nuevamente.')
+                  : mensajeDeError(error, 'Error al registrar el gasto. Intente nuevamente.', { operacionFinanciera: true })
 
               setModalAlerta({
                 titulo: 'Error',

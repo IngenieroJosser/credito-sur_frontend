@@ -69,7 +69,7 @@ for (const rol of ROLES) {
 
       for (const pantalla of PANTALLAS) {
         await page.goto(pantalla, { waitUntil: 'domcontentloaded' }).catch(() => null)
-        await page.waitForTimeout(700)
+        await page.waitForLoadState('load', { timeout: 30_000 }).catch(() => null)
         if (new URL(page.url()).pathname !== pantalla) continue
         visitadas.push(pantalla)
 

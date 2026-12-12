@@ -1,6 +1,7 @@
 'use client';
 
-import { SkeletonDetalle } from '@/components/ui/Skeleton'
+import { SkeletonDetalle } from '@/components/ui/Skeleton'
+
 import type { CuotaOperativa } from '@/lib/types/cobranza'
 import type {
   PagoDeCliente,
@@ -132,8 +133,10 @@ export default function ClienteDetallePage() {
     const saldoVencido = situacion?.saldoVencido ?? deudaLocal?.saldoVencido
     const interesesMora = situacion?.interesesMora ?? deudaLocal?.interesesMora
     const diasMora = situacion?.diasAtraso ?? (deudaLocal ? computeDiasMoraFromCuotas(cuotas, hoyKey, frecuencia) : undefined)
-    const estadoUI = (p.estado === 'ACTIVO' || p.estado === 'EN_MORA') && cuotasVencidas !== undefined
-      ? (cuotasVencidas > 0 ? 'EN_MORA' : 'ACTIVO') : p.estado
+    let estadoUI = p.estado
+    if ((p.estado === 'ACTIVO' || p.estado === 'EN_MORA') && cuotasVencidas !== undefined) {
+      estadoUI = cuotasVencidas > 0 ? 'EN_MORA' : 'ACTIVO'
+    }
     
     // El backend devuelve Decimal como string/objeto, aseguramos conversión a número
     const principal = Number(p.monto);

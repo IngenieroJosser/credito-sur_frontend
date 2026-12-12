@@ -12,9 +12,9 @@ import type { Cliente } from '@/services/clientes-service'
 
 type Opcion = { value: string; label: string }
 
-export default function CambiarRutaClienteModal({ cliente, onClose, onSuccess }: {
+export default function CambiarRutaClienteModal({ cliente, onClose, onSuccess }: Readonly<{
   cliente: Cliente; onClose: () => void; onSuccess: () => void
-}) {
+}>) {
   const id = useId()
   const rutasOrigen = (cliente.asignacionesRuta ?? []).flatMap(({ ruta }) =>
     ruta?.id ? [{ value: ruta.id, label: [ruta.codigo, ruta.nombre].filter(Boolean).join(' · ') }] : [])
@@ -86,7 +86,7 @@ export default function CambiarRutaClienteModal({ cliente, onClose, onSuccess }:
         </div>
         <Selector etiqueta="Ruta de destino" opciones={opciones.filter(o => o.value !== origen)} value={destino}
           onChange={setDestino} disabled={!origen || guardando || cargando || Boolean(errorCarga)} />
-        {cargando && <p role="status" className="text-sm text-slate-600">Buscando rutas…</p>}
+        {cargando && <output className="block text-sm text-slate-600">Buscando rutas…</output>}
         {(error || errorCarga) && <p role="alert" className="text-sm text-rose-700">{error || errorCarga}</p>}
       </form>
     </Modal>

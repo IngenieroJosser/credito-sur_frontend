@@ -23,34 +23,18 @@ describe('VistaCobrador: buscar, filtrar y cerrar la jornada', () => {
     return screen.getByPlaceholderText(/Buscar cliente/)
   }
 
-  it('la búsqueda por nombre deja solo al cliente que coincide', async () => {
+  it.each([
+    { termino: 'Lucía', esperado: 'Lucía Gómez', ausente: 'Pedro Pérez', nombre: 'por nombre' },
+    { termino: 'Calle 2', esperado: 'Lucía Gómez', ausente: 'Pedro Pérez', nombre: 'por dirección' },
+    { termino: 'pedro', esperado: 'Pedro Pérez', ausente: 'Lucía Gómez', nombre: 'sin distinguir mayúsculas' },
+  ])('la búsqueda $nombre deja solo al cliente que coincide', async ({ termino, esperado, ausente }) => {
     montar()
     await waitFor(() => expect(screen.getByText('Pedro Pérez')).toBeInTheDocument())
 
-    fireEvent.change(campoDeBusqueda(), { target: { value: 'Lucía' } })
+    fireEvent.change(campoDeBusqueda(), { target: { value: termino } })
 
-    expect(screen.getByText('Lucía Gómez')).toBeInTheDocument()
-    expect(screen.queryByText('Pedro Pérez')).not.toBeInTheDocument()
-  })
-
-  it('la búsqueda también encuentra por dirección', async () => {
-    montar()
-    await waitFor(() => expect(screen.getByText('Pedro Pérez')).toBeInTheDocument())
-
-    fireEvent.change(campoDeBusqueda(), { target: { value: 'Calle 2' } })
-
-    expect(screen.getByText('Lucía Gómez')).toBeInTheDocument()
-    expect(screen.queryByText('Pedro Pérez')).not.toBeInTheDocument()
-  })
-
-  it('la búsqueda no distingue mayúsculas', async () => {
-    montar()
-    await waitFor(() => expect(screen.getByText('Pedro Pérez')).toBeInTheDocument())
-
-    fireEvent.change(campoDeBusqueda(), { target: { value: 'pedro' } })
-
-    expect(screen.getByText('Pedro Pérez')).toBeInTheDocument()
-    expect(screen.queryByText('Lucía Gómez')).not.toBeInTheDocument()
+    expect(screen.getByText(esperado)).toBeInTheDocument()
+    expect(screen.queryByText(ausente)).not.toBeInTheDocument()
   })
 
   it('una búsqueda sin resultados vacía la lista sin romper la pantalla', async () => {

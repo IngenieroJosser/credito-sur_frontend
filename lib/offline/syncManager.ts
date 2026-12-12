@@ -8,7 +8,7 @@ import { getCachedSession, restoreOfflineSession } from '@/lib/auth/offlineAuth'
 import { decidirSobreLaCopia, firmaDelAlcance } from './dueno-de-la-copia'
 import { offlineQueue } from './offlineQueue'
 import { offlineStore, OfflinePrestamo, OfflineCuota, OfflineRuta } from './offlineDb'
-import type { IdentidadDescarga, PrestamoDeLaPagina } from './offlineDb'
+import type { IdentidadDescarga, PrestamoDeLaPagina, OfflineQueueItem } from './offlineDb'
 import { descargarCuotasPendientes } from './cuotas-pendientes'
 import { trackOfflineEvent } from './offlineAnalytics'
 import { nombreDePersona } from '@/lib/nombre-de-persona'
@@ -385,6 +385,37 @@ let descargaEnCurso: Promise<{
   usuarios: number
 }> | null = null
 
+function construirRequestDeCola(
+  item: OfflineQueueItem,
+  dataRemapeada: unknown,
+  token: string | null,
+): { requestData: unknown; headers: Record<string, string> } {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...(token && { Authorization: `Bearer ${token}` }),
+  }
+
+  // Soporte para archivos (Multimedia)
+  if (!item.file) {
+    headers['Content-Type'] = 'application/json'
+    return { requestData: dataRemapeada, headers }
+  }
+
+  const formData = new FormData()
+  formData.append('file', item.file, item.fileName || 'upload')
+
+  if (dataRemapeada && typeof dataRemapeada === 'object') {
+    Object.entries(dataRemapeada as Record<string, unknown>).forEach(([key, value]) => {
+      formData.append(
+        key,
+        typeof value === 'object' ? JSON.stringify(value) : String(value),
+      )
+    })
+  }
+  // El navegador pondrá el Content-Type adecuado para FormData
+  return { requestData: formData, headers }
+}
+
 export const syncManager = {
   /**
    * Sube al servidor todo lo que se hizo sin conexion.
@@ -481,144 +512,7 @@ export const syncManager = {
       }
 
       for (const item of allToProcess) {
-        result.processed++
-        await offlineQueue.updateStatus(item.id, 'syncing')
-
-        try {
-          const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-
-          // Remapear referencias a ids temporales por los ids reales ya conocidos
-          // (p. ej. un crédito creado offline que apunta a un cliente cuya
-          // creación ya se sincronizó). Se aplica al endpoint y al cuerpo.
-          const endpointFinal = remapearEndpoint(item.endpoint)
-          const dataRemapeada = remapearProfundo(item.data)
-
-          // Red de seguridad: si tras remapear AÚN queda una referencia a un id
-          // temporal (su creación no se ha sincronizado todavía), no enviamos la
-          // operación —fallaría con 400/404 y se marcaría como conflicto—; la
-          // dejamos pendiente para el próximo intento, cuando su prerrequisito
-          // ya tenga id real.
-          const quedaTempSinResolver = contieneTempIdSinResolver(endpointFinal, dataRemapeada)
-          if (quedaTempSinResolver) {
-            await offlineQueue.updateStatus(item.id, 'pending')
-            result.processed--
-            continue
-          }
-
-          let requestData = dataRemapeada
-          const headers: Record<string, string> = {
-            Accept: 'application/json',
-            ...(token && { Authorization: `Bearer ${token}` }),
-          }
-
-          // Soporte para archivos (Multimedia)
-          if (item.file) {
-            const formData = new FormData()
-            formData.append('file', item.file, item.fileName || 'upload')
-
-            if (dataRemapeada && typeof dataRemapeada === 'object') {
-              Object.entries(dataRemapeada as Record<string, unknown>).forEach(([key, value]) => {
-                formData.append(
-                  key,
-                  typeof value === 'object' ? JSON.stringify(value) : String(value),
-                )
-              })
-            }
-            requestData = formData
-            // El navegador pondrá el Content-Type adecuado para FormData
-          } else {
-            headers['Content-Type'] = 'application/json'
-          }
-
-          const resp = await apiClient.request({
-            method: item.method,
-            url: endpointFinal,
-            data: requestData,
-            headers,
-            timeout: 30000,
-          })
-
-          // Si esta operación era una creación con id temporal, registramos el
-          // mapeo temp → real para que las operaciones dependientes que aún
-          // están en cola apunten al id correcto.
-          if (item.tempId) {
-            const idReal = extraerIdReal(resp?.data)
-            if (idReal) registrarMapeo(item.tempId, idReal)
-          }
-
-          // Éxito: marcar como completado
-          await offlineQueue.updateStatus(item.id, 'completed')
-          result.succeeded++
-
-          // Eliminar permanentemente tras 3 segundos (para que el usuario vea el check)
-          setTimeout(async () => {
-            await offlineQueue.remove(item.id)
-          }, 3000)
-        } catch (err) {
-          const status = estadoDeError(err)
-          const errorMsg = mensajeDeError(err, 'Error desconocido')
-
-          const newRetries = (item.retries || 0) + 1
-
-          // Si es 401, no reintentar (token expirado) pero no lo borramos (esperamos login)
-          if (status === 401) {
-            await offlineQueue.updateStatus(
-              item.id,
-              'failed',
-              'Token expirado. Inicie sesión nuevamente.',
-              newRetries,
-            )
-          } else {
-            const isFatal =
-              status === 409 ||
-              status === 400 ||
-              status === 403 ||
-              status === 404 ||
-              newRetries >= MAX_RETRIES
-
-            if (isFatal) {
-              // Es un fallo definitivo, tratamos de enviarlo al Pipeline de Fallos Centralizado
-              try {
-                const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-                await apiClient.request({
-                  method: 'POST',
-                  url: '/sync-conflicts/report-failed',
-                  data: {
-                    entidad: item.type || 'desconocido',
-                    operacion: item.method,
-                    datos: typeof item.data === 'string' ? JSON.parse(item.data) : item.data || {},
-                    errorMotivo: errorMsg,
-                    statusCode: status || 0,
-                    endpoint: item.endpoint,
-                  },
-                  headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    ...(token && { Authorization: `Bearer ${token}` }),
-                  },
-                })
-
-                // Se reportó exitosamente al servidor. Ya podemos borrarlo seguro.
-                await offlineQueue.remove(item.id)
-              } catch {
-                // Si falla el reporte (ej. no hay internet), actualizamos su estado y reintentos para que intente reportarlo después
-                await offlineQueue.updateStatus(
-                  item.id,
-                  'failed',
-                  `Fallo definitivo. Pendiente de reporte al servidor. Error: ${errorMsg}`,
-                  newRetries,
-                )
-              }
-            } else {
-              // Aún le quedan reintentos, solo actualizamos el error con el contador correcto
-              await offlineQueue.updateStatus(item.id, 'failed', errorMsg, newRetries)
-            }
-          }
-
-          result.failed++
-          result.errors.push({ id: item.id, description: item.description, error: errorMsg })
-          await trackOfflineEvent('error', { errorMessage: errorMsg })
-        }
+        await this.procesarItemCola(item, result)
       }
 
       // Track sync completion
@@ -647,6 +541,137 @@ export const syncManager = {
       if (shouldNotifySync && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('offline-sync-finished', { detail: result }))
       }
+    }
+  },
+
+  async procesarItemCola(item: OfflineQueueItem, result: SyncResult): Promise<void> {
+    result.processed++
+    await offlineQueue.updateStatus(item.id, 'syncing')
+
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+
+      // Remapear referencias a ids temporales por los ids reales ya conocidos
+      // (p. ej. un crédito creado offline que apunta a un cliente cuya
+      // creación ya se sincronizó). Se aplica al endpoint y al cuerpo.
+      const endpointFinal = remapearEndpoint(item.endpoint)
+      const dataRemapeada = remapearProfundo(item.data)
+
+      // Red de seguridad: si tras remapear AÚN queda una referencia a un id
+      // temporal (su creación no se ha sincronizado todavía), no enviamos la
+      // operación —fallaría con 400/404 y se marcaría como conflicto—; la
+      // dejamos pendiente para el próximo intento, cuando su prerrequisito
+      // ya tenga id real.
+      const quedaTempSinResolver = contieneTempIdSinResolver(endpointFinal, dataRemapeada)
+      if (quedaTempSinResolver) {
+        await offlineQueue.updateStatus(item.id, 'pending')
+        result.processed--
+        return
+      }
+
+      const { requestData, headers } = construirRequestDeCola(item, dataRemapeada, token)
+
+      const resp = await apiClient.request({
+        method: item.method,
+        url: endpointFinal,
+        data: requestData,
+        headers,
+        timeout: 30000,
+      })
+
+      // Si esta operación era una creación con id temporal, registramos el
+      // mapeo temp → real para que las operaciones dependientes que aún
+      // están en cola apunten al id correcto.
+      if (item.tempId) {
+        const idReal = extraerIdReal(resp?.data)
+        if (idReal) registrarMapeo(item.tempId, idReal)
+      }
+
+      // Éxito: marcar como completado
+      await offlineQueue.updateStatus(item.id, 'completed')
+      result.succeeded++
+
+      // Eliminar permanentemente tras 3 segundos (para que el usuario vea el check)
+      setTimeout(async () => {
+        await offlineQueue.remove(item.id)
+      }, 3000)
+    } catch (err) {
+      await this.manejarErrorItemCola(item, err, result)
+    }
+  },
+
+  async manejarErrorItemCola(item: OfflineQueueItem, err: unknown, result: SyncResult): Promise<void> {
+    const status = estadoDeError(err)
+    const errorMsg = mensajeDeError(err, 'Error desconocido')
+
+    const newRetries = (item.retries || 0) + 1
+
+    // Si es 401, no reintentar (token expirado) pero no lo borramos (esperamos login)
+    if (status === 401) {
+      await offlineQueue.updateStatus(
+        item.id,
+        'failed',
+        'Token expirado. Inicie sesión nuevamente.',
+        newRetries,
+      )
+    } else {
+      const isFatal =
+        status === 409 ||
+        status === 400 ||
+        status === 403 ||
+        status === 404 ||
+        newRetries >= MAX_RETRIES
+
+      if (isFatal) {
+        // Es un fallo definitivo, tratamos de enviarlo al Pipeline de Fallos Centralizado
+        await this.reportarFalloDefinitivo(item, errorMsg, status, newRetries)
+      } else {
+        // Aún le quedan reintentos, solo actualizamos el error con el contador correcto
+        await offlineQueue.updateStatus(item.id, 'failed', errorMsg, newRetries)
+      }
+    }
+
+    result.failed++
+    result.errors.push({ id: item.id, description: item.description, error: errorMsg })
+    await trackOfflineEvent('error', { errorMessage: errorMsg })
+  },
+
+  async reportarFalloDefinitivo(
+    item: OfflineQueueItem,
+    errorMsg: string,
+    status: number | undefined,
+    newRetries: number,
+  ): Promise<void> {
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      await apiClient.request({
+        method: 'POST',
+        url: '/sync-conflicts/report-failed',
+        data: {
+          entidad: item.type || 'desconocido',
+          operacion: item.method,
+          datos: typeof item.data === 'string' ? JSON.parse(item.data) : item.data || {},
+          errorMotivo: errorMsg,
+          statusCode: status || 0,
+          endpoint: item.endpoint,
+        },
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+      })
+
+      // Se reportó exitosamente al servidor. Ya podemos borrarlo seguro.
+      await offlineQueue.remove(item.id)
+    } catch {
+      // Si falla el reporte (ej. no hay internet), actualizamos su estado y reintentos para que intente reportarlo después
+      await offlineQueue.updateStatus(
+        item.id,
+        'failed',
+        `Fallo definitivo. Pendiente de reporte al servidor. Error: ${errorMsg}`,
+        newRetries,
+      )
     }
   },
 

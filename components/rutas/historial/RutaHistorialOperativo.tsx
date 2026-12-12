@@ -22,6 +22,56 @@ type RutaHistorialOperativoProps = {
   getEstadoClasses: (estado: EstadoVisita) => string
 }
 
+function CuerpoVisitasDelDia({
+  cargando,
+  sinJornada,
+  visitas,
+  onVerCliente,
+  getEstadoClasses,
+}: {
+  cargando: boolean
+  sinJornada: boolean
+  visitas: VisitaRuta[]
+  onVerCliente: (visita: VisitaRuta) => void
+  getEstadoClasses: (estado: EstadoVisita) => string
+}) {
+  if (cargando) {
+    return (
+      <div className="space-y-2" aria-busy="true">
+        <span className="sr-only">Cargando…</span>
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-10 rounded-xl" />
+        ))}
+      </div>
+    )
+  }
+  if (sinJornada || visitas.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+        <History className="w-8 h-8 text-slate-300 mb-2 opacity-30" />
+        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center px-4">
+          {sinJornada
+            ? 'La ruta no registró jornada este día'
+            : 'No se registraron visitas ni pagos para este día'}
+        </span>
+      </div>
+    )
+  }
+  return (
+    <>
+      {visitas.map((visita) => (
+        <StaticVisitaItem
+          key={visita.id}
+          visita={visita}
+          onSelect={() => {}}
+          onVerCliente={onVerCliente}
+          getEstadoClasses={getEstadoClasses}
+        />
+      ))}
+    </>
+  )
+}
+
 export default function RutaHistorialOperativo({
   rutaId,
   cobradorId,
@@ -235,38 +285,13 @@ export default function RutaHistorialOperativo({
                       </div>
                     )}
                     <div>
-                      {!data?.loaded ? (
-                        <div className="space-y-2" aria-busy="true">
-                          <span className="sr-only">Cargando…</span>
-                          {Array.from({ length: 3 }).map((_, i) => (
-                            <Skeleton key={i} className="h-10 rounded-xl" />
-                          ))}
-                        </div>
-                      ) : diaSinJornada ? (
-                        <div className="flex flex-col items-center justify-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                          <History className="w-8 h-8 text-slate-300 mb-2 opacity-30" />
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center px-4">
-                            La ruta no registró jornada este día
-                          </span>
-                        </div>
-                      ) : visitasHistorialFiltradas.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                          <History className="w-8 h-8 text-slate-300 mb-2 opacity-30" />
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center px-4">
-                            No se registraron visitas ni pagos para este día
-                          </span>
-                        </div>
-                      ) : (
-                        visitasHistorialFiltradas.map((visita: VisitaRuta) => (
-                          <StaticVisitaItem
-                            key={visita.id}
-                            visita={visita}
-                            onSelect={() => {}}
-                            onVerCliente={onVerCliente}
-                            getEstadoClasses={getEstadoClasses}
-                          />
-                        ))
-                      )}
+                      <CuerpoVisitasDelDia
+                        cargando={!data?.loaded}
+                        sinJornada={diaSinJornada}
+                        visitas={visitasHistorialFiltradas}
+                        onVerCliente={onVerCliente}
+                        getEstadoClasses={getEstadoClasses}
+                      />
                     </div>
                   </div>
                 )}
@@ -432,38 +457,13 @@ export default function RutaHistorialOperativo({
                                   </div>
                                 )}
                                 <div>
-                                  {!dayData?.loaded ? (
-                                    <div className="space-y-2" aria-busy="true">
-                                      <span className="sr-only">Cargando…</span>
-                                      {Array.from({ length: 3 }).map((_, i) => (
-                                        <Skeleton key={i} className="h-10 rounded-xl" />
-                                      ))}
-                                    </div>
-                                  ) : diaSinJornada ? (
-                                    <div className="flex flex-col items-center justify-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                                      <History className="w-8 h-8 text-slate-300 mb-2 opacity-30" />
-                                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center px-4">
-                                        La ruta no registró jornada este día
-                                      </span>
-                                    </div>
-                                  ) : visitasHistorialFiltradas.length === 0 ? (
-                                    <div className="flex flex-col items-center justify-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                                      <History className="w-8 h-8 text-slate-300 mb-2 opacity-30" />
-                                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center px-4">
-                                        No se registraron visitas ni pagos para este día
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    visitasHistorialFiltradas.map((visita: VisitaRuta) => (
-                                      <StaticVisitaItem
-                                        key={visita.id}
-                                        visita={visita}
-                                        onSelect={() => {}}
-                                        onVerCliente={onVerCliente}
-                                        getEstadoClasses={getEstadoClasses}
-                                      />
-                                    ))
-                                  )}
+                                  <CuerpoVisitasDelDia
+                                    cargando={!dayData?.loaded}
+                                    sinJornada={diaSinJornada}
+                                    visitas={visitasHistorialFiltradas}
+                                    onVerCliente={onVerCliente}
+                                    getEstadoClasses={getEstadoClasses}
+                                  />
                                 </div>
                               </div>
                             )}

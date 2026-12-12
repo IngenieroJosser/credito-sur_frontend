@@ -1085,7 +1085,8 @@ export const clasificarCumplimientoDeLaObligacion = (params: {
   estadoCuota?: unknown
 }): CumplimientoDeLaObligacion => {
   const recaudadoHoy = Number(params?.recaudadoHoy || 0)
-  const estadoCuota = String(params?.estadoCuota || '').toUpperCase()
+  const estadoCuotaCrudo = params?.estadoCuota
+  const estadoCuota = (typeof estadoCuotaCrudo === 'string' ? estadoCuotaCrudo : '').toUpperCase()
 
   const dado = (valor: unknown): boolean =>
     valor !== undefined && valor !== null && valor !== '' && Number.isFinite(Number(valor))

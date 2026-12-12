@@ -217,7 +217,7 @@ test.describe('El dinero bajo caos', () => {
   test('la respuesta perdida tras persistir: el reintento no cobra otra vez', async ({
     request,
   }) => {
-    test.skip(!escenario, `sin escenario de pruebas: ${motivo}`)
+    test.skip(!escenario, `sin escenario de pruebas: ${motivo}`) // NOSONAR: e2e con API real; solo se omite cuando no hay escenario configurado
     const t = await tokenDe(request, 'SUPER_ADMINISTRADOR')
     const h = { authorization: `Bearer ${t}` }
 

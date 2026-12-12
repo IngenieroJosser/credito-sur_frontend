@@ -8,7 +8,7 @@ import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { formatCurrency } from '@/lib/utils'
 import { pagosService, type PagosResponse } from '@/services/pagos-service'
 
-export default function HistorialPagosRevertidos({ onVerDetalle }: { onVerDetalle: (id: string) => void }) {
+export default function HistorialPagosRevertidos({ onVerDetalle }: Readonly<{ onVerDetalle: (id: string) => void }>) {
   const [pagina, setPagina] = useState(1)
   const [secuencia, setSecuencia] = useState(0)
   const [respuesta, setRespuesta] = useState<PagosResponse | null>(null)
@@ -35,7 +35,7 @@ export default function HistorialPagosRevertidos({ onVerDetalle }: { onVerDetall
           <RefreshCw className="h-4 w-4" aria-hidden="true" /> Actualizar
         </button>
       </div>
-      {cargando && <p role="status" className="text-sm text-slate-500">Consultando pagos revertidos…</p>}
+      {cargando && <output className="block text-sm text-slate-500">Consultando pagos revertidos…</output>}
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-900">{error}</p>}
       {!cargando && !error && respuesta?.pagos.length === 0 && (
         <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">No hay pagos revertidos.</p>

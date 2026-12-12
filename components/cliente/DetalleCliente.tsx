@@ -132,6 +132,13 @@ export interface Comentario {
   avatarColor: string;
 }
 
+function textoCuotasVencidasPendientes(total: number | null): string {
+  if (total === null) return 'Vencimientos no disponibles'
+  if (total === 1) return '1 cuota vencida pendiente'
+  if (total > 1) return `${total} cuotas vencidas pendientes`
+  return 'Sin cuotas vencidas pendientes'
+}
+
 interface ClienteDetalleProps {
   cliente: Cliente;
   prestamos: Prestamo[];
@@ -584,10 +591,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
               </div>
               <div className="space-y-1 text-xs font-medium text-slate-500">
                 <div>
-                  {totales.totalCuotasVencidas === null ? 'Vencimientos no disponibles'
-                    : totales.totalCuotasVencidas === 1 ? '1 cuota vencida pendiente'
-                    : totales.totalCuotasVencidas > 1 ? `${totales.totalCuotasVencidas} cuotas vencidas pendientes`
-                    : 'Sin cuotas vencidas pendientes'}
+                  {textoCuotasVencidasPendientes(totales.totalCuotasVencidas)}
                 </div>
                 {totales.totalInteresesMora !== null && <div>Intereses de mora: {formatCurrency(totales.totalInteresesMora)}</div>}
                 {cliente.situacionFinanciera && <>

@@ -58,7 +58,7 @@ export interface CrearAuditoriaDto {
 export interface RegistroAuditoriaPaginado {
   registros: RegistroAuditoria[];
   total: number;
-  /** Eventos del día operativo (America/Bogota) sobre TODO el historial,
+  /** Eventos del día operativo (America/Bogota) sobre el historial completo,
    *  calculado por el backend: la página visible no alcanza para contar. */
   totalHoy?: number;
   pagina: number;

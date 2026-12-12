@@ -58,7 +58,7 @@ export function calcularDeudaVencidaFromCuotas(
     )
     const pagado = Number(c.montoPagado ?? 0)
     const pendiente = monto - pagado
-    if (!(pendiente > 0)) continue
+    if (pendiente <= 0) continue
     cuotasVencidas += 1
     saldoVencido += pendiente
     interesesMora += Number(c.montoInteresMora ?? 0)

@@ -2,8 +2,8 @@ import type {
   OfflineCliente,
   OfflineCuota,
   OfflinePrestamo,
+  OfflineQueueItem,
 } from '@/lib/offline/offlineDb'
-import type { OfflineQueueItem } from '@/lib/offline/offlineDb'
 import {
   clasificarCumplimientoDeLaObligacion,
   estadoDeVisitaSegunCumplimiento,
@@ -80,9 +80,10 @@ export type HuecosDeLaCopia = {
   sinCuotasEnLaCopia: number
 }
 
-const ESTADOS_OPERATIVOS = ['ACTIVO', 'VENCIDO', 'EN_MORA', 'PENDIENTE']
+const ESTADOS_OPERATIVOS = new Set(['ACTIVO', 'VENCIDO', 'EN_MORA', 'PENDIENTE'])
 
-const soloFecha = (valor: unknown): string => String(valor ?? '').slice(0, 10)
+const soloFecha = (valor: unknown): string =>
+  (valor == null ? '' : String(valor)).slice(0, 10)
 
 /**
  * La cuota exigible: la primera SIN PAGAR por fecha de vencimiento.
@@ -134,7 +135,7 @@ export function recaudoEnLaCola(
     const fecha = datos.fechaPago ? soloFecha(datos.fechaPago) : hoyBogotaKey
     if (fecha !== hoyBogotaKey) continue
     const monto = Number(datos.montoTotal ?? item?.amount ?? 0)
-    if (!(monto > 0)) continue
+    if (monto <= 0) continue
     porPrestamo.set(prestamoId, (porPrestamo.get(prestamoId) ?? 0) + monto)
   }
   return porPrestamo
@@ -168,7 +169,7 @@ export function reconstruirJornadaOffline(copia: CopiaDeLaJornada): {
 
   const prestamoPorCliente = new Map<string, OfflinePrestamo>()
   for (const prestamo of prestamos) {
-    if (!ESTADOS_OPERATIVOS.includes(String(prestamo?.estado || '').toUpperCase())) continue
+    if (!ESTADOS_OPERATIVOS.has(String(prestamo?.estado || '').toUpperCase())) continue
     const clave = String(prestamo?.clienteId || '')
     if (!clave || prestamoPorCliente.has(clave)) continue
     prestamoPorCliente.set(clave, prestamo)

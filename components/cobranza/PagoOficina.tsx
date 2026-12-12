@@ -191,7 +191,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
       })
       if (!resultado.esOffline) onRegistrado?.()
     } catch (error) {
-      setErrorPago(mensajeDeError(error, 'No se pudo registrar el pago.'))
+      setErrorPago(mensajeDeError(error, 'No se pudo registrar el pago.', { operacionFinanciera: true }))
     } finally {
       envio.current = false
       if (enviandoRef) enviandoRef.current = false

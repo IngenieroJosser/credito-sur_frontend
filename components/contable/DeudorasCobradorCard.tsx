@@ -415,7 +415,7 @@ export default function DeudorasCobradorCard() {
       showNotification('success', 'Abono registrado correctamente', 'Éxito');
       await cargar();
     } catch (error) {
-      showNotification('error', mensajeDeError(error, 'Error al registrar el abono'), 'Error');
+      showNotification('error', mensajeDeError(error, 'Error al registrar el abono', { operacionFinanciera: true }), 'Error');
     }
   }
 

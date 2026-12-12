@@ -5,7 +5,7 @@
  *
  * ── Por qué sale de `VistaCobrador.tsx` ─────────────────────────────────────
  *
- * Es la pestaña que enseña TODO lo que el cobrador tiene asignado, mire o no
+ * Es la pestaña que enseña la totalidad de lo que el cobrador tiene asignado, mire o no
  * la ruta de hoy. Dentro del componente eran 277 líneas que no compartían ni
  * un estado con el resto de la pantalla: el rastreo dio exactamente tres cosas
  * de fuera —`hoyBogotaKey`, `rutaActual` y sus dos propios `set`—, así que el
@@ -152,11 +152,12 @@ export function useMisCreditosAsignados(rutaActual: RutaDeLaPantalla, hoyBogotaK
               resolveProximaCuotaFromPrestamo(prestamoAutoritativo)
             const tipoPrestamo = normalizarTipoCredito(prestamoAutoritativo?.tipoPrestamo, p?.tipo)
             const esArticulo = tipoPrestamo === 'ARTICULO'
-            const nombreCredito = esArticulo
-              ? p?.articulo || 'Artículo'
-              : tipoPrestamo === 'EFECTIVO'
-                ? 'Préstamo'
-                : undefined
+            let nombreCredito: string | undefined
+            if (esArticulo) {
+              nombreCredito = p?.articulo || 'Artículo'
+            } else if (tipoPrestamo === 'EFECTIVO') {
+              nombreCredito = 'Préstamo'
+            }
             const { cuotaActual, cuotasTotales } =
               resolveCuotaProgressFromPrestamo(prestamoAutoritativo)
             const cuotasForMonto = Array.isArray(prestamoAutoritativo?.cuotas)

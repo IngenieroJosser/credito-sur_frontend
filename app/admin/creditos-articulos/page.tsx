@@ -15,7 +15,6 @@ import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { AlertCircle, Armchair, Calendar, ChevronLeft, ChevronRight, CreditCard, Eye, Filter, MapPin, Package, Plus, Search, ShoppingBag, Smartphone, TrendingUp, Tv } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
-import { loansServiceExt as loansService } from '@/services/loans-service'
 import { prestamosService } from '@/services/prestamos-service'
 import CrearCreditoModal from '@/components/dashboards/shared/CrearCreditoModal'
 import DetallePrestamoModal from '@/components/prestamos/DetallePrestamoModal'
@@ -116,7 +115,7 @@ function ListadoCreditosArticulos() {
   const loadData = useCallback(async () => {
     setIsLoading(true)
     try {
-      const response = await loansService.getLoans({ tipo: 'ARTICULO', limit: CREDITOS_POR_PETICION })
+      const response = await prestamosService.obtenerPrestamos({ tipo: 'ARTICULO', limit: CREDITOS_POR_PETICION })
       setTotalCreditosServidor(response?.paginacion?.total ?? null)
       const prestamos = (response?.prestamos || []).map((p: PrestamoDelListadoParcial, index: number) => {
         const detalleId = String(p.id || p.prestamoId || '')

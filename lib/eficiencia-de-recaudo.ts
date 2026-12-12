@@ -49,7 +49,7 @@ export function eficienciaDeLaJornada(params: {
   meta?: unknown
 }): number | null {
   const meta = Number(params?.meta || 0)
-  if (!(meta > 0)) return null
+  if (meta <= 0) return null
 
   const recaudo = Number(params?.recaudo || 0)
   return (recaudo / meta) * 100

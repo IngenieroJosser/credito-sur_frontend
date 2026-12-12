@@ -187,8 +187,11 @@ test.describe('Cobrar sin señal con la jornada activada', () => {
       'El service worker no tomó el control: esto tiene que correr sobre ' +
         '`next build` + `next start`, no sobre `next dev`',
     ).toBe(true)
-    // Un momento para que baje la copia local de la ruta y sus créditos.
-    await page.waitForTimeout(6_000)
+    // La copia local de la ruta y sus créditos baja con la cartera: cuando
+    // las tarjetas están en pantalla, la descarga ya terminó.
+    await expect(
+      page.getByRole('button', { name: /^Ver detalle de / }).first(),
+    ).toBeVisible({ timeout: 60_000 })
 
     /*
      * Una recarga MAS, ya con el service worker al mando.
@@ -202,7 +205,9 @@ test.describe('Cobrar sin señal con la jornada activada', () => {
      */
     await page.reload({ timeout: 90_000 })
     await expect(botonPago(page)).toBeEnabled({ timeout: 90_000 })
-    await page.waitForTimeout(3_000)
+    await expect(
+      page.getByRole('button', { name: /^Ver detalle de / }).first(),
+    ).toBeVisible({ timeout: 60_000 })
 
     const tarjetasConRed = await page
       .getByRole('button', { name: /^Ver detalle de / })

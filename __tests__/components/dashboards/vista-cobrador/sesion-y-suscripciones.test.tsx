@@ -186,7 +186,7 @@ describe('VistaCobrador: sesión, acceso y suscripciones', () => {
     await emitirEvento('pagos_actualizados', { rutaId: 'r-norte' })
     await new Promise((resolver) => setTimeout(resolver, 50))
 
-    expect(servicios.rutas.obtenerVisitasDelDia.mock.calls.length).toBe(llamadasTrasSalir)
+    expect(servicios.rutas.obtenerVisitasDelDia.mock.calls).toHaveLength(llamadasTrasSalir)
     expect(document.body.textContent).toBe('')
   })
 })

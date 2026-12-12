@@ -920,10 +920,9 @@ export default function RevisionesPage() {
     // El backend ya dice si la solicitud puede volver a pendiente
     // (`restaurable` + `motivoNoRestaurable`, misma regla que el REVERTIR).
     // El cálculo local queda como respaldo para respuestas viejas sin el campo.
-    const puedeRestaurarse = item.restaurable !== undefined
-      ? item.restaurable
-      : item.tipoAprobacion !== TipoAprobacion.REPROGRAMACION_CUOTA &&
-        !isGastoProvisional(item)
+    const puedeRestaurarse = item.restaurable ??
+      (item.tipoAprobacion !== TipoAprobacion.REPROGRAMACION_CUOTA &&
+        !isGastoProvisional(item))
 
     const getResumen = () => {
       const resumenOperativo = resumenAprobacionOperativa(item)

@@ -271,8 +271,10 @@ export default function ClienteDetalleSupervisorPage() {
     const saldoVencido = situacion?.saldoVencido ?? deudaLocal?.saldoVencido
     const interesesMora = situacion?.interesesMora ?? deudaLocal?.interesesMora
     const diasMora = situacion?.diasAtraso ?? (deudaLocal ? computeDiasMoraFromCuotas(cuotas, hoyKey, frecuencia) : undefined)
-    const estadoUI = (p.estado === 'ACTIVO' || p.estado === 'EN_MORA') && cuotasVencidas !== undefined
-      ? (cuotasVencidas > 0 ? 'EN_MORA' : 'ACTIVO') : p.estado
+    let estadoUI = p.estado
+    if ((p.estado === 'ACTIVO' || p.estado === 'EN_MORA') && cuotasVencidas !== undefined) {
+      estadoUI = cuotasVencidas > 0 ? 'EN_MORA' : 'ACTIVO'
+    }
 
     const principal = Number(p.monto)
     const tasa = Number(p.tasaInteres)
@@ -691,7 +693,7 @@ export default function ClienteDetalleSupervisorPage() {
                         resetPagoModal();
                       } catch (err) {
                         console.error('Error al registrar pago:', err);
-                        showNotification('error', mensajeDeError(err, 'No se pudo registrar el pago'));
+                        showNotification('error', mensajeDeError(err, 'No se pudo registrar el pago', { operacionFinanciera: true }));
                       } finally {
                         setIsSaving(false);
                       }

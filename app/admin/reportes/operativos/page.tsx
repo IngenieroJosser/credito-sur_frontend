@@ -39,7 +39,8 @@ import {
   textoDeEficiencia,
 } from '@/lib/eficiencia-de-recaudo'
 import { toast } from 'sonner'
-import { SkeletonTablero } from '@/components/ui/Skeleton'
+import { SkeletonTablero } from '@/components/ui/Skeleton'
+
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Tooltip from '@/components/ui/Tooltip'
 
@@ -160,7 +161,6 @@ const ReportesOperativosPage = () => {
     : []
 
   const totalRecaudo = Number(data.totalRecaudo || 0)
-  const totalMeta = Number(data.totalMeta || 0)
   const porcentajeGlobal = data.porcentajeGlobal
 
   return (

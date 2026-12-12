@@ -164,7 +164,6 @@ export const mapDailyVisitsResponseToVisitas = ({
       proximaCuota?.fechaVencimientoProrroga ||
       proximaCuota?.fechaVencimiento ||
       fechaOperativa
-    const estadoGestion = String(row?.estadoGestion || p?.estadoGestion || '').toUpperCase()
     const estadoCuota = String(cuotaObjetivo?.estadoActual || cuotaObjetivo?.estado || proximaCuota?.estado || '').toUpperCase()
 
     // Detectar señales de mora operativa

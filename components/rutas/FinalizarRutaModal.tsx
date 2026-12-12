@@ -100,6 +100,9 @@ export function FinalizarRutaModal({
    */
   const hayMeta = metaCobro > 0
   const alCien = hayMeta && efectividad >= 100
+  let tonoEfectividad = 'text-orange-600'
+  if (!hayMeta) tonoEfectividad = 'text-slate-500'
+  else if (alCien) tonoEfectividad = 'text-emerald-600'
 
   const metricas = [
     { label: 'Saldo caja ruta', value: formatCurrency(saldoCajaRuta), tone: tieneSaldoCaja ? 'text-red-600' : 'text-blue-600', strong: tieneSaldoCaja },
@@ -110,7 +113,7 @@ export function FinalizarRutaModal({
     { label: 'Cobrados', value: String(cobrados), tone: cobrados > 0 ? 'text-emerald-600' : 'text-slate-700' },
     { label: 'Pendiente $', value: formatCurrency(pendienteCobro), tone: pendienteCobro > 0 ? 'text-amber-600' : 'text-emerald-600', strong: pendienteCobro > 0 },
     { label: 'Recaudo neto', value: formatCurrency(recaudoNeto), tone: recaudoNeto > 0 ? 'text-emerald-600' : 'text-slate-700' },
-    { label: 'Efectividad', value: hayMeta ? `${efectividad}%` : EFICIENCIA_SIN_META, tone: !hayMeta ? 'text-slate-500' : alCien ? 'text-emerald-600' : 'text-orange-600', strong: hayMeta && !alCien },
+    { label: 'Efectividad', value: hayMeta ? `${efectividad}%` : EFICIENCIA_SIN_META, tone: tonoEfectividad, strong: hayMeta && !alCien },
     { label: 'Pendientes', value: pendientes === 0 ? 'Ninguno' : `${pendientes} cliente${pendientes === 1 ? '' : 's'}`, tone: pendientes > 0 ? 'text-amber-600' : 'text-emerald-600', strong: pendientes > 0 },
     { label: 'Ausentes', value: ausentes === 0 ? 'Ninguno' : `${ausentes} cliente${ausentes === 1 ? '' : 's'}`, tone: ausentes > 0 ? 'text-amber-600' : 'text-slate-700', strong: ausentes > 0 },
   ]

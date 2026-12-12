@@ -1202,13 +1202,6 @@ export const buildHistorialDiaFromBackend = (params: {
 
   const total = filteredVisitas.length
 
-  // Sin techo y sin inventar 100 sin meta: la regla esta en
-  // `lib/eficiencia-de-recaudo`. Aqui `recaudo > 0 ? 100 : 0` decia «lo
-  // recaudo todo» cuando la jornada no tenia meta.
-  const efectividad = Number(
-    (eficienciaDeLaJornada({ recaudo, meta }) ?? 0).toFixed(2),
-  )
-
   // El resumen sale del backend; lo local solo puede sumar lo que él no vio.
   //
   // Se calculaba de cero desde las tarjetas visibles, con el recaudo contable,

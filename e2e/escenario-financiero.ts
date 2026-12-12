@@ -90,6 +90,11 @@ export type OpcionesDeEscenario = {
 
 type Respuesta = { estado: number; cuerpo: Record<string, unknown> | null }
 
+const comoTexto = (v: unknown): string => {
+  if (v == null) return ''
+  return typeof v === 'object' ? JSON.stringify(v) : String(v)
+}
+
 const dormir = (ms: number) =>
   new Promise<void>((listo) => setTimeout(listo, ms))
 
@@ -112,7 +117,7 @@ function pedidor(pedir: APIRequestContext, token: string) {
     data?: unknown,
   ): Promise<Respuesta> => {
     for (let intento = 1; ; intento += 1) {
-      const r = await pedir.fetch(`${API}${ruta}`, {
+      const r = await pedir.fetch(`${API}${ruta}`, { // NOSONAR: reintento secuencial ante 429
         method: metodo,
         headers: { authorization: `Bearer ${token}` },
         data: data as never,
@@ -122,11 +127,11 @@ function pedidor(pedir: APIRequestContext, token: string) {
       if (estado !== 429 || intento >= INTENTOS_ANTE_429) {
         return {
           estado,
-          cuerpo: (await r.json().catch(() => null)) as Respuesta['cuerpo'],
+          cuerpo: (await r.json().catch(() => null)) as Respuesta['cuerpo'], // NOSONAR: reintento secuencial ante 429
         }
       }
       const pedido = Number(r.headers()['retry-after'])
-      await dormir(
+      await dormir( // NOSONAR: reintento secuencial ante 429
         Number.isFinite(pedido) && pedido > 0 ? pedido * 1000 : intento * 1000,
       )
     }
@@ -198,7 +203,7 @@ export async function asegurarFondosDeOficina(
   if (ingreso.estado >= 400) {
     return {
       ok: false,
-      motivo: `no se pudo fondear la caja de oficina (${ingreso.estado}): ${String(ingreso.cuerpo?.message ?? '')}`,
+      motivo: `no se pudo fondear la caja de oficina (${ingreso.estado}): ${comoTexto(ingreso.cuerpo?.message)}`,
       saldo,
     }
   }
@@ -293,7 +298,7 @@ export async function montarEscenarioFinanciero(
   if (aprobadoCliente.estado >= 400) {
     return {
       escenario: null,
-      motivo: `no se pudo aprobar el cliente (${aprobadoCliente.estado}): ${String(aprobadoCliente.cuerpo?.message ?? '')}`,
+      motivo: `no se pudo aprobar el cliente (${aprobadoCliente.estado}): ${comoTexto(aprobadoCliente.cuerpo?.message)}`,
     }
   }
 
@@ -321,19 +326,19 @@ export async function montarEscenarioFinanciero(
     // El motivo mas comun y legitimo: la caja no tiene saldo para prestar.
     return {
       escenario: null,
-      motivo: `no se pudo crear el credito (${credito.estado}): ${String(credito.cuerpo?.message ?? '')}`,
+      motivo: `no se pudo crear el credito (${credito.estado}): ${comoTexto(credito.cuerpo?.message)}`,
     }
   }
 
   /*
-   * Sin aprobar, TODO pago se rechaza por el estado del credito y lo que la
+   * Sin aprobar, cualquier pago se rechaza por el estado del credito y lo que la
    * prueba quiere medir no se llega a ejercitar.
    */
   const aprobado = await json('POST', `/loans/${prestamoId}/approve`, {})
   if (aprobado.estado !== 200) {
     return {
       escenario: null,
-      motivo: `no se pudo aprobar el credito (${aprobado.estado}): ${String(aprobado.cuerpo?.message ?? '')}`,
+      motivo: `no se pudo aprobar el credito (${aprobado.estado}): ${comoTexto(aprobado.cuerpo?.message)}`,
     }
   }
 
@@ -403,7 +408,7 @@ export async function estadoDelCredito(
     : []
   const primera = cuotas[0]
   return {
-    estado: String(c.estado ?? ''),
+    estado: comoTexto(c.estado),
     saldoPendiente: Number(c.saldoPendiente ?? c.montoPendiente ?? 0),
     valorCuota: Number(primera?.monto ?? c.valorCuota ?? 0),
     cuotasPagadas: cuotas.filter((q) => q.estado === 'PAGADA').length,
