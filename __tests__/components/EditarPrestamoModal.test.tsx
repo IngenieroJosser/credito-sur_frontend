@@ -4,9 +4,16 @@ import { prestamosService } from '@/services/prestamos-service'
 import type { Prestamo } from '@/types/domain'
 import { FrecuenciaPago, TipoAmortizacion } from '@/types/enums'
 
-jest.mock('@/services/prestamos-service', () => ({
-  prestamosService: { obtenerPrestamoPorId: jest.fn(), simularEdicion: jest.fn(), actualizarPrestamo: jest.fn() },
+jest.mock('@/services/articulos-service', () => ({
+  articulosService: { obtenerArticulos: jest.fn().mockResolvedValue([]) },
 }))
+jest.mock('@/services/prestamos-service', () => ({
+  prestamosService: { obtenerPrestamoPorId: jest.fn(), simularEdicion: jest.fn(), actualizarPrestamo: jest.fn(),
+    simularCorreccionArticuloHistorico: jest.fn(), confirmarCorreccionArticuloHistorico: jest.fn(),
+    simularPlanAdministrativo: jest.fn(), confirmarPlanAdministrativo: jest.fn() },
+}))
+let rol = 'ADMIN'
+jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { rol } }) }))
 jest.mock('@/components/providers/NotificationProvider', () => ({
   useNotification: () => ({ showNotification: jest.fn() }),
 }))
@@ -30,8 +37,135 @@ const credito: Prestamo = {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  rol = 'COORDINADOR'
   obtener.mockResolvedValue(credito)
   guardar.mockResolvedValue(credito)
+})
+
+it.each(['ADMIN', 'SUPER_ADMINISTRADOR'])('corrige importes históricos desde el expediente como %s', async (rolActual) => {
+  rol = rolActual
+  obtener.mockResolvedValue({
+    ...credito, tipoPrestamo: 'ARTICULO', cargaHistoricaEn: '2026-10-10', cuotaInicial: 70000, precioVentaArticulo: 370000,
+    motivoBloqueoPlan: 'El crédito ya tiene pagos.',
+  })
+  const simularHistorico = jest.mocked(prestamosService.simularCorreccionArticuloHistorico)
+  const confirmarHistorico = jest.mocked(prestamosService.confirmarCorreccionArticuloHistorico)
+  const revision = {
+    huella: 'a'.repeat(64), estadoAnterior: 'EN_MORA', estadoNuevo: 'EN_MORA' as const,
+    plan: {
+      antes: { precio: 370000, inicial: 70000, monto: 300000, saldo: 270000, pagado: 30000 },
+      despues: { precio: 300000, inicial: 50000, monto: 250000, saldo: 230000, pagado: 20000 },
+      abonadoHistoricoAntes: 10000, abonadoHistoricoDespues: 0, pagosPosterioresConservados: 20000,
+      cambios: [{
+        antes: { id: 'cuota-1', numero: 1, monto: 300000, pagado: 30000, vence: '2026-08-08' },
+        despues: { id: 'cuota-1', numero: 1, monto: 250000, pagado: 20000, vence: '2026-08-08' },
+      }],
+    },
+  }
+  simularHistorico.mockResolvedValue(revision)
+  confirmarHistorico.mockResolvedValue(revision)
+  const refrescar = jest.fn()
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} onSuccess={refrescar} />)
+  fireEvent.change(await screen.findByLabelText('Precio pactado (COP)'), { target: { value: '300000' } })
+  expect(screen.getByRole('alert')).toHaveTextContent('Ingrese 0')
+  expect(simularHistorico).not.toHaveBeenCalled()
+
+  fireEvent.change(screen.getByRole('textbox', { name: 'Cuota inicial (COP)' }), { target: { value: '50000' } })
+  fireEvent.change(screen.getByLabelText(/Abonos anteriores/), { target: { value: '0' } })
+  fireEvent.change(screen.getByLabelText('Notas / observaciones'), { target: { value: 'Soporte cotejado' } })
+  expect(await screen.findByRole('row', { name: /Valor de cuota/ })).toHaveTextContent('250.000')
+  const resumen = within(screen.getByRole('region', { name: 'Resumen financiero' }))
+  expect(resumen.getByText(/^\$\s*70\.000$/)).toBeInTheDocument()
+  const botonConfirmar = screen.getByRole('button', { name: 'Guardar cambios' })
+  fireEvent.click(botonConfirmar)
+  expect(screen.getByRole('alert')).toHaveTextContent('motivo')
+  expect(confirmarHistorico).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Cotejo con la tarjeta física' } })
+  fireEvent.click(botonConfirmar)
+  await waitFor(() => expect(confirmarHistorico).toHaveBeenCalledWith(credito.id, {
+    precio: 300000, inicial: 50000, abonosPosterioresALaInicial: 0, version: 4,
+    huella: revision.huella, motivo: 'Cotejo con la tarjeta física', tipoCambio: 'CORRECCION', notas: 'Soporte cotejado',
+  }))
+  await waitFor(() => expect(refrescar).toHaveBeenCalledTimes(1))
+  expect(guardar).not.toHaveBeenCalled()
+})
+
+it('no ofrece al coordinador la corrección administrativa de cartera', async () => {
+  rol = 'COORDINADOR'
+  obtener.mockResolvedValue({ ...credito, tipoPrestamo: 'ARTICULO', cargaHistoricaEn: '2026-10-10' })
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  await screen.findByText('Crédito de artículo')
+  expect(screen.queryByLabelText(/Abonos anteriores/)).not.toBeInTheDocument()
+})
+
+it('conserva el primer cobro al simular solo la frecuencia histórica', async () => {
+  rol = 'ADMIN'
+  obtener.mockResolvedValue({ ...credito, cargaHistoricaEn: '2026-08-10' })
+  const simularPlan = jest.mocked(prestamosService.simularPlanAdministrativo)
+  simularPlan.mockRejectedValueOnce(new Error('Fin de prueba'))
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  fireEvent.click(await screen.findByRole('combobox', { name: 'Frecuencia de pago' }))
+  fireEvent.click(await screen.findByRole('option', { name: /Quincenal/i }))
+  await waitFor(() => expect(simularPlan).toHaveBeenCalledWith(credito.id, expect.objectContaining({
+    fechaPrimerCobro: '2026-08-08', frecuenciaPago: 'QUINCENAL', soloCalendario: true,
+  })))
+})
+
+it('permite corregir una cuota liquidada sin reactivar el crédito al abrir el editor', async () => {
+  rol = 'ADMIN'
+  obtener.mockResolvedValue({ ...credito, estado: 'PAGADO', saldoPendiente: 0,
+    cuotas: [{ ...credito.cuotas![0], id: 'cuota-1', montoPagado: 195000, estado: 'PAGADA' }] })
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  expect(await screen.findByText('Corregir la obligación de una cuota')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Reabrir crédito' })).toBeNull()
+  expect(prestamosService.confirmarPlanAdministrativo).not.toHaveBeenCalled()
+})
+
+it('permite administrar cuotas futuras de efectivo con pagos sin ofrecer una segunda acción de guardado', async () => {
+  rol = 'ADMIN'
+  obtener.mockResolvedValue({ ...credito, motivoBloqueoPlan: 'El crédito ya tiene pagos.', totalPagado: 195000 })
+  const proyeccion = { huella: 'a'.repeat(64), interesTotal: 243000, totalFinal: 1143000, saldoPendiente: 948000,
+    cuotasConservadas: 1, cuotaProyectada: 189600, plazoInteresMeses: 1.5,
+    cuotas: [{ numeroCuota: 1, fechaVencimiento: '2026-08-08', monto: 195000, montoCapital: 150000, montoInteres: 45000 }] }
+  jest.mocked(prestamosService.simularPlanAdministrativo).mockResolvedValue(proyeccion)
+  jest.mocked(prestamosService.confirmarPlanAdministrativo).mockResolvedValue(proyeccion)
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  const tasa = await screen.findByLabelText('Tasa mensual (%)')
+  expect(tasa).toBeEnabled()
+  fireEvent.change(tasa, { target: { value: '18' } })
+  const motivo = await screen.findByLabelText('Motivo del cambio')
+  fireEvent.change(motivo, { target: { value: 'Nuevo acuerdo con soporte' } })
+  fireEvent.click(screen.getByLabelText('Nuevo acuerdo'))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(prestamosService.confirmarPlanAdministrativo).toHaveBeenCalledWith(credito.id, {
+    tasaInteres: 18, version: 4, huella: proyeccion.huella, motivo: 'Nuevo acuerdo con soporte', tipoCambio: 'ACUERDO',
+  }))
+  expect(guardar).not.toHaveBeenCalled()
+})
+
+it('pide autorización expresa para el ajuste contable de capital', async () => {
+  rol = 'SUPER_ADMINISTRADOR'
+  obtener.mockResolvedValue({ ...credito, motivoBloqueoPlan: 'El crédito ya tiene pagos.', totalPagado: 195000 })
+  const plan = {
+    huella: 'b'.repeat(64), interesTotal: 270000, totalFinal: 1190000, saldoPendiente: 995000,
+    cuotaProyectada: 200000, plazoInteresMeses: 1.5, cuotasConservadas: 1,
+    ajusteCartera: { diferenciaCapital: 20000 },
+    cuotas: [{ numeroCuota: 1, fechaVencimiento: '2026-08-08', monto: 195000, montoCapital: 150000, montoInteres: 45000 }],
+  }
+  jest.mocked(prestamosService.simularPlanAdministrativo).mockResolvedValue(plan)
+  jest.mocked(prestamosService.confirmarPlanAdministrativo).mockResolvedValue(plan)
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  fireEvent.change(await screen.findByLabelText('Capital (COP)'), { target: { value: '920000' } })
+  const confirmacion = await screen.findByRole('checkbox', { name: /soportes justifican/ })
+  const guardarCambios = screen.getByRole('button', { name: 'Guardar cambios' })
+  expect(guardarCambios).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Cotejado con el desembolso' } })
+  fireEvent.click(confirmacion)
+  fireEvent.click(guardarCambios)
+  await waitFor(() => expect(prestamosService.confirmarPlanAdministrativo).toHaveBeenCalledWith(credito.id, {
+    monto: 920000, version: 4, huella: plan.huella, motivo: 'Cotejado con el desembolso',
+    tipoCambio: 'CORRECCION', autorizaAjusteCartera: true,
+  }))
 })
 
 it('muestra primero los importes registrados y conserva la mora al simular y guardar', async () => {
@@ -128,11 +262,12 @@ it('ofrece solo los dos tipos vigentes y no cambia uno histórico al guardar las
 })
 
 it('permite cambiar notas sin proyectar ni modificar las condiciones de un crédito con pagos', async () => {
+  rol = 'ADMIN'
   obtener.mockResolvedValue({ ...credito, motivoBloqueoPlan: 'El crédito ya tiene pagos. Solo se pueden editar las observaciones.' })
   render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
 
-  await screen.findByText(/El crédito ya tiene pagos/)
-  expect(screen.getByLabelText('Capital (COP)')).toBeDisabled()
+  await screen.findByText(/El ajuste del plan conserva/)
+  expect(screen.getByLabelText('Capital (COP)')).toBeEnabled()
   const notas = screen.getByLabelText('Notas / observaciones')
   expect(notas).toBeEnabled()
   fireEvent.change(notas, { target: { value: 'Visita realizada' } })

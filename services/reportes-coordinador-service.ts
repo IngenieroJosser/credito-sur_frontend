@@ -15,7 +15,12 @@ export interface RoutePerformance {
   cobradorId: string;
   meta: number;
   recaudado: number;
-  eficiencia: number;
+  /**
+   * El porcentaje de cumplimiento, o `null` si no es aplicable porque la meta
+   * del periodo era cero. Llega SIN redondear y SIN techo: se escribe con
+   * `textoDeEficiencia` de `lib/eficiencia-de-recaudo`.
+   */
+  eficiencia: number | null;
   nuevosPrestamos: number;
   nuevosClientes: number;
   montoNuevosPrestamos: number;
@@ -24,10 +29,10 @@ export interface RoutePerformance {
 export interface OperationalReportResponse {
   totalRecaudo: number;
   totalMeta: number;
-  porcentajeGlobal: number;
+  porcentajeGlobal: number | null;
   totalPrestamosNuevos: number;
   totalAfiliaciones: number;
-  efectividadPromedio: number;
+  efectividadPromedio: number | null;
   totalMontoPrestamosNuevos: number;
   rendimientoRutas: RoutePerformance[];
   periodo: string;

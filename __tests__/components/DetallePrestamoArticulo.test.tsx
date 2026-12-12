@@ -1,0 +1,69 @@
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react'
+import DetallePrestamo, { type PrestamoDetalle } from '@/components/prestamos/DetallePrestamo'
+
+import { prestamosService } from '@/services/prestamos-service'
+jest.mock('@/services/prestamos-service', () => ({
+  prestamosService: { reversarCargoProrroga: jest.fn() },
+}))
+jest.mock('@/components/cliente/ClientePortalModal', () => ({ __esModule: true, default: () => null }))
+jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { rol: 'ADMIN' } }) }))
+jest.mock('@/components/providers/NotificationProvider', () => ({
+  useNotification: () => ({ showNotification: jest.fn() }),
+}))
+
+const credito: PrestamoDetalle = {
+  id: 'credito-fixture', clienteId: 'cliente-fixture', clienteNombre: 'Cliente de prueba', clienteDni: '123',
+  tipoPrestamo: 'ARTICULO', estado: 'ACTIVO', fechaInicio: '2026-12-10', fechaVencimiento: '2027-07-23',
+  duracion: '8 meses', frecuencia: 'QUINCENAL', tasaInteres: 0, interesTotal: 0,
+  montoPrestamo: 1440000, montoTotal: 1440000, precioVentaArticulo: 1680000, cuotaInicial: 240000,
+  totalPagado: 90000, saldoPendiente: 1350000, cuotas: [],
+}
+
+test('respeta la prórroga y exige motivo para reversar su cargo sin mover el vencimiento', async () => {
+  const actualizar = jest.fn()
+  const reversar = jest.mocked(prestamosService.reversarCargoProrroga)
+  reversar.mockResolvedValue({ montoReversado: 5000 })
+  render(<DetallePrestamo onCorregirCuota={actualizar} prestamo={{ ...credito, cuotas: [{
+    numero: 1, id: 'cuota', fecha: '2020-01-10', fechaVencimientoProrroga: '2099-01-10',
+    monto: 95000, montoPagado: 0, estado: 'PRORROGADA', extensionId: 'prorroga', cargoProrroga: 5000,
+  }] }} />)
+  expect(screen.queryByText(/Cuota vencida desde/i)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Reversar cargo' }))
+  const confirmar = screen.getByRole('button', { name: 'Confirmar reversión' })
+  expect(confirmar).toBeDisabled()
+  fireEvent.change(screen.getByRole('textbox', { name: /Motivo de la reversión/ }), {
+    target: { value: 'Cargo registrado por error' },
+  })
+  fireEvent.click(confirmar)
+  await waitFor(() => expect(actualizar).toHaveBeenCalledTimes(1))
+  expect(reversar).toHaveBeenCalledWith(credito.id, 'prorroga', 'Cargo registrado por error')
+})
+
+test('identifica precio, inicial, total a financiar y abonos sin descontar la inicial dos veces', () => {
+  render(<DetallePrestamo prestamo={credito} />)
+  const resumen = within(screen.getByRole('region', { name: 'Resumen de la Cuenta' }))
+  expect(resumen.getAllByRole('term').map(n => n.textContent)).toEqual([
+    'Valor del artículo', 'Cuota inicial', 'A financiar', 'Interés total',
+    'Total de la obligación financiada', 'Abonado a la fecha', 'Saldo pendiente',
+  ])
+  expect(resumen.getAllByRole('definition').map(n => n.textContent?.replace(/\s/g, ''))).toEqual([
+    '$1.680.000', '$240.000', '$1.440.000', '$0', '$1.440.000', '$90.000', '$1.350.000',
+  ])
+})
+
+test('no usa un capital histórico discrepante para reconstruir el precio pactado', () => {
+  render(<DetallePrestamo prestamo={{ ...credito, montoPrestamo: 1680000 }} />)
+  const resumen = within(screen.getByRole('region', { name: 'Resumen de la Cuenta' }))
+  expect(resumen.getAllByRole('definition')[0]).toHaveTextContent('1.680.000')
+  expect(resumen.getAllByRole('definition')[2]).toHaveTextContent('1.440.000')
+  expect(resumen.getByText(/no coincide con el capital registrado/i)).toBeInTheDocument()
+})
+
+test('un expediente antiguo sin precio pactado distingue lo desconocido de un cero', () => {
+  render(<DetallePrestamo prestamo={{ ...credito, precioVentaArticulo: null, totalPagado: undefined }} />)
+  const valores = within(screen.getByRole('region', { name: 'Resumen de la Cuenta' })).getAllByRole('definition')
+  expect(valores[0]).toHaveTextContent('—')
+  expect(valores[2]).toHaveTextContent('—')
+  expect(valores[5]).toHaveTextContent('—')
+  expect(valores[6]).toHaveTextContent('1.350.000')
+})

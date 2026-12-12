@@ -43,7 +43,12 @@ import type { DailyVisitsResponse } from '@/services/rutas-service'
  * - proximaCuota
  */
 
-import { getPagoBogotaDateKey } from '@/lib/rutas-core'
+import {
+  clasificarCumplimientoDeLaObligacion,
+  estadoDeVisitaSegunCumplimiento,
+  getPagoBogotaDateKey,
+  type CumplimientoDeLaObligacion,
+} from '@/lib/rutas-core'
 import { mapFrecuenciaToPeriodo, type VisitaRuta, type EstadoVisita } from '@/lib/types/cobranza'
 import { resolveRiesgoObligacion, resolveMontoVencidoAcumulado } from './riesgo-obligacion'
 import { resolveNivelRiesgoVisita } from './resolve-riesgo-visita'
@@ -159,7 +164,6 @@ export const mapDailyVisitsResponseToVisitas = ({
       proximaCuota?.fechaVencimientoProrroga ||
       proximaCuota?.fechaVencimiento ||
       fechaOperativa
-    const estadoGestion = String(row?.estadoGestion || p?.estadoGestion || '').toUpperCase()
     const estadoCuota = String(cuotaObjetivo?.estadoActual || cuotaObjetivo?.estado || proximaCuota?.estado || '').toUpperCase()
 
     // Detectar señales de mora operativa
@@ -184,6 +188,7 @@ export const mapDailyVisitsResponseToVisitas = ({
 
     // En modo HISTORICO, usar estado histórico si existe
     let estadoCalculado: EstadoVisita
+    let cumplimiento: CumplimientoDeLaObligacion = 'sin_recaudo'
     if (esHistorico && estadoHistorico) {
       const estadoStr = String(estadoHistorico).toUpperCase()
       if (estadoStr === 'PAGADO' || estadoStr === 'PAGO_REGISTRADO' || estadoStr === 'PAGADA') {
@@ -195,13 +200,35 @@ export const mapDailyVisitsResponseToVisitas = ({
       } else {
         estadoCalculado = 'pendiente'
       }
+      if (estadoCalculado === 'pagado') cumplimiento = 'completo'
+      else if (Number(recaudadoDelDia) > 0) cumplimiento = 'parcial'
     } else {
-      estadoCalculado =
-        recaudadoDelDia > 0 || estadoGestion === 'PAGO_REGISTRADO' || estadoCuota === 'PAGADA'
-          ? 'pagado'
-          : hayMoraOperativa
-            ? 'en_mora'
-            : 'pendiente'
+      /*
+       * Un abono parcial es gestión con recaudo, NO cumplimiento de la cuota.
+       *
+       * Aquí ponía `'pagado'` con cualquier recaudo: un abono de $5.000 sobre
+       * una cuota de $36.000 dejaba al cliente «pagado» en las tablas de
+       * administrador, coordinador y supervisor —y con saldo 0, más abajo—
+       * mientras el cobrador lo veía pendiente. La regla es la compartida; lo
+       * nuevo es que «no cumplida» ya no significa «sin gestión».
+       *
+       * `PAGO_REGISTRADO` tampoco cierra por sí solo: dice que hubo un pago,
+       * no que cubriera la cuota. Lo que cierra es el importe.
+       */
+      cumplimiento = clasificarCumplimientoDeLaObligacion({
+        // El saldo se pasa EN CRUDO, sin `|| 0`: un crédito que no trae saldo
+        // no es un crédito liquidado, y la regla distingue las dos cosas.
+        saldoTotal: p?.saldoPendiente,
+        recaudadoHoy: recaudadoDelDia,
+        montoCuotaExigible: montoCuota,
+        saldoPendienteDeLaCuota: montoMetaPendiente,
+        cubiertaPorPagoJornada: cuotaObjetivo?.cubiertaPorPagoJornada,
+        estadoCuota,
+      })
+      estadoCalculado = estadoDeVisitaSegunCumplimiento({
+        cumplimiento,
+        hayMora: hayMoraOperativa,
+      })
     }
 
     const tipoPrestamo = normalizarTipoCredito(p?.tipoPrestamo, p?.tipo)
@@ -278,7 +305,13 @@ export const mapDailyVisitsResponseToVisitas = ({
         Number(row?.cuotasVencidas ?? cuotaObjetivo?.cuotasVencidas ?? 0),
         estadoCalculado === 'en_mora' ? 1 : 0,
       ),
-      saldoTotal: estadoCalculado === 'pagado' ? 0 : Number(p?.saldoPendiente || 0),
+      /*
+       * El saldo solo se pinta en 0 cuando la obligación está CUMPLIDA.
+       *
+       * Con la regla vieja un abono parcial ponía aquí un 0, y «$ 0» se lee
+       * como «no debe nada» (lo vigila `__tests__/cero-no-miente.test.ts`).
+       */
+      saldoTotal: cumplimiento === 'completo' ? 0 : Number(p?.saldoPendiente || 0),
       estado: estadoCalculado,
       estadoVisita: row?.estadoVisita || p?.estadoVisita || visita?.estadoVisita || undefined,
       notasVisita: row?.notasVisita || p?.notasVisita || visita?.notasVisita || undefined,

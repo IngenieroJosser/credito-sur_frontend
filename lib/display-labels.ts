@@ -234,6 +234,50 @@ export function puntoDeRiesgoSegunValor(valor?: string | null) {
 }
 
 /**
+ * Los cinco niveles de mora en orden, de menos a mas grave.
+ *
+ * Existe para que la leyenda no vuelva a escribirlos a mano: estaban en dos
+ * pantallas --la del cobrador y la del supervisor-- con las cinco etiquetas y
+ * los cinco colores repetidos linea por linea.
+ */
+export const NIVELES_DE_MORA = [
+  'minimo',
+  'leve',
+  'precaucion',
+  'moderado',
+  'critico',
+] as const;
+
+/**
+ * El CHIP de la leyenda: el mismo nivel, con el fondo claro y el borde tenue
+ * que usa la leyenda de la ruta.
+ *
+ * No sale de `PALETA` porque es otro tratamiento --tinte 50 y borde 500/20, no
+ * el 100/800/200 del distintivo-- y PALETA no lo expresa. Esta aqui, y no en la
+ * leyenda, porque este archivo es el unico sitio con permiso para decidir que
+ * tono le toca a cada nivel; un mapa local lo cazaria
+ * `el-riesgo-se-pinta-en-un-solo-sitio`, y con razon.
+ *
+ * Los valores son los que ya tenia la leyenda, sin cambiar un tono.
+ */
+export function chipDeLeyendaDeMora(nivel?: string | null) {
+  switch (String(nivel ?? '').toLowerCase()) {
+    case 'minimo':
+      return 'bg-emerald-50 border-emerald-500/20';
+    case 'leve':
+      return 'bg-blue-50 border-blue-500/20';
+    case 'precaucion':
+      return 'bg-yellow-50 border-yellow-500/20';
+    case 'moderado':
+      return 'bg-amber-50 border-amber-500/20';
+    case 'critico':
+      return 'bg-rose-50 border-rose-500/20';
+    default:
+      return 'bg-slate-50 border-slate-500/20';
+  }
+}
+
+/**
  * El BORDE de una tarjeta del mismo nivel, para las fichas de la ruta.
  *
  * Es un borde solido de un tono, no el distintivo, asi que no puede salir de

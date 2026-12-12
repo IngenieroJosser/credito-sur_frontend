@@ -1,13 +1,24 @@
 import React from 'react'
 import { AlertTriangle, CheckCircle, ChevronRight } from 'lucide-react'
 import { ImpactoCaja } from '@/types/importaciones'
+import { formatCurrency } from '@/lib/utils'
 
-const pesos = (valor: number) =>
-  valor.toLocaleString('es-CO', {
-    style: 'currency',
-    currency: 'COP',
-    maximumFractionDigits: 0,
-  })
+/*
+ * El dinero se escribe con el formateador canonico. Esta pantalla tenia su
+ * propia copia, y divergia en cinco casos —medido el 09-12-2026—, dos de ellos
+ * errores de dinero en una previsualizacion de impacto en CAJA:
+ *
+ *   valor      copia propia    canonico
+ *   -0,4       -$ 0            $ 0
+ *   1.000,6    $ 1.001         $ 1.000
+ *   999.999,5  $ 1.000.000     $ 999.999
+ *   NaN        $ NaN           $ 0
+ *   Infinity   $ ∞             $ 0
+ *
+ * La copia redondeaba donde el canonico TRUNCA (`Math.trunc`), asi que se
+ * inventaba un peso, y no tenia la guarda del cero negativo.
+ */
+const pesos = (valor: number) => formatCurrency(valor)
 
 /**
  * Le dice al usuario, antes de confirmar, qué va a mover esta importación y

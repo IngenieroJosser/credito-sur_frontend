@@ -8,6 +8,46 @@ import { toBogotaDateTimeOffsetIso } from '@/lib/rutas-core'
 import type { PrestamoDelListado } from '@/types/domain'
 import type { PrestamoCreado } from '@/lib/creditos/prestamo-creado'
 
+export interface CondicionesArticuloHistorico {
+  precio: number
+  inicial: number
+  abonosPosterioresALaInicial: number
+  notas?: string
+  calendario?: Pick<CambiosPlanAdministrativo, 'plazoMeses' | 'cantidadCuotas' | 'frecuenciaPago' | 'fechaInicio' | 'fechaPrimerCobro' | 'fechaSiguienteCuota'>
+  version?: number
+}
+
+interface ImportesArticuloHistorico {
+  precio: number | null
+  inicial: number
+  monto: number
+  saldo: number
+  pagado: number
+}
+
+interface CuotaArticuloHistorico {
+  id: string
+  numero: number
+  monto: number
+  pagado: number
+  vence: string
+}
+
+export interface RevisionArticuloHistorico {
+  huella: string
+  estadoAnterior: string
+  estadoNuevo: EstadoPrestamo
+  propuestaCalendario?: { conservadas: number; futuras: CuotaSimuladaEdicion[] } | null
+  plan: {
+    antes: ImportesArticuloHistorico
+    despues: ImportesArticuloHistorico
+    abonadoHistoricoAntes: number
+    abonadoHistoricoDespues: number
+    pagosPosterioresConservados: number
+    cambios: { antes: CuotaArticuloHistorico; despues: CuotaArticuloHistorico }[]
+  }
+}
+
 const generarIdempotencyKey = (prefix: string) => {
   const random =
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -30,7 +70,17 @@ export interface Cuota {
   estado: EstadoCuota
   montoPagado: number
   fechaPago: string | null
+  extensionId?: string | null
+  cargoProrroga?: number
   fechaVencimientoProrroga: string | null
+  /** Gestión de ruta de esa fecha: la trae `GET /loans/:id/cuotas`. */
+  estadoVisita?: string | null
+  notasVisita?: string | null
+  fechaVisita?: string | null
+  rutaVisita?: { id: string; nombre: string; codigo?: string | null } | null
+  cobradorVisita?: string | null
+  /** Quien registro la gestion; puede ser oficina/supervisor, no el cobrador. */
+  registradoPorVisita?: string | null
   creadoEn: string
   actualizadoEn: string
 }
@@ -106,14 +156,96 @@ export interface CambiosPrestamo {
 }
 
 export type CuotaSimuladaEdicion = Pick<Cuota, 'numeroCuota' | 'fechaVencimiento' | 'monto' | 'montoCapital' | 'montoInteres'>
+  & Partial<Pick<Cuota, 'montoPagado' | 'fechaVencimientoProrroga'>>
 
 export interface SimulacionEdicionPrestamo {
+  devolucion?: { cajaId: string; nombre: string } | null
   interesTotal: number
   totalFinal: number
   cuotaProyectada: number | null
   plazoInteresMeses: number | null
   cuotas: CuotaSimuladaEdicion[]
+  huella?: string
+  cuotasConservadas?: number
+  saldoPendiente?: number
+  pagado?: number
+  abonosHistoricos?: number
+  pagosPosteriores?: number
+  estadoPropuesto?: EstadoPrestamo
+  ajusteCartera?: { diferenciaCapital: number } | null
+  ajusteVenta?: {
+    precioAnterior: number
+    precioNuevo: number
+    inicialAnterior: number
+    inicialNueva: number
+  } | null
+  cambioArticulo?: {
+    productoAnteriorId: string | null
+    productoNuevoId: string
+    nombreAnterior: string | null
+    nombreNuevo: string
+    unidades: number
+    costoAnterior: number
+    costoNuevo: number
+  } | null
+  ajusteCorreccion?: {
+    tipo: 'EFECTIVO' | 'ARTICULO'
+    diferenciaCapital: number
+    precioAnterior: number | null
+    precioNuevo: number | null
+  } | null
+  correccionesCuotas?: Array<{
+    cuotaId: string
+    numeroCuota: number
+    antes: { monto: number; montoCapital: number; montoInteres: number; montoInteresMora: number; montoPagado: number }
+    despues: { monto: number; montoCapital: number; montoInteres: number; montoInteresMora: number; montoPagado: number }
+  }>
+  excedente?: {
+    total: number
+    tratamiento: 'VENCIDAS' | 'CAPITAL' | 'SALDO_FAVOR' | 'DEVOLUCION' | null
+    aplicaciones: Array<{
+      origenCuotaId: string
+      numeroCuota: number
+      monto: number
+      montoCapital: number
+      montoInteres: number
+      montoInteresMora: number
+      tratamiento: string
+    }>
+    remanentes: Array<{
+      origenCuotaId: string
+      numeroCuota: number
+      monto: number
+      montoCapital: number
+      montoInteres: number
+      montoInteresMora: number
+    }>
+    interesCondonadoAdicional: number
+    saldoAFavor: number
+  } | null
 }
+
+export interface CorreccionCuotaObligacion {
+  cuotaId: string
+  montoCapital: number
+  montoInteres: number
+  montoInteresMora?: number
+}
+
+export type TratamientoExcedente = 'VENCIDAS' | 'CAPITAL' | 'SALDO_FAVOR' | 'DEVOLUCION'
+
+export interface CambiosPlanAdministrativo extends CambiosPrestamo {
+  precioPactado?: string
+  productoId?: string
+  fechaPrimerCobro?: string
+  fechaSiguienteCuota?: string
+  correccionesCuotas?: CorreccionCuotaObligacion[]
+  tratamientoExcedente?: TratamientoExcedente
+  /** Solo créditos de carga histórica: reescribe únicamente los vencimientos. */
+  soloCalendario?: boolean
+}
+
+export type TipoCambioPlan = 'CORRECCION' | 'ACUERDO'
 
 export interface FiltrosPrestamos {
   estado?: string
@@ -133,6 +265,12 @@ export interface FiltrosPrestamos {
    * la oficina.
    */
   clienteId?: string
+  /**
+   * Frecuencia de pago del crédito: `DIARIO` | `SEMANAL` | `QUINCENAL` |
+   * `MENSUAL`. Se resuelve en el backend sobre el campo del préstamo, así que
+   * el listado, la paginación y el total salen del mismo criterio.
+   */
+  frecuencia?: string
 }
 
 export interface EstadisticasPrestamos {
@@ -228,6 +366,7 @@ export const prestamosService = {
     if (filtros?.page) params.append('page', filtros.page.toString())
     if (filtros?.limit) params.append('limit', filtros.limit.toString())
     if (filtros?.clienteId) params.append('clienteId', filtros.clienteId)
+    if (filtros?.frecuencia) params.append('frecuencia', filtros.frecuencia)
     // Exclusiones: cada estado se envía como parámetro repetido al backend
     if (filtros?.excluirEstados?.length) {
       filtros.excluirEstados.forEach((e) => params.append('excluirEstado', e))
@@ -253,18 +392,26 @@ export const prestamosService = {
   /**
    * Restaurar un préstamo eliminado
    */
-  async restaurarPrestamo(id: string): Promise<Prestamo> {
+  async restaurarPrestamo(id: string, motivo?: string): Promise<Prestamo> {
     return conRespaldoOffline(
-      () => apiRequest<Prestamo>('PATCH', `/loans/${id}/restore`, {}),
+      () => apiRequest<Prestamo>('PATCH', `/loans/${id}/restore`, { motivo }),
       {
         type: 'prestamo_restaurar',
         endpoint: `/loans/${id}/restore`,
         method: 'PATCH',
-        data: {},
+        data: { motivo },
         description: `Restaurar préstamo ${id}`,
       },
       { id } as Prestamo,
     )
+  },
+
+  /**
+   * Reabrir un crédito cerrado (pagado o incumplido) para corregirlo.
+   * Operación administrativa en línea: no se encola offline.
+   */
+  async reabrirCreditoCerrado(id: string, motivo: string): Promise<unknown> {
+    return apiRequest('PATCH', `/loans/${id}/reabrir-cerrado`, { motivo })
   },
 
   /**
@@ -402,6 +549,40 @@ export const prestamosService = {
 
   async simularEdicion(id: string, cambios: CambiosPrestamo): Promise<SimulacionEdicionPrestamo> {
     return apiRequest('POST', `/loans/${id}/simular-edicion`, cambios)
+  },
+
+  async simularCorreccionArticuloHistorico(id: string, datos: CondicionesArticuloHistorico): Promise<RevisionArticuloHistorico> {
+    return apiRequest('POST', `/loans/${id}/correccion-articulo-historico/simular`, datos)
+  },
+
+  async confirmarCorreccionArticuloHistorico(
+    id: string, datos: CondicionesArticuloHistorico & { motivo: string; huella: string; tipoCambio?: 'CORRECCION' },
+  ): Promise<RevisionArticuloHistorico> {
+    return apiRequest('PATCH', `/loans/${id}/correccion-articulo-historico`, datos)
+  },
+
+  async reversarCargoProrroga(id: string, extensionId: string, motivo: string): Promise<{ montoReversado: number }> {
+    return apiRequest('POST', `/loans/${id}/prorrogas/${extensionId}/reversar-cargo`, { motivo })
+  },
+
+  async corregirFechaCuota(
+    prestamoId: string,
+    cuotaId: string,
+    datos: { nuevaFechaVencimiento?: string; nuevaFechaPago?: string; motivo: string },
+  ): Promise<{ cuota: Cuota; estadoPrestamo: string }> {
+    return apiRequest('PATCH', `/loans/${prestamoId}/cuotas/${cuotaId}`, datos)
+  },
+
+  async simularPlanAdministrativo(id: string, datos: CambiosPlanAdministrativo): Promise<SimulacionEdicionPrestamo> {
+    return apiRequest('POST', `/loans/${id}/plan-administrativo/simular`, datos)
+  },
+
+  async confirmarPlanAdministrativo(
+    id: string, datos: CambiosPlanAdministrativo & {
+      motivo: string; huella: string; tipoCambio: TipoCambioPlan; autorizaAjusteCartera?: boolean
+    },
+  ): Promise<SimulacionEdicionPrestamo> {
+    return apiRequest('PATCH', `/loans/${id}/plan-administrativo`, datos)
   },
 
   /**

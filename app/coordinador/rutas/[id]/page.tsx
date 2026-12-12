@@ -4,6 +4,7 @@ import {
   nivelMoraLabel,
 } from '@/lib/display-labels'
 import { formatFechaBogota } from '@/lib/format-date'
+import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
 import { datosParaRegistro, mensajeDeError } from '@/lib/mensaje-de-error'
 
 import { clienteComoObjeto } from '@/types/obligacion-jornada'
@@ -76,6 +77,7 @@ import {
   shouldIncludeVisitaInRutaHoyKpis,
   debeMostrarseEnListaDeRuta,
   prorrogaActivaEnVisita,
+  shouldMarkVisitaAsPagado,
 } from '@/lib/rutas-core'
 import { useHoyBogota } from '@/hooks/use-hoy-bogota'
 import {
@@ -607,21 +609,17 @@ const LegacyDetalleRutaPage = () => {
         // El tipo se DERIVA del valor que recibe (`withRecaudo`, justo arriba), para que
         // no haya una segunda declaracion que se separe de la primera.
         const ajustarEstadoConPago = (v: (typeof withRecaudo)[number]): EstadoVisita => {
-          if (Number(v.saldoTotal || 0) <= 0) return 'pagado'
-
-          const saldoHoy = Number(v.recaudadoDelDia || 0)
-
-          const cuota = Number(v.montoCuotaPendiente ?? v.montoCuota ?? 0)
-
-          if (saldoHoy >= cuota - 1 && saldoHoy > 0) return 'pagado'
-
-          const proximaC = v.proximaVisita
-            ? v.proximaVisita.includes('T')
-              ? v.proximaVisita.split('T')[0]
-              : v.proximaVisita
-            : ''
-
-          if (proximaC === hoyStr && saldoHoy >= cuota - 1) return 'pagado'
+          // Decide la regla compartida, sin la tolerancia de un peso que tenia
+          // esta pantalla en dos sitios: con una cuota de 50.000, aplicar 49.999
+          // la dejaba en PAGADO mientras el cobrador la veia PENDIENTE.
+          // Decision de 1208fe63, extendida aqui.
+          const pagada = shouldMarkVisitaAsPagado({
+            saldoTotal: v.saldoTotal,
+            recaudadoHoy: v.recaudadoDelDia,
+            montoCuotaExigible: v.montoCuotaPendiente ?? v.montoCuota,
+            estadoActual: v.estado,
+          })
+          if (pagada) return 'pagado'
 
           return v.estado
         }
@@ -692,7 +690,9 @@ const LegacyDetalleRutaPage = () => {
 
             pendienteDelDia: statsRutaHoy.pendiente,
 
-            avanceDiario: progresoAvance > 100 ? 100 : progresoAvance,
+            // Sin techo (ver `lib/eficiencia-de-recaudo`): recortar aqui
+            // hacia que una ruta por encima de su meta se viera cumplida justa.
+            avanceDiario: progresoAvance,
           },
         })
 
@@ -917,8 +917,12 @@ const LegacyDetalleRutaPage = () => {
 
           if (
             proximaCuota?.estado === 'PAGADA' ||
-            (recDia > 0 && recDia >= montoCuota - 1) ||
-            saldoTotal <= 0
+            shouldMarkVisitaAsPagado({
+              saldoTotal,
+              recaudadoHoy: recDia,
+              montoCuotaExigible: montoCuota,
+              estadoActual: estado,
+            })
           ) {
             estado = 'pagado'
           } else if (proximaCuota?.estado === 'VENCIDA') {
@@ -1042,8 +1046,13 @@ const LegacyDetalleRutaPage = () => {
 
           gastos: Number(saldo?.gastosDelDia ?? 0),
 
-          efectividad:
-            esperado > 0 ? Math.round((recaudoDia / esperado) * 100) : recaudoDia > 0 ? 100 : 0,
+          // Ni redondeo a entero ni 100 inventado sin meta: esta cifra la
+          // imprime el modal de cierre de ruta, que decia «Efectividad 100 %»
+          // en verde donde la meta era cero.
+          // El campo del historial esta tipado `number` y lo lee media docena
+          // de sitios; el 0 se queda ahi y quien SI tiene la meta delante
+          // —el modal de cierre— escribe «Sin meta» en vez de un porcentaje.
+          efectividad: redondearUnDecimal(eficienciaDeLaJornada({ recaudo: recaudoDia, meta: esperado })) ?? 0,
 
           visitados: todasVisitas.filter(
             (v) => (v.recaudadoDelDia || 0) > 0 || v.estado === 'pagado',

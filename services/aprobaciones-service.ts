@@ -36,6 +36,10 @@ export interface Aprobacion {
     apellidos: string
     rol: string
   }
+  /** Solo en la bandeja de revisión final: false cuando el rechazo ya revirtió
+   *  el efecto y la solicitud no puede volver a pendiente. */
+  restaurable?: boolean
+  motivoNoRestaurable?: string | null
 }
 
 export interface PendingResponse {

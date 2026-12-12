@@ -26,6 +26,18 @@ export type { NivelRiesgo, EstadoAprobacion }
  * comprobar. Las dos notas de arriba (sobre `cuotas` y `detalles`) siguen valiendo: van
  * opcionales justamente porque esa consulta no las trae.
  */
+export type SituacionFinancieraCliente = {
+  saldoPendiente: number
+  saldoVencido: number
+  saldoNoVencido: number
+  interesesMora: number
+  cuotasVencidasPendientes: number
+  cuotasPagadasConRetraso: number
+  diasAtraso: number
+  vencimientoPendienteMasAntiguo: string | null
+  nivelRiesgoPorDias: NivelRiesgo
+}
+
 export type PrestamoDeCliente = {
   id: string
   tipoPrestamo: string
@@ -36,6 +48,8 @@ export type PrestamoDeCliente = {
   saldoPendiente: number | string
   totalPagado: number | string
   interesTotal: number | string
+  interesCondonado?: number | string | null
+  situacionFinanciera?: SituacionFinancieraCliente
   interesMoraPagado: number | string
   tasaInteres: number | string
   cantidadCuotas: number
@@ -78,6 +92,7 @@ export interface Cliente {
   referencia2Nombre: string | null
   referencia2Telefono: string | null
   nivelRiesgo: NivelRiesgo
+  situacionFinanciera?: SituacionFinancieraCliente
   puntaje: number
   enListaNegra: boolean
   estadoAprobacion: EstadoAprobacion
@@ -299,6 +314,13 @@ export interface FiltrosClientes {
    * sobre el scope completo.
    */
   bandaMora?: string
+  /**
+   * Frecuencia de pago de sus créditos: `DIARIO` | `SEMANAL` | `QUINCENAL` |
+   * `MENSUAL`. Se resuelve en el backend con un `prestamos.some`, así que un
+   * cliente con varios créditos aparece una sola vez cuando al menos uno
+   * coincide, y los conteos y la paginación quedan coherentes.
+   */
+  frecuencia?: string
 }
 
 /**
@@ -365,6 +387,7 @@ export const clientesService = {
     if (filtros?.search) params.append('search', filtros.search)
     if (filtros?.forCredit) params.append('forCredit', 'true')
     if (filtros?.bandaMora) params.append('bandaMora', filtros.bandaMora)
+    if (filtros?.frecuencia) params.append('frecuencia', filtros.frecuencia)
     params.append('limit', String(filtros?.limit ?? 100))
     if (filtros?.page && filtros.page > 1) params.append('page', String(filtros.page))
 

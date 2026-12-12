@@ -95,6 +95,15 @@ describe('buildCrearPrestamoPayload', () => {
     expect(payload.plazoMeses).toBeGreaterThan(0);
   });
 
+  it('envía la fecha efectiva seleccionada para la venta de contado', () => {
+    const fechaInicio = '2026-12-01T13:10:00-05:00'
+    const venta = buildVentaContadoPayload({
+      creditType: 'articulo', clienteCreditoId: 'cliente-1', articuloId: 'producto-1',
+      monto: 100000, ventaContado: true, fechaInicio,
+    }, 'vendedor-1')
+    expect(venta.fechaEfectiva).toBe(fechaInicio)
+  })
+
   it('construye venta contado sin campos de préstamo ni cuota', () => {
     const payload = buildVentaContadoPayload(
       {

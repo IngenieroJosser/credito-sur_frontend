@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { sinComentarios } from '@/lib/testing/sin-comentarios'
+import { paginaSoloRedirigeEnServidor } from '@/lib/testing/redireccion-de-pagina'
 
 /**
  * Que cada pantalla tenga un nombre, y que se pueda leer.
@@ -105,7 +106,7 @@ function enLaCadena(
 
 /** Una página retirada no pinta nada, así que no necesita nombre. */
 function soloRedirige(archivo: string): boolean {
-  return (
+  return paginaSoloRedirigeEnServidor(archivo) || (
     enLaCadena(archivo, /router\.(?:replace|push)\(/) &&
     enLaCadena(archivo, /return null/)
   )

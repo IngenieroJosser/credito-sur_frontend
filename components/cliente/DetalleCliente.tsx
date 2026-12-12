@@ -27,6 +27,7 @@ import { formatCurrency, resolveMediaUrl } from "@/lib/utils";
 import DetallePrestamoModal from "@/components/prestamos/DetallePrestamoModal";
 import PagoDetalleModal from "@/components/dashboards/shared/PagoDetalleModal";
 import type { ArchivoMultimediaPago } from '@/services/pagos-service';
+import type { SituacionFinancieraCliente } from '@/services/clientes-service';
 import Tooltip from '@/components/ui/Tooltip';
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
@@ -63,6 +64,7 @@ export interface Cliente {
   referencia2Nombre?: string | null;
   referencia2Telefono?: string | null;
   nivelRiesgo: NivelRiesgo;
+  situacionFinanciera?: SituacionFinancieraCliente;
   puntaje: number;
   enListaNegra: boolean;
   estadoAprobacion: EstadoAprobacion;
@@ -90,7 +92,10 @@ export interface Prestamo {
   estado: EstadoPrestamo;
   tasaInteres: number;
   diasMora?: number;
-  moraAcumulada?: number;
+  /** Lo que ya venció y sigue sin pagarse: la deuda exigible del crédito. */
+  saldoVencido?: number;
+  /** La parte de `saldoVencido` que corresponde a intereses moratorios. */
+  interesesMora?: number;
   cuotasVencidas?: number;
   icono: React.ReactNode;
   categoria: string;
@@ -125,6 +130,13 @@ export interface Comentario {
   contenido: string;
   tipo: "observacion" | "llamada" | "visita" | "incidencia";
   avatarColor: string;
+}
+
+function textoCuotasVencidasPendientes(total: number | null): string {
+  if (total === null) return 'Vencimientos no disponibles'
+  if (total === 1) return '1 cuota vencida pendiente'
+  if (total > 1) return `${total} cuotas vencidas pendientes`
+  return 'Sin cuotas vencidas pendientes'
 }
 
 interface ClienteDetalleProps {
@@ -227,14 +239,20 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
     const prestamosEnMora = prestamos.filter((p) =>
       esPrestamoEnMora(p.estado),
     ).length;
-    const totalMoraInteres = prestamos.reduce(
-      (sum, p) => sum + (p.moraAcumulada || 0),
+    const situacion = cliente.situacionFinanciera;
+    const conDetalle = prestamos.length > 0 && prestamos.every(p => p.saldoVencido != null);
+    const totalSaldoVencido = situacion?.saldoVencido ?? (conDetalle ? prestamos.reduce(
+      (sum, p) => sum + (p.saldoVencido || 0),
       0,
-    );
-    const totalCuotasVencidas = prestamos.reduce(
+    ) : null);
+    const totalInteresesMora = situacion?.interesesMora ?? (conDetalle ? prestamos.reduce(
+      (sum, p) => sum + (p.interesesMora || 0),
+      0,
+    ) : null);
+    const totalCuotasVencidas = situacion?.cuotasVencidasPendientes ?? (conDetalle ? prestamos.reduce(
       (sum, p) => sum + (p.cuotasVencidas || 0),
       0,
-    );
+    ) : null);
 
     return {
       totalPrestamos,
@@ -242,12 +260,14 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
       totalPendiente,
       prestamosActivos,
       prestamosEnMora,
-      totalMoraInteres,
+      totalSaldoVencido,
+      totalInteresesMora,
       totalCuotasVencidas
     };
   };
 
   const totales = calcularTotales();
+  const riesgoPorMora = cliente.situacionFinanciera?.nivelRiesgoPorDias
 
   // Función para obtener color de estado de préstamo
   const getEstadoColor = (estado: EstadoPrestamo) => {
@@ -470,12 +490,15 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                   className="font-bold text-slate-900"
                 />
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={`px-2.5 py-1 rounded-full text-xs font-bold border ${getRiesgoColor(cliente.nivelRiesgo)}`}
                 >
-                  Riesgo {cliente.nivelRiesgo}
+                  Riesgo registrado: {cliente.nivelRiesgo}
                 </span>
+                {riesgoPorMora && <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${getRiesgoColor(riesgoPorMora)}`}>
+                  Riesgo por mora: {riesgoPorMora}
+                </span>}
               </div>
             </div>
 
@@ -549,7 +572,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
               </div>
             </div>
 
-            {/* Tarjeta de mora acumulada */}
+            {/* Tarjeta de deuda vencida */}
             <div className="bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
               <div className="mb-4">
                 <div className="flex items-center gap-2 mb-2">
@@ -557,17 +580,30 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                     <AlertCircle className="w-4 h-4 text-red-600" />
                   </div>
                   <p className="min-w-0 truncate text-xs font-bold text-slate-400 uppercase tracking-wider">
-                    Mora Acumulada
+                    Saldo Vencido
                   </p>
                 </div>
                 <Cifra
-                  valor={totales.totalMoraInteres}
+                  valor={totales.totalSaldoVencido}
                   tamano="enorme"
-                  className="font-bold text-red-600"
+                  className={`font-bold ${(totales.totalSaldoVencido ?? 0) > 0 ? 'text-red-600' : 'text-slate-900'}`}
                 />
               </div>
-              <div className="text-xs font-medium text-slate-500">
-                {totales.totalCuotasVencidas} cuotas con retraso
+              <div className="space-y-1 text-xs font-medium text-slate-500">
+                <div>
+                  {textoCuotasVencidasPendientes(totales.totalCuotasVencidas)}
+                </div>
+                {totales.totalInteresesMora !== null && <div>Intereses de mora: {formatCurrency(totales.totalInteresesMora)}</div>}
+                {cliente.situacionFinanciera && <>
+                  <div>Saldo por vencer: {formatCurrency(cliente.situacionFinanciera.saldoNoVencido)}</div>
+                  <div>Cuotas pagadas con retraso: {cliente.situacionFinanciera.cuotasPagadasConRetraso}</div>
+                  {cliente.situacionFinanciera.diasAtraso > 0 && <div>
+                    {cliente.situacionFinanciera.diasAtraso === 1 ? '1 día de atraso' : `${cliente.situacionFinanciera.diasAtraso} días de atraso`}
+                    {cliente.situacionFinanciera.vencimientoPendienteMasAntiguo && (
+                      <> · Desde {formatFechaBogota(cliente.situacionFinanciera.vencimientoPendienteMasAntiguo, { day: 'numeric', month: 'short', year: 'numeric' })}</>
+                    )}
+                  </div>}
+                </>}
               </div>
             </div>
           </div>

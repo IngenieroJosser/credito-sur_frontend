@@ -1,4 +1,9 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
+import {
+  montarEscenarioFinanciero,
+  tokenDe,
+  type EscenarioFinanciero,
+} from './escenario-financiero'
 
 /**
  * Un cliente desaparece de la ruta del día SOLO cuando le toca.
@@ -35,16 +40,26 @@ import { test, expect, type APIRequestContext } from '@playwright/test'
 
 const API = process.env.E2E_API || 'http://127.0.0.1:3001/api-credisur'
 
-async function token(pedir: APIRequestContext): Promise<string> {
-  const r = await pedir.post(`${API}/auth/login`, {
-    data: {
-      identificador: 'superadmin@creditosur.com',
-      contrasena: 'SuperAdmin123!',
-    },
-  })
-  const j = await r.json()
-  return j.access_token
-}
+/*
+ * El token y el escenario salen de `escenario-financiero.ts`.
+ *
+ * Este archivo llevaba su propia copia del constructor, casi identica a la de
+ * `caos-dinero`. Se unificaron por una razon medida: la copia local no
+ * fondeaba la caja de oficina, y sin fondos el credito no se crea y las
+ * pruebas se saltan solas.
+ *
+ * El credito empieza AYER a proposito (`diasAtras: 1`). Un credito diario que
+ * empieza hoy tiene su primera cuota manana, asi que hoy no hay nada que
+ * cobrarle y el cliente no sale en la jornada -y eso esta bien-. Comprobado
+ * contra el servidor: creado el 17, la cuota 1 vence el 18.
+ */
+const DEL_DESAPARECE = {
+  etiqueta: 'Desaparece',
+  monto: 300000,
+  cantidadCuotas: 10,
+  frecuenciaPago: 'DIARIO',
+  diasAtras: 1,
+} as const
 
 type Escenario = {
   rutaId: string
@@ -53,110 +68,12 @@ type Escenario = {
   cuotaDelDia: number
 }
 
-/**
- * Monta un cliente con un crédito aprobado, en una ruta, que toque HOY.
- *
- * La frecuencia es DIARIA a propósito: con una semanal o mensual el crédito
- * podría no tocar hoy y la prueba mediría otra cosa —o se saltaría sin que se
- * note, que es el fallo que ya costó una vez en este mismo directorio—.
- */
-async function montarEscenario(
-  pedir: APIRequestContext,
-  t: string,
-  /**
-   * Cuántos días atrás empieza el crédito.
-   *
-   * Importa más de lo que parece. Un crédito diario que empieza HOY tiene su
-   * primera cuota MAÑANA, así que hoy no hay nada que cobrarle y el cliente no
-   * sale en la jornada —y eso está bien—. Se comprobó contra el servidor:
-   * creado el 17, la cuota 1 vence el 18.
-   *
-   * Para medir lo que esta prueba quiere medir hace falta que SÍ toque hoy, y
-   * para eso el crédito empieza ayer.
-   */
-  diasAtras = 1,
-): Promise<{ escenario: Escenario | null; motivo: string }> {
-  const h = { authorization: `Bearer ${t}` }
-  const json = async (metodo: 'GET' | 'POST', ruta: string, data?: unknown) => {
-    const r = await pedir.fetch(`${API}${ruta}`, {
-      method: metodo,
-      headers: h,
-      data: data as never,
-      failOnStatusCode: false,
-    })
-    return { estado: r.status(), cuerpo: await r.json().catch(() => null) }
-  }
-
-  const rutas = await json('GET', '/routes')
-  const listaRutas = Array.isArray(rutas.cuerpo)
-    ? rutas.cuerpo
-    : rutas.cuerpo?.data || rutas.cuerpo?.rutas || []
-  if (!listaRutas.length) {
-    return { escenario: null, motivo: 'no hay ninguna ruta en la base' }
-  }
-  const rutaId: string = listaRutas[0].id
-
-  const cliente = await json('POST', '/clients', {
-    nombres: 'Desaparece',
-    apellidos: 'CuandoToca',
-    dni: String(Date.now()).slice(-9),
-    telefono: '3000000001',
-    direccion: 'Calle de la jornada 1',
-    rutaId,
-  })
-  const clienteId: string = cliente.cuerpo?.clienteId || cliente.cuerpo?.id
-  const aprobacionId: string = cliente.cuerpo?.aprobacionId
-  if (!clienteId) {
-    return {
-      escenario: null,
-      motivo: `no se pudo crear el cliente (${cliente.estado})`,
-    }
-  }
-
-  const aprobadoCliente = await json(
-    'POST',
-    `/clients/approve/${aprobacionId}`,
-    {},
-  )
-  if (aprobadoCliente.estado >= 400) {
-    return {
-      escenario: null,
-      motivo: `no se pudo aprobar el cliente (${aprobadoCliente.estado})`,
-    }
-  }
-
-  const credito = await json('POST', '/loans', {
-    clienteId,
-    rutaId,
-    tipoPrestamo: 'EFECTIVO',
-    monto: 300000,
-    plazoMeses: 1,
-    cantidadCuotas: 10,
-    tasaInteres: 20,
-    frecuenciaPago: 'DIARIO',
-    fechaInicio: new Date(
-      Date.now() - diasAtras * 24 * 60 * 60 * 1000,
-    ).toISOString(),
-  })
-  const prestamoId: string = credito.cuerpo?.id
-  if (!prestamoId) {
-    return {
-      escenario: null,
-      motivo: `no se pudo crear el crédito (${credito.estado}): ${credito.cuerpo?.message || ''}`,
-    }
-  }
-
-  const aprobado = await json('POST', `/loans/${prestamoId}/approve`, {})
-  if (aprobado.estado !== 200) {
-    return {
-      escenario: null,
-      motivo: `no se pudo aprobar el crédito (${aprobado.estado})`,
-    }
-  }
-
+function comoEscenario(e: EscenarioFinanciero): Escenario {
   return {
-    escenario: { rutaId, clienteId, prestamoId, cuotaDelDia: 0 },
-    motivo: '',
+    rutaId: e.rutaId,
+    clienteId: e.clienteId,
+    prestamoId: e.prestamoId,
+    cuotaDelDia: 0,
   }
 }
 
@@ -203,9 +120,9 @@ test.describe('Un cliente desaparece de la ruta cuando le toca', () => {
 
   test.beforeAll(async ({ playwright }) => {
     const pedir = await playwright.request.newContext()
-    t = await token(pedir)
-    const r = await montarEscenario(pedir, t)
-    escenario = r.escenario
+    t = await tokenDe(pedir)
+    const r = await montarEscenarioFinanciero(pedir, t, DEL_DESAPARECE)
+    escenario = r.escenario ? comoEscenario(r.escenario) : null
     motivo = r.motivo
     await pedir.dispose()
 
@@ -312,13 +229,17 @@ test.describe('Un cliente desaparece de la ruta cuando le toca', () => {
     test.skip(!escenario, `sin escenario de pruebas: ${motivo}`)
 
     const pedir = await playwright.request.newContext()
-    const { escenario: deHoy, motivo: porQue } = await montarEscenario(
-      pedir,
-      t,
-      0, // empieza HOY: la primera cuota cae mañana
-    )
+    const { escenario: deHoy, motivo: porQue } =
+      await montarEscenarioFinanciero(pedir, t, {
+        ...DEL_DESAPARECE,
+        etiqueta: 'DesapareceHoy',
+        diasAtras: 0, // empieza HOY: la primera cuota cae mañana
+      })
     await pedir.dispose()
-    test.skip(!deHoy, `no se pudo montar el segundo escenario: ${porQue}`)
+    expect(
+      deHoy,
+      `no se pudo montar el segundo escenario: ${porQue}`,
+    ).not.toBeNull()
 
     const { visitas } = await jornada(request, t, deHoy!.rutaId)
 
@@ -384,22 +305,51 @@ test.describe('Un cliente desaparece de la ruta cuando le toca', () => {
     expect(texto.toLowerCase()).toContain('ruta')
   })
 
-  test('un cliente al que nadie le pagó sigue estando', async ({ request }) => {
+  test('un cliente al que nadie le pagó sigue estando', async ({
+    playwright,
+    request,
+  }) => {
     test.skip(!escenario, `sin escenario de pruebas: ${motivo}`)
     const e = escenario!
 
     /*
      * El otro lado de la regla, que es el que cuesta dinero si se rompe: los
      * demás clientes de la ruta no pueden irse porque otro haya pagado.
+     *
+     * ── Por qué monta un SEGUNDO cliente ──────────────────────────────────
+     *
+     * Antes miraba si quedaba algún cliente de la ruta sin recaudo, o sea si
+     * el ENTORNO tenía otros clientes debiendo. Medido el 09-12-2026: en una
+     * base recién sembrada no los hay, y la prueba fallaba con «Expected: > 0,
+     * Received: 0» como si el sistema hubiera vaciado la ruta, cuando lo único
+     * que pasaba es que no había nadie más. Dependía del estado ajeno.
+     *
+     * Ahora se trae su propio testigo: un segundo cliente de la MISMA ruta, a
+     * quien nadie paga. Si cobrar al primero lo saca de la jornada, eso sí es
+     * el defecto que esta prueba busca.
      */
+    const pedir = await playwright.request.newContext()
+    const { escenario: testigo, motivo: porQue } =
+      await montarEscenarioFinanciero(pedir, t, {
+        ...DEL_DESAPARECE,
+        etiqueta: 'DesapareceTestigo',
+      })
+    await pedir.dispose()
+    expect(
+      testigo,
+      `no se pudo montar el cliente testigo: ${porQue}`,
+    ).not.toBeNull()
+    expect(
+      testigo!.rutaId,
+      'el testigo tiene que estar en la misma ruta que el cliente cobrado',
+    ).toBe(e.rutaId)
+
     const { visitas } = await jornada(request, t, e.rutaId)
-    const conDeuda = visitas.filter(
-      (v) => Number(v.recaudadoDelDia || 0) === 0,
-    )
+    const suya = visitaDe(visitas, testigo!.clienteId)
 
     expect(
-      conDeuda.length,
-      'al cobrar a uno no se puede vaciar la ruta de los demás',
-    ).toBeGreaterThan(0)
+      suya,
+      'al cobrar a uno no se puede vaciar la ruta de los demás: el testigo, a quien nadie pagó, tiene que seguir en la jornada',
+    ).toBeTruthy()
   })
 })

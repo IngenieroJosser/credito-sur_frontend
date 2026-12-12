@@ -44,6 +44,7 @@ export default function ArchivadosPage() {
   const [rutaFiltro, setRutaFiltro] = useState('todas')
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false)
   const [selectedItem, setSelectedItem] = useState<ArchivedItem | null>(null)
+  const [motivoRestauracion, setMotivoRestauracion] = useState('')
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [selectedDeleteItem, setSelectedDeleteItem] = useState<ArchivedItem | null>(null)
   const [detalleClienteId, setDetalleClienteId] = useState<string | null>(null)
@@ -133,18 +134,17 @@ export default function ArchivadosPage() {
     const toastId = toast.loading(`Restaurando ${selectedItem.tipo}...`)
     
     try {
-      let result
       const { entidadId, tipo } = selectedItem
       
       switch (tipo) {
         case 'cliente':
-          result = await clientesService.restaurar(entidadId)
+          await clientesService.restaurar(entidadId)
           break
         case 'prestamo':
-          result = await prestamosService.restaurarPrestamo(entidadId)
+          await prestamosService.restaurarPrestamo(entidadId, motivoRestauracion.trim() || undefined)
           break
         case 'producto':
-          result = await inventarioService.restaurarProducto(entidadId)
+          await inventarioService.restaurarProducto(entidadId)
           break
         case 'usuario':
           // result = await usuariosService.restaurar(entidadId) // Si se implementa después
@@ -427,6 +427,7 @@ export default function ArchivadosPage() {
                             <button aria-label="Restaurar" 
                               onClick={() => {
                                 setSelectedItem(item)
+                                setMotivoRestauracion('')
                                 setIsRestoreModalOpen(true)
                               }}
                               className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
@@ -496,6 +497,25 @@ export default function ArchivadosPage() {
               <p className="text-sm text-slate-500 mb-6 font-medium">
                 Se restaurará <span className="text-slate-900 font-bold">{selectedItem.nombre}</span> y volverá a estar disponible en el sistema.
               </p>
+              {selectedItem.tipo === 'prestamo' && (
+                <div className="w-full text-left mb-6">
+                  <label htmlFor="motivo-restauracion" className="block text-xs font-bold text-slate-600 mb-1.5">
+                    Motivo de la reapertura <span className="text-red-500">*</span>
+                  </label>
+                  <textarea
+                    id="motivo-restauracion"
+                    value={motivoRestauracion}
+                    onChange={(e) => setMotivoRestauracion(e.target.value)}
+                    rows={3}
+                    minLength={10}
+                    placeholder="Explica por qué se reabre este crédito (mínimo 10 caracteres)"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-100 resize-none"
+                  />
+                  {motivoRestauracion.trim().length > 0 && motivoRestauracion.trim().length < 10 && (
+                    <p className="mt-1 text-xs text-amber-600">El motivo debe tener al menos 10 caracteres.</p>
+                  )}
+                </div>
+              )}
               <div className="flex gap-3 w-full">
                 <button
                   onClick={() => setIsRestoreModalOpen(false)}
@@ -505,8 +525,9 @@ export default function ArchivadosPage() {
                 </button>
                 <BotonAccion
                   onClick={handleRestore}
+                  disabled={selectedItem.tipo === 'prestamo' && motivoRestauracion.trim().length < 10}
                   textoCargando="Restaurando…"
-                  className="flex-1 px-4 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-lg shadow-emerald-600/20 transition-all transform active:scale-95"
+                  className="flex-1 px-4 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-lg shadow-emerald-600/20 transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Restaurar
                 </BotonAccion>

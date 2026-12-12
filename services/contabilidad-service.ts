@@ -120,6 +120,7 @@ export interface MovimientoLedger {
     id: string
     accountCode: string
     accountName: string
+    accountType?: string
     debitAmount: number
     creditAmount: number
     /*
@@ -138,6 +139,8 @@ export interface MovimientoLedger {
     direction?: 'IN' | 'OUT' | null
   }>
 }
+
+export type VistaEgreso = 'GASTOS' | 'COSTOS' | 'SALIDAS_CAJA'
 
 export interface ResumenFinanciero {
   ingresosHoy: number
@@ -204,6 +207,8 @@ export interface Gasto {
   descripcion: string
   cobradorId: string
   cobrador: string
+  /** Quien registro el gasto; puede ser oficina/supervisor, no el cobrador. */
+  registradoPor?: { id: string; nombres: string; apellidos: string } | null
   ruta: string
   caja: string
   categoriaId?: string | null
@@ -489,6 +494,7 @@ export async function getMovimientosLedger(filtros?: {
   cajaId?: string
   accountCode?: string
   accountPrefix?: string
+  vistaEgreso?: VistaEgreso
   fechaInicio?: string
   fechaFin?: string
   page?: number
@@ -500,6 +506,7 @@ export async function getMovimientosLedger(filtros?: {
     if (filtros?.cajaId) params.append('cajaId', filtros.cajaId)
     if (filtros?.accountCode) params.append('accountCode', filtros.accountCode)
     if (filtros?.accountPrefix) params.append('accountPrefix', filtros.accountPrefix)
+    if (filtros?.vistaEgreso) params.append('vistaEgreso', filtros.vistaEgreso)
     if (filtros?.fechaInicio) params.append('fechaInicio', filtros.fechaInicio)
     if (filtros?.fechaFin) params.append('fechaFin', filtros.fechaFin)
     if (filtros?.page) params.append('page', filtros.page.toString())
@@ -581,6 +588,7 @@ export async function createTransaccion(data: {
   cajaOrigenId?: string
   accountCode?: string
   idempotencyKey?: string
+  fechaEfectiva?: string
 }): Promise<Transaccion | null> {
   const payload = {
     ...data,
@@ -1041,6 +1049,7 @@ export async function registrarGasto(data: {
   categoriaId?: string
   esPersonal?: boolean
   idempotencyKey?: string
+  fechaEfectiva?: string
 }): Promise<unknown> {
   const idempotencyKey = data.idempotencyKey || generarIdempotencyKey('gasto')
 
@@ -1058,6 +1067,7 @@ export async function registrarGasto(data: {
     fotoRecibo: data.fotoRecibo,
     esPersonal: data.esPersonal,
     idempotencyKey,
+    ...(data.fechaEfectiva ? { fechaEfectiva: data.fechaEfectiva } : {}),
     ...(data.categoriaId ? { categoriaId: data.categoriaId } : {}),
   }
 

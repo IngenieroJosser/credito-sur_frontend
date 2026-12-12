@@ -48,6 +48,8 @@ export type VentaContadoPayload = {
    * la declaraba.
    */
   idempotencyKey?: string
+  /** Fecha efectiva de la venta (AAAA-MM-DD). Vacío = hoy. */
+  fechaEfectiva?: string
 }
 
 export function resolveCurrentUserId() {
@@ -159,6 +161,7 @@ export function buildVentaContadoPayload(
     precioVenta: Number(data.monto || 0),
     creadoPorId: creadoPorId || resolveCurrentUserId(),
     metodoPago: data.metodoPago ?? 'EFECTIVO',
+    ...(data.fechaInicio && { fechaEfectiva: data.fechaInicio }),
     notas: data.notas || 'Venta de artículo de contado',
   }
 }

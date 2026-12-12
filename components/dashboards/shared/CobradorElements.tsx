@@ -20,6 +20,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { VisitaRuta, EstadoVisita } from '@/lib/types/cobranza'
 import { formatCurrency } from '@/lib/utils'
 import { resolveCuotaAcumuladaOperativa, resolveCuotaNormalOperativa,
+  clasificarCumplimientoDeLaObligacion,
   diasEntreEnBogota,
   getBogotaNowKey,
 } from '@/lib/rutas-core'
@@ -96,12 +97,26 @@ const nivelTitle = (nivelRiesgo: string | undefined): string => {
 }
 
 // Helpers para determinar estado visual de pagado y mora
+/*
+ * Si la obligación está CUMPLIDA, para dejar de pintar el distintivo de mora.
+ *
+ * Era una séptima copia de la regla —`estado === 'pagado' || recaudo >=
+ * cuotaNormal`— y comparaba contra la cuota NOMINAL, no contra lo exigible:
+ * sobre una cuota de $36.000 con $30.000 ya abonados, cubrir los $6.000 que
+ * faltaban no apagaba el distintivo. Ahora usa la regla compartida.
+ */
 function isPagadaVisual(visita: VisitaRuta): boolean {
   const estado = String(visita?.estado || '').toLowerCase()
-  const recaudo = Number(visita?.recaudadoDelDia || 0)
-  const cuota = Number(visita?.montoCuotaNormal ?? visita?.montoCuota ?? 0)
+  if (estado === 'pagado') return true
 
-  return estado === 'pagado' || (cuota > 0 && recaudo >= cuota)
+  return (
+    clasificarCumplimientoDeLaObligacion({
+      saldoTotal: visita?.saldoTotal,
+      recaudadoHoy: visita?.recaudadoDelDia,
+      montoCuotaExigible: visita?.montoCuotaPendiente ?? visita?.montoCuota,
+      saldoPendienteDeLaCuota: visita?.montoMetaOperativaPendiente,
+    }) === 'completo'
+  )
 }
 
 function shouldShowMoraBadge(visita: VisitaRuta): boolean {

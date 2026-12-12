@@ -155,4 +155,36 @@ describe('pagosService.registrarPago en linea', () => {
     expect(resultado.aprobacionId).toBe('apr-1')
     expect(resultado.descomposicion).toBeUndefined()
   })
+
+  /**
+   * La fecha efectiva se estampa al encolar, no al sincronizar.
+   *
+   * El payload encolado no llevaba `fechaPago`, asi que el servidor le ponia la
+   * del momento en que subio: un cobro del lunes sincronizado el miercoles
+   * quedaba con fecha del miercoles, entraba en el recaudo del dia equivocado
+   * y -desde que el abono extraordinario decide por fecha efectiva cuales
+   * cuotas son exigibles- tambien cambiaba a que cuotas entra el dinero.
+   */
+  it('encola la fecha en que se recibio el dinero, no la de la sincronizacion', async () => {
+    apiRequest.mockRejectedValue(errorDeRed())
+
+    await pagosService.registrarPago(datosPago)
+
+    const cuerpo = enqueueOperation.mock.calls[0][3] as { fechaPago?: string }
+    expect(typeof cuerpo.fechaPago).toBe('string')
+    const estampada = new Date(cuerpo.fechaPago as string).getTime()
+    expect(Math.abs(estampada - Date.now())).toBeLessThan(60_000)
+  })
+
+  it('respeta la fecha efectiva que ya venia en el pago', async () => {
+    apiRequest.mockRejectedValue(errorDeRed())
+
+    await pagosService.registrarPago({
+      ...datosPago,
+      fechaPago: '2026-12-08T10:30:00.000-05:00',
+    })
+
+    const cuerpo = enqueueOperation.mock.calls[0][3] as { fechaPago?: string }
+    expect(cuerpo.fechaPago).toBe('2026-12-08T10:30:00.000-05:00')
+  })
 })

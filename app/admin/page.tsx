@@ -31,7 +31,8 @@ import {
 import { dashboardService } from '@/services/dashboard-coordinador-service';
 import { prestamosService } from '@/services/prestamos-service';
 import { getResumenFinanciero } from '@/services/contabilidad-service';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils'
+import { eficienciaDeLaJornada } from '@/lib/eficiencia-de-recaudo';
 import { SkeletonDetalle } from '@/components/ui/Skeleton'
 
 interface UserData {
@@ -407,10 +408,13 @@ export default function DashboardPage() {
             // valian `undefined` siempre, asi que el grafico ya se pintaba con `label`.
             date: undefined,
             time: undefined,
-            efficiency:
-              target > 0
-                ? Math.min(100, Math.max(0, Number(((value / target) * 100).toFixed(2))))
-                : 0,
+            // Sin techo: la regla esta en `lib/eficiencia-de-recaudo`. Recaudar
+            // el 150 % de la meta no es «100 %». Con meta cero queda 0 porque
+            // el grafico de tendencia necesita un numero; el rotulo de la
+            // tarjeta es el que dice «Sin meta».
+            efficiency: Number(
+              (eficienciaDeLaJornada({ recaudo: value, meta: target }) ?? 0).toFixed(2),
+            ),
           };
         });
 

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 
 import { isUuid } from '@/lib/utils'
+import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
 
 import { useRouter } from 'next/navigation'
 
@@ -559,32 +560,32 @@ const RutaClientLoaded = ({
             const cuotaComparar = montoCuotaReal > 0 ? montoCuotaReal : v.montoCuota
             const montoOperativoComparar =
               montoCuotaPendienteReal > 0 ? montoCuotaPendienteReal : cuotaComparar
-            const cobroSuficiente = totalHoy >= montoOperativoComparar - 1
+
+            // Decide la regla compartida, y solo ella.
+            //
+            // Antes habia un `totalHoy >= montoOperativoComparar - 1` que corria
+            // PRIMERO y ya ponia 'pagado', asi que la llamada a
+            // `shouldMarkVisitaAsPagado` de abajo no cambiaba nada: la tolerancia
+            // de un peso ganaba siempre. Con una cuota de 50.000, aplicar 49.999
+            // dejaba al cliente en PAGADO aqui mientras el cobrador lo veia
+            // PENDIENTE. Es la decision de 1208fe63, extendida a esta pantalla.
+            const pagado = shouldMarkVisitaAsPagado({
+              saldoTotal: v.saldoTotal,
+              recaudadoHoy: totalHoy,
+              montoCuotaExigible: montoOperativoComparar,
+              estadoActual: v.estado,
+            })
 
             // Si el cliente ya fue marcado ausente localmente, respetar ese estado
             // (un pago posterior lo sobreescribirá correctamente)
             if (nuevoEstado === 'ausente') {
-              // Solo salir de 'ausente' si se registró un pago hoy
-              if (totalHoy > 0 && cobroSuficiente) {
+              if (pagado && totalHoy > 0) {
                 nuevoEstado = 'pagado'
               }
             } else {
-              // Solo ocultar si realmente completó la cuota del día (o si el saldo ya quedó en 0)
-              if (
-                Number(v.saldoTotal || 0) <= 0 ||
-                (totalHoy > 0 && cobroSuficiente) ||
-                v.estado === 'pagado'
-              ) {
+              if (pagado || v.estado === 'pagado') {
                 nuevoEstado = 'pagado'
               }
-
-              const pagado = shouldMarkVisitaAsPagado({
-                saldoTotal: v.saldoTotal,
-                recaudadoHoy: totalHoy,
-                montoCuotaExigible: montoOperativoComparar,
-                estadoActual: v.estado,
-              })
-              if (pagado) nuevoEstado = 'pagado'
 
               if (nuevoEstado !== 'pagado' && Number(v?.saldoTotal || 0) > 0 && tieneMora) {
                 nuevoEstado = 'en_mora'
@@ -1092,9 +1093,11 @@ const RutaClientLoaded = ({
         const eficiencia =
           periodoCards === 'HOY'
             ? statsRutaHoy.eficiencia
-            : meta > 0
-              ? Math.min(100, Math.max(0, Number(((recaudoFinal / meta) * 100).toFixed(1))))
-              : Number(estadisticas?.avanceDiario ?? 0)
+            // Sin techo: la regla comun esta en `lib/eficiencia-de-recaudo`.
+            // Aqui recortaba a 100, asi que una ruta que recaudo MAS de su meta
+            // del periodo se veia igual que una que la cumplio justa.
+            : (redondearUnDecimal(eficienciaDeLaJornada({ recaudo: recaudoFinal, meta })) ??
+              Number(estadisticas?.avanceDiario ?? 0))
 
         setRutaStatsCards({
           recaudo: recaudoFinal,
@@ -1799,6 +1802,8 @@ Qué visitas se ven
                 metodoPago: metodo,
                 comprobante: comprobante,
                 tipoRegistro: contexto?.tipoRegistro || pagoActual.tipo,
+                // El dia en que se recibio el dinero, si quien registra lo cambio.
+                fechaPago: contexto?.fechaPago,
                 rutaId: esCierrePendiente ? contextoRegularizacionSnapshot?.rutaId : undefined,
                 cuotaId: cuotaIdFinal,
                 cuotaNumeroEsperada: cuotaNumeroFinal,
@@ -1903,7 +1908,7 @@ Qué visitas se ven
               // Parece un buscar-y-reemplazar de `error.statusCode` que cayo adentro del
               // acceso. Ahora se usa la funcion importada, que es la que hace eso.
               const isConflict = estadoDeError(error) === 409
-              const mensaje = mensajeDeError(error, 'No se pudo registrar el pago/abono')
+              const mensaje = mensajeDeError(error, 'No se pudo registrar el pago/abono', { operacionFinanciera: true })
               if (isConflict) {
                 setEnrichNonce((n) => n + 1)
                 try {
@@ -2067,12 +2072,9 @@ Qué visitas se ven
                   ...prev,
                   meta: statsHoy.meta,
                   pendiente: Math.max(0, statsHoy.meta - recaudo),
-                  eficiencia:
-                    statsHoy.meta > 0
-                      ? Number(((recaudo / statsHoy.meta) * 100).toFixed(1))
-                      : recaudo > 0
-                        ? 100
-                        : 0,
+                  // No se inventa 100 cuando no hay meta: eso decia «lo
+                  // recaudo todo» donde no habia nada que cobrar.
+                  eficiencia: redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta: statsHoy.meta })) ?? 0,
                   gastosProvisionales: prev.gastosProvisionales,
                 }
               })
@@ -2448,7 +2450,7 @@ Qué visitas se ven
             canCerrarJornada: canAdministrarJornada,
             canRegistrarPago: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
             canMarcarAusente: false,
-            canAnularAusencia: false,
+            canAnularAusencia: canAdministrarJornada,
             canReprogramar: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
             canVerPago: false,
             canVerComprobante: false,
@@ -2458,7 +2460,32 @@ Qué visitas se ven
         handlers={{
           onExportarDetalle: undefined,
           onSolicitarCorreccion: undefined,
-          onAnularAusencia: undefined,
+          onAnularAusencia: async (cliente, contextoRegularizacion) => {
+            const fechaOperativa =
+              contextoRegularizacion?.fechaOperativa ||
+              contextoRegularizacion?.fechaOperativaRuta
+            if (!rutaId || !cliente.clienteId || !fechaOperativa) {
+              toast.error('No se pudo identificar la jornada o el cliente.')
+              return
+            }
+
+            try {
+              await routesService.anularVisitaAusencia(
+                rutaId,
+                cliente.clienteId,
+                fechaOperativa,
+              )
+              toast.success('Ausencia anulada. El cliente vuelve a quedar pendiente.')
+              setShowDetalleCierre(false)
+              void Promise.allSettled([
+                refreshCierrePendiente(),
+                cargarDetalle(),
+                onRutaRefresh?.(),
+              ])
+            } catch (error) {
+              toast.error(mensajeDeError(error, 'No se pudo anular la ausencia.'))
+            }
+          },
           onVerPago: undefined,
           onVerComprobante: undefined,
           onAgregarObservacion: undefined,

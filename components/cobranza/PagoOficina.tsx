@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import CampoFecha from '@/components/ui/CampoFecha'
 import {
   AlertCircle,
   Banknote,
@@ -20,6 +21,8 @@ import { pagosService } from '@/services/pagos-service'
 import { prestamosService } from '@/services/prestamos-service'
 import type { PrestamoDelListado } from '@/types/domain'
 import { MetodoPago } from '@/types/enums'
+import { useHoyBogota } from '@/hooks/use-hoy-bogota'
+import { usePuedeElegirFechaEfectiva } from '@/hooks/use-puede-elegir-fecha-efectiva'
 
 type ClienteDeCobro = { id: string; nombres: string; apellidos: string; dni?: string | null }
 type Props = { cliente: ClienteDeCobro; onRegistrado?: () => void }
@@ -95,6 +98,9 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   const [modo, setModo] = useState<ModoRegistro>('PAGO')
   const [monto, setMonto] = useState('')
   const [notas, setNotas] = useState('')
+  const hoyBogota = useHoyBogota()
+  const puedeFechar = usePuedeElegirFechaEfectiva()
+  const [fechaEfectiva, setFechaEfectiva] = useState(hoyBogota)
   const [enviando, setEnviando] = useState(false)
   const [errorPago, setErrorPago] = useState('')
   const [confirmacion, setConfirmacion] = useState<{ pendiente: boolean; saldoNuevo?: number } | null>(null)
@@ -165,7 +171,12 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
     setErrorPago('')
     try {
       const pago = { clienteId: cliente.id, prestamoId: credito.id, montoTotal: importe,
-        metodoPago: MetodoPago.EFECTIVO, tipoRegistro: modo, notas: notas.trim() || undefined }
+        metodoPago: MetodoPago.EFECTIVO, tipoRegistro: modo, notas: notas.trim() || undefined,
+        // El dia en que se recibio el dinero. Solo viaja si de verdad es otro
+        // dia: el caso normal sigue dejando que lo ponga el servidor. Entra en
+        // la firma de idempotencia a proposito, porque cambiar la fecha
+        // efectiva es registrar otra operacion.
+        fechaPago: puedeFechar && fechaEfectiva && fechaEfectiva !== hoyBogota ? fechaEfectiva : undefined }
       const firma = JSON.stringify(pago)
       // La llave de idempotencia se ancla al CONTENIDO del pago: reintentar el
       // mismo envío tras un fallo de red reutiliza la llave y el servidor no
@@ -180,7 +191,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
       })
       if (!resultado.esOffline) onRegistrado?.()
     } catch (error) {
-      setErrorPago(mensajeDeError(error, 'No se pudo registrar el pago.'))
+      setErrorPago(mensajeDeError(error, 'No se pudo registrar el pago.', { operacionFinanciera: true }))
     } finally {
       envio.current = false
       if (enviandoRef) enviandoRef.current = false
@@ -401,6 +412,34 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
               </p>
             ) : null}
           </div>
+
+          {puedeFechar && (
+            <div>
+              <FieldLabel
+                id={`${idFormulario}-fecha-efectiva-etiqueta`}
+                htmlFor={`${idFormulario}-fecha-efectiva`}
+              >
+                Fecha en que se recibió el dinero
+              </FieldLabel>
+              <p className="mb-2 text-xs font-bold text-slate-500">
+                Déjala en hoy si el dinero entró hoy. Cámbiala solo para registrar una operación de un día anterior.
+              </p>
+              <CampoFecha
+                id={`${idFormulario}-fecha-efectiva`}
+                etiquetadoPor={`${idFormulario}-fecha-efectiva-etiqueta`}
+                className={cn(CAMPO, 'font-semibold')}
+                value={fechaEfectiva}
+                max={hoyBogota}
+                disabled={enviando}
+                onChange={(valor) => { setFechaEfectiva(valor); setErrorPago('') }}
+              />
+              {fechaEfectiva && fechaEfectiva !== hoyBogota && (
+                <p className="mt-2 text-sm font-bold text-amber-700">
+                  Se registrará como recibido el {fechaEfectiva}, no hoy. La fecha en que lo registras queda guardada aparte.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Nota opcional. */}
           <div>

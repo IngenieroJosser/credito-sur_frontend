@@ -62,10 +62,25 @@ export interface Pago {
    * de creacion de este mismo archivo, pero no en el de LECTURA.
    */
   tipoRegistro?: 'PAGO' | 'ABONO' | null;
+  reversion?: { revertidoEn: string; monto: number | string; motivo?: string } | null;
   detalles?: DetallePago[];
   archivos?: ArchivoMultimediaPago[];  // Comprobantes de transferencia, etc.
   cliente?: { id: string; nombres: string; apellidos: string; dni?: string };
   cobrador?: { id: string; nombres: string; apellidos: string };
+  /**
+   * Quien registro el pago de verdad (`Transaccion.creadoPor`). NO es
+   * `cobrador`: ese es el cobrador de la ruta —el recaudo y la meta lo
+   * cuentan a el— aunque quien digito el pago haya sido oficina. Null si
+   * la transaccion contable no tiene actor (datos muy viejos).
+   */
+  registradoPor?: {
+    id: string;
+    nombres: string;
+    apellidos: string;
+    rol?: string;
+  } | null;
+  /** Quien ejecuto la reversion (`ReversionPago.creadoPor` resuelto). */
+  revertidoPor?: { id: string; nombres: string; apellidos: string } | null;
   ruta?: { id: string; nombre: string; codigo?: string | null } | null;
   prestamo?: {
     id: string;
@@ -204,6 +219,7 @@ export const pagosService = {
      * `fechaPago` y el de cierre pendiente por su `fechaOperativaRuta`.
      */
     fechaOperativa?: string;
+    soloRevertidos?: boolean;
     page?: number;
     limit?: number;
   }): Promise<PagosResponse> {
@@ -222,6 +238,7 @@ export const pagosService = {
       if (filtros?.cobradorId) params.set('cobradorId', filtros.cobradorId);
       if (filtros?.fechaOperativa)
         params.set('fechaOperativa', filtros.fechaOperativa);
+      if (filtros?.soloRevertidos) params.set('soloRevertidos', 'true');
       params.set('page', String(page));
       params.set('limit', String(backendPageSize));
       return apiRequest<PagosResponse>('GET', `/payments?${params.toString()}`);
@@ -267,6 +284,19 @@ export const pagosService = {
    */
   async obtenerPagoPorId(id: string): Promise<Pago> {
     return apiRequest<Pago>('GET', `/payments/${id}`);
+  },
+
+  async reversarPago(id: string, motivo: string) {
+    return apiRequest<{
+      pagoId: string; montoReversado: number; saldoPrestamo: number;
+      cuotasAfectadas: number; revertidoEn: string;
+    }>('POST', `/payments/repair/revert/${encodeURIComponent(id)}`, { confirmPagoId: id, motivo });
+  },
+
+  async corregirFechaPago(id: string, fechaPago: string, motivo: string) {
+    return apiRequest<{
+      pagoId: string; fechaPago: string; cuotasActualizadas: number;
+    }>('PATCH', `/payments/${encodeURIComponent(id)}/fecha`, { fechaPago, motivo });
   },
 
   /**
@@ -348,11 +378,29 @@ export const pagosService = {
            comprobante?: File | null;
          };
 
+         /**
+          * La fecha efectiva se estampa AQUI, no al sincronizar.
+          *
+          * El payload encolado no llevaba `fechaPago`, asi que el servidor le
+          * ponia la del momento en que subio: un cobro del lunes sincronizado
+          * el miercoles quedaba con fecha del miercoles. Entraba en el recaudo
+          * del dia equivocado y, desde que el abono extraordinario decide por
+          * fecha efectiva cuales cuotas son exigibles, tambien cambiaba a que
+          * cuotas entra el dinero.
+          *
+          * El recibo optimista de abajo ya mostraba la hora real al cobrador;
+          * lo que faltaba era que el servidor viera la misma.
+          */
+         const cuerpoEncolado = {
+           ...(comprobante ? pagoSinArchivo : payload),
+           fechaPago: payload.fechaPago || toBogotaDateTimeOffsetIso(new Date()),
+         };
+
          await syncService.enqueueOperation(
            'pago',
            '/payments',
            'POST',
-           comprobante ? pagoSinArchivo : payload,
+           cuerpoEncolado,
            `Pago Offline $${payload.montoTotal}`,
            comprobante || undefined,
          );

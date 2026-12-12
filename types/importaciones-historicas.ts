@@ -33,7 +33,7 @@ export interface CasoHistorico {
   conciliacion?: 'NO_AUTORIZADA' | MetodoVerificacion;
   condiciones?: 'SIN_VERIFICAR' | 'VERIFICADAS';
   consistencia?: 'NO_CALCULABLE' | 'CONSISTENTE' | 'DIFERENCIA';
-  escenarios?: ({ tipo: 'precio' | 'financiado' } & Record<
+  escenarios?: ({ tipo: 'precio' | 'financiado'; saldoSiIncluyeInicial?: Valor | null } & Record<
     'precio' | 'inicial' | 'financiado' | 'total' | 'cuota' | 'abonado' | 'saldo', Valor | null
   >)[];
   excepciones: {

@@ -13,6 +13,30 @@ import { SkeletonTablero } from '@/components/ui/Skeleton'
 import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
 import VolverAtras from '@/components/ui/VolverAtras'
+import {
+  anchoDeBarraDeEficiencia,
+  nivelDeEficiencia,
+  textoDeEficiencia,
+} from '@/lib/eficiencia-de-recaudo'
+
+/**
+ * Los colores de cada nivel. Los CORTES ya no estan aqui: viven en
+ * `lib/eficiencia-de-recaudo`, compartidos con las pantallas de admin y
+ * coordinador, que tenian los mismos 80 y 60 escritos por su cuenta.
+ */
+const COLOR_DE_ETIQUETA: Record<string, string> = {
+  buena: 'text-emerald-700 bg-emerald-50 border-emerald-100',
+  regular: 'text-yellow-700 bg-yellow-50 border-yellow-100',
+  baja: 'text-red-700 bg-red-50 border-red-100',
+  'sin-meta': 'text-slate-600 bg-slate-50 border-slate-200',
+}
+
+const COLOR_DE_BARRA: Record<string, string> = {
+  buena: 'bg-emerald-500',
+  regular: 'bg-yellow-500',
+  baja: 'bg-red-500',
+  'sin-meta': 'bg-slate-300',
+}
 
 const ReportesOperativosSupervisorPage = () => {
   const router = useRouter()
@@ -111,7 +135,7 @@ const ReportesOperativosSupervisorPage = () => {
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full border border-emerald-100">
                 <TrendingUp className="h-3 w-3" />
-                {porcentajeGlobal}% eficiencia
+                {textoDeEficiencia(porcentajeGlobal)} eficiencia
               </span>
             </div>
           </div>
@@ -175,7 +199,7 @@ const ReportesOperativosSupervisorPage = () => {
                 </p>
               </div>
               <h3 className="whitespace-nowrap text-[clamp(1.35rem,2.6vw,1.5rem)] font-bold text-slate-900 mt-2 leading-tight">
-                {porcentajeGlobal}%
+                {textoDeEficiencia(porcentajeGlobal)}
               </h3>
             </div>
             <div className="flex items-center gap-2">
@@ -223,26 +247,20 @@ const ReportesOperativosSupervisorPage = () => {
                         <span
                           className={cn(
                             'text-xs font-bold px-2 py-0.5 rounded-full border',
-                            item.eficiencia >= 80
-                              ? 'text-emerald-700 bg-emerald-50 border-emerald-100'
-                              : item.eficiencia >= 60
-                                ? 'text-yellow-700 bg-yellow-50 border-yellow-100'
-                                : 'text-red-700 bg-red-50 border-red-100',
+                            COLOR_DE_ETIQUETA[nivelDeEficiencia(item.eficiencia)],
                           )}
                         >
-                          {item.eficiencia}%
+                          {textoDeEficiencia(item.eficiencia)}
                         </span>
                         <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                           <div
                             className={cn(
                               'h-full rounded-full transition-all duration-500',
-                              item.eficiencia >= 80
-                                ? 'bg-emerald-500'
-                                : item.eficiencia >= 60
-                                  ? 'bg-yellow-500'
-                                  : 'bg-red-500',
+                              COLOR_DE_BARRA[nivelDeEficiencia(item.eficiencia)],
                             )}
-                            style={{ width: `${item.eficiencia}%` }}
+                            style={{
+                              width: `${anchoDeBarraDeEficiencia(item.eficiencia)}%`,
+                            }}
                           />
                         </div>
                       </div>
@@ -292,7 +310,7 @@ const ReportesOperativosSupervisorPage = () => {
                     <div
                       className="bg-slate-900 h-2 rounded-full transition-all duration-1000 ease-out"
                       style={{
-                        width: `${item.meta > 0 ? Math.min((item.recaudado / item.meta) * 100, 100) : 0}%`,
+                        width: `${anchoDeBarraDeEficiencia(item.eficiencia)}%`,
                       }}
                     ></div>
                   </div>

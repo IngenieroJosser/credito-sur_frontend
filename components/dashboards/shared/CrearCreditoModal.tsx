@@ -85,31 +85,36 @@ const addDaysSkippingSunday = (date: Date, days: number) => {
   return target
 }
 
-const nextQuincenalDate = (base: Date) => {
-  const baseKey = getBogotaDateKey(base)
-  const [yearStr, monthStr] = baseKey.split('-')
-  const baseYear = Number(yearStr)
-  const baseMonth = Number(monthStr)
+/*
+ * La quincena comercial de Credisur son DOS SEMANAS: 14 dias, siempre el mismo
+ * dia de la semana. Aqui habia un `nextQuincenalDate` que aplastaba el primer
+ * cobro al dia 15 o al 30 del mes, y un aviso en rojo que decia «los creditos
+ * quincenales solo cobran el dia 15 o el dia 30». Con una cadencia de 14 dias
+ * eso es falso —del 15 se pasa al 29— y contradecia al backend, que fecha las
+ * cuotas con `calcularFechaVencimiento`.
+ */
+const DIAS_POR_QUINCENA = 14
 
-  for (let monthOffset = 0; monthOffset < 14; monthOffset++) {
-    const monthCursor = new Date(baseYear, baseMonth - 1 + monthOffset, 1, 12, 0, 0, 0)
-    const year = monthCursor.getFullYear()
-    const monthIndex = monthCursor.getMonth()
+/** El dia de la semana de una clave de dia, en palabras. */
+const diaDeLaSemana = (clave: string) =>
+  new Intl.DateTimeFormat('es-CO', {
+    weekday: 'long',
+    timeZone: 'America/Bogota',
+  }).format(new Date(clave + 'T12:00:00-05:00'))
 
-    for (const day of [15, 30]) {
-      const candidate = new Date(year, monthIndex, day, 12, 0, 0, 0)
-      const isRealDay = candidate.getFullYear() === year
-        && candidate.getMonth() === monthIndex
-        && candidate.getDate() === day
-      if (!isRealDay || candidate.getDay() === 0) continue
+/** La misma clave de dia, corrida N dias. */
+const sumarDiasAClave = (clave: string, dias: number) =>
+  getBogotaDateKey(
+    new Date(new Date(clave + 'T12:00:00-05:00').getTime() + dias * 86_400_000),
+  )
 
-      const candidateKey = getBogotaDateKey(candidate)
-      if (candidateKey >= baseKey) return candidate
-    }
-  }
-
-  return addDaysSkippingSunday(base, 15)
-}
+/** Una clave de dia en texto corto para un aviso. */
+const fechaLegibleDeClave = (clave: string) =>
+  new Intl.DateTimeFormat('es-CO', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'America/Bogota',
+  }).format(new Date(clave + 'T12:00:00-05:00'))
 
 const addOneMonthClamped = (base: Date) => {
   const baseKey = getBogotaDateKey(base)
@@ -127,11 +132,11 @@ const getDefaultFirstCollectionDate = (frecuencia: string, base: Date = new Date
     case 'DIARIO':
       return getBogotaDateKey(addDaysSkippingSunday(base, 1))
     case 'SEMANAL':
-      return getBogotaDateKey(addDaysSkippingSunday(base, 7))
+      return sumarDiasAClave(getBogotaDateKey(base), 7)
     case 'QUINCENAL':
-      return getBogotaDateKey(nextQuincenalDate(base))
+      return sumarDiasAClave(getBogotaDateKey(base), DIAS_POR_QUINCENA)
     case 'MENSUAL':
-      return getBogotaDateKey(addDaysSkippingSunday(addOneMonthClamped(base), 0))
+      return getBogotaDateKey(addOneMonthClamped(base))
     default:
       return getBogotaDateKey(base)
   }
@@ -873,7 +878,7 @@ export default function CrearCreditoModal({
                   )}
 
                   <div>
-                    <FieldLabel htmlFor="crearcreditomodal-fecha-credito-2" required>Fecha Crédito</FieldLabel>
+                    <FieldLabel htmlFor="crearcreditomodal-fecha-credito-2" required>{esContado ? 'Fecha de venta' : 'Fecha Crédito'}</FieldLabel>
                     <CampoFecha
                       id="crearcreditomodal-fecha-credito-2"
                       value={fechaCreditoKey}
@@ -946,16 +951,12 @@ export default function CrearCreditoModal({
                 <div>
                   <FieldLabel htmlFor="crearcreditomodal-fecha-primer-cobro" required>Fecha Primer Cobro</FieldLabel>
                   {(() => {
-                    const diaSeleccionado = fechaPrimerCobro
-                      ? new Date(fechaPrimerCobro + 'T12:00:00').getDate()
-                      : 0
                     const esFechaPasada = !puedeUsarFechaAntiguaCredito && !!fechaPrimerCobro && fechaPrimerCobro < hoyBogotaKey
                     const esAnteriorFechaCredito = !!fechaPrimerCobro && fechaPrimerCobro < fechaCreditoKey
-                    const esQuincenaInvalida = frecuenciaPago === 'QUINCENAL' && !!fechaPrimerCobro && diaSeleccionado !== 15 && diaSeleccionado !== 30
-                    const esDomingoInvalido = !!fechaPrimerCobro
+                    const venceEnDomingo = fechaPrimerCobro
                       ? new Date(fechaPrimerCobro + 'T12:00:00').getDay() === 0
                       : false
-                    const inputInvalido = esQuincenaInvalida || esDomingoInvalido || esFechaPasada || esAnteriorFechaCredito
+                    const inputInvalido = esFechaPasada || esAnteriorFechaCredito
                     return (
                       <div className="space-y-1">
                         <CampoFecha
@@ -979,19 +980,14 @@ export default function CrearCreditoModal({
                             <span>⚠</span> La fecha del primer cobro no puede ser anterior a la fecha del crédito.
                           </p>
                         )}
-                        {esQuincenaInvalida && (
-                          <p className="text-xs text-red-600 font-semibold flex items-center gap-1">
-                            <span>⚠</span> Los créditos quincenales solo cobran el día <strong>15</strong> o el día <strong>30</strong>.
-                          </p>
-                        )}
-                        {esDomingoInvalido && (
-                          <p className="text-xs text-red-600 font-semibold flex items-center gap-1">
-                            <span>⚠</span> No se realizan cobros los domingos. Elige otro día.
+                        {venceEnDomingo && (
+                          <p className="text-xs text-slate-600">
+                            Se conserva el vencimiento pactado. El cobro pasa a la próxima jornada.
                           </p>
                         )}
                         {fechaPrimerCobro && !inputInvalido && frecuenciaPago === 'QUINCENAL' && (
                           <p className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
-                            <span>✓</span> Fecha válida — día {diaSeleccionado}
+                            <span>✓</span> Cobro cada <strong>14 días</strong>, siempre un {diaDeLaSemana(fechaPrimerCobro)}. Siguiente: {fechaLegibleDeClave(sumarDiasAClave(fechaPrimerCobro, DIAS_POR_QUINCENA))}
                           </p>
                         )}
                       </div>
@@ -1118,8 +1114,6 @@ export default function CrearCreditoModal({
                     (creditType === 'prestamo' ? !montoPrestamoInput : !calculoCreditoArticulo) ||
                     (creditType === 'articulo' && !esContado && !cuotaInicialArticuloValida) ||
                     (!(creditType === 'articulo' && esContado) && !fechaPrimerCobro) ||
-                    (fechaPrimerCobro ? new Date(fechaPrimerCobro + 'T12:00:00').getDay() === 0 : false) ||
-                    (frecuenciaPago === 'QUINCENAL' && fechaPrimerCobro ? (() => { const d = new Date(fechaPrimerCobro + 'T12:00:00').getDate(); return d !== 15 && d !== 30 })() : false) ||
                     (fechaPrimerCobro ? fechaPrimerCobro < fechaCreditoKey : false) ||
                     (!puedeUsarFechaAntiguaCredito && fechaPrimerCobro ? fechaPrimerCobro < hoyBogotaKey : false)
                   }

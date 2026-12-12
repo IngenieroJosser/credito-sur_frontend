@@ -1,16 +1,6 @@
-'use client'
+import { redirect } from 'next/navigation'
 
-/**
- * @description Ruta unificada para detalle de crédito artículo.
- * @migration Permission-Based Routing
- */
-import ProtectedPage from '@/components/auth/ProtectedPage'
-import AdminDetalleCreditoArticuloPage from '@/app/admin/creditos-articulos/[id]/page'
-
-export default function DetalleCreditoArticuloPage() {
-  return (
-    <ProtectedPage permiso="CREDITOS_ARTICULOS_VIEW" roles={['PUNTO_DE_VENTA', 'ADMIN', 'SUPER_ADMINISTRADOR', 'SUPERVISOR']}>
-      <AdminDetalleCreditoArticuloPage />
-    </ProtectedPage>
-  )
+export default async function DetalleCreditoArticuloRedirect({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  redirect(`/creditos-articulos?credito=${encodeURIComponent(id)}`)
 }

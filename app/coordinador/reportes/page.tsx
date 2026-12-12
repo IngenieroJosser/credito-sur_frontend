@@ -14,8 +14,23 @@ import { useReportesCoordinador } from '@/hooks/useReportesCoordinador'
 import { toast } from 'sonner'
 import { Skeleton, SkeletonTabla } from '@/components/ui/Skeleton'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import {
+  nivelDeEficiencia,
+  textoDeEficiencia,
+} from '@/lib/eficiencia-de-recaudo'
 
 import Cifra from '@/components/ui/Cifra'
+/**
+ * Los colores de cada nivel. Los cortes 80 y 60 estaban escritos aqui y en las
+ * otras dos pantallas de reporte; ahora salen de `lib/eficiencia-de-recaudo`.
+ */
+const COLOR_DE_ETIQUETA: Record<string, string> = {
+  buena: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+  regular: 'bg-amber-50 text-amber-700 border-amber-100',
+  baja: 'bg-rose-50 text-rose-700 border-rose-100',
+  'sin-meta': 'bg-slate-50 text-slate-600 border-slate-200',
+}
+
 const ReportesCoordinador = () => {
   const router = useRouter()
   const pathname = usePathname()
@@ -108,10 +123,11 @@ const ReportesCoordinador = () => {
   const rendimientoRutas = reportData?.rendimientoRutas || []
   const totalRecaudo = reportData?.totalRecaudo || 0
   const totalMeta = reportData?.totalMeta || 0
-  const porcentajeGlobal = reportData?.porcentajeGlobal || 0
+  // Sin `|| 0`: un cero aqui se lee como «no recaudo nada».
+  const porcentajeGlobal = reportData?.porcentajeGlobal ?? null
   const totalPrestamosNuevos = reportData?.totalPrestamosNuevos || 0
   const totalAfiliaciones = reportData?.totalAfiliaciones || 0
-  const efectividadPromedio = reportData?.efectividadPromedio || 0
+  const efectividadPromedio = reportData?.efectividadPromedio ?? null
 
   return (
     <div className="min-h-screen bg-slate-50 relative text-slate-900">
@@ -168,7 +184,7 @@ const ReportesCoordinador = () => {
               className="font-bold text-slate-900 mt-1"
             />
             <div className="mt-2 flex items-center gap-2">
-              <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 text-[10px] font-bold rounded-full">{porcentajeGlobal}% eficiencia</span>
+              <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 text-[10px] font-bold rounded-full">{textoDeEficiencia(porcentajeGlobal)} eficiencia</span>
             </div>
           </div>
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all hover:shadow-md">
@@ -183,7 +199,7 @@ const ReportesCoordinador = () => {
           </div>
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all hover:shadow-md">
             <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Efectividad</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-1">{efectividadPromedio}%</h3>
+            <h3 className="text-2xl font-bold text-slate-900 mt-1">{textoDeEficiencia(efectividadPromedio)}</h3>
             <p className="text-xs text-slate-500 mt-2">Promedio de rutas</p>
           </div>
         </div>
@@ -218,13 +234,9 @@ const ReportesCoordinador = () => {
                       <td className="px-6 py-4 text-center">
                         <span className={cn(
                           "px-2 py-0.5 rounded-full text-[10px] font-bold border",
-                          r.eficiencia >= 80 
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-100" 
-                            : r.eficiencia >= 60 
-                              ? "bg-amber-50 text-amber-700 border-amber-100"
-                              : "bg-rose-50 text-rose-700 border-rose-100"
+                          COLOR_DE_ETIQUETA[nivelDeEficiencia(r.eficiencia)]
                         )}>
-                          {r.eficiencia}%
+                          {textoDeEficiencia(r.eficiencia)}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-center">

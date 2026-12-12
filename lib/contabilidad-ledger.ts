@@ -47,7 +47,7 @@
  * `DEUDA_COBRADOR`) se escribieron para la forma del endpoint de
  * transacciones, que es otra.
  */
-import type { MovimientoLedger as ApiMovimientoLedger } from '@/services/contabilidad-service';
+import type { MovimientoLedger as ApiMovimientoLedger, VistaEgreso } from '@/services/contabilidad-service';
 
 /** De dónde viene el dinero de un movimiento, tal como lo lee la pantalla. */
 export type OrigenMovimientoContable = 'TODOS' | 'EMPRESA' | 'COBRADOR' | 'CLIENTE' | 'SISTEMA'
@@ -157,4 +157,33 @@ export const mapMovimientoLedgerResultado = (m: ApiMovimientoLedger, tipoResulta
     categoria: cuentaResultado?.accountName || base.categoria,
     tipoReferencia: m.tipo,
   }
+}
+
+const operacionesDeSalida: Record<string, string> = {
+  BASE: 'Entrega de base a otra caja',
+  CONSOLIDACION: 'Traslado entre cajas',
+  ARQUEO: 'Movimiento de cierre de caja',
+  DESEMBOLSO: 'Desembolso de crédito',
+  GASTO: 'Pago de gasto',
+  AJUSTE: 'Ajuste de caja',
+}
+
+/** Un costo puede existir sin salida de caja; un traslado no es un gasto. */
+export function mapHistorialEgreso(m: ApiMovimientoLedger, vista: VistaEgreso): MovimientoContable {
+  const saldoDebe = (linea: ApiMovimientoLedger['lineas'][number]) =>
+    Number(linea.debitAmount) - Number(linea.creditAmount)
+  const lineas = m.lineas.filter(linea => vista === 'SALIDAS_CAJA'
+    ? Boolean(linea.cajaId) && saldoDebe(linea) < 0
+    : linea.accountType === vista)
+  const base = mapMovimientoLedger(m)
+  const primera = lineas[0]
+  const monto = lineas.reduce((total, linea) => total + (vista === 'SALIDAS_CAJA' ? -saldoDebe(linea) : saldoDebe(linea)), 0)
+  let categoria: string
+  if (vista === 'SALIDAS_CAJA') {
+    categoria = operacionesDeSalida[m.tipo] ?? 'Otra salida de caja'
+  } else {
+    categoria = (monto < 0 ? 'Reversión · ' : '') + (primera?.accountName ?? (vista === 'COSTOS' ? 'Costo' : 'Gasto'))
+  }
+  return { ...base, tipo: 'EGRESO', monto, categoria, accountCode: primera?.accountCode,
+    accountName: primera?.accountName, cajaId: primera?.cajaId ?? base.cajaId, caja: primera?.caja ?? base.caja }
 }

@@ -1,4 +1,4 @@
-import { mensajeDeError } from '@/lib/mensaje-de-error';
+import { mensajeDeError, mensajePorStatus, estadoDeError } from '@/lib/mensaje-de-error';
 import { logger } from '@/lib/logger'
 // app/lib/api/api.ts
 import { AxiosRequestConfig, Method, AxiosError } from "axios";
@@ -68,7 +68,66 @@ export const normalizeApiErrorMessage = (message: unknown, fallback = "No se pud
   return fallback;
 };
 
+/**
+ * Las peticiones GET que están en el aire, por clave de cache.
+ *
+ * ── Por qué ───────────────────────────────────────────────────────────────
+ *
+ * Medido el 09-12-2026 en el navegador, con `next build` + `next start`, con
+ * un cobrador entrando a su jornada: el arranque en frío de `/cobranzas` hace
+ * 25 peticiones al API y CINCO endpoints se piden dos veces con menos de dos
+ * segundos de diferencia —`/routes`, `/clients`, `/loans`, `/loans/cuotas` y
+ * `/routes/:id/activacion-hoy`—. No es un error de nadie en particular: la
+ * pantalla pide sus datos mientras `syncManager.downloadAll()` baja la copia
+ * local, y los dos piden lo mismo a la vez. `/clients` y `/loans` son las dos
+ * respuestas más grandes que hay, así que se pedían dos veces las dos.
+ *
+ * El cache ya existía y no lo evita: es asíncrono (IndexedDB) y las dos
+ * peticiones fallan el cache antes de que la primera guarde nada; y la
+ * descarga pasa `cacheTTL: 0` a propósito, para no leerlo.
+ *
+ * ── Lo que esto NO hace ───────────────────────────────────────────────────
+ *
+ * No guarda nada ni devuelve información vieja: lo único que comparte son dos
+ * llamadas al MISMO endpoint que están en el aire al mismo tiempo. La ventana
+ * es exactamente lo que dura la petición. Un `cacheTTL: 0` sigue sin leer
+ * cache: se une a la petición en curso, que es más fresca que cualquier cache.
+ *
+ * Tampoco toca nada que no sea un GET —un POST repetido tiene que llegar dos
+ * veces, y de que no cobre dos veces se encarga la idempotencia del backend—,
+ * ni comparte peticiones que traen su propio `signal`: quien puede abortar su
+ * petición no debe quedar atado a la de otro.
+ */
+const peticionesGetEnVuelo = new Map<string, Promise<unknown>>()
+
 export const apiRequest = async <T>(
+  method: Method,
+  endpoint: string,
+  data?: unknown,
+  config?: ApiRequestConfig
+): Promise<T> => {
+  const puedeCompartirse =
+    method.toUpperCase() === 'GET' && !config?.signal && typeof window !== 'undefined'
+  if (!puedeCompartirse) return ejecutarPeticion<T>(method, endpoint, data, config)
+
+  const urlNormalizada = endpoint.startsWith('/') ? endpoint.substring(1) : endpoint
+  const clave = getCacheKey(
+    method,
+    urlNormalizada,
+    config?.params as Record<string, unknown> | undefined,
+  )
+
+  const enVuelo = peticionesGetEnVuelo.get(clave)
+  if (enVuelo) return enVuelo as Promise<T>
+
+  const promesa = ejecutarPeticion<T>(method, endpoint, data, config).finally(() => {
+    peticionesGetEnVuelo.delete(clave)
+  })
+  peticionesGetEnVuelo.set(clave, promesa)
+  return promesa
+}
+
+const ejecutarPeticion = async <T>(
   method: Method,
   endpoint: string,
   data?: unknown,
@@ -242,39 +301,18 @@ export const apiRequest = async <T>(
   }
 };
 
-// Función auxiliar para formatear errores para el estado del componente
-// `unknown`: lo que llega es lo que capturo un `catch`, que puede ser cualquier cosa.
-// Las lecturas van por `ErrorDeApi`, que describe lo que esta funcion mira de verdad.
-type ErrorDeApi = { message?: string; statusCode?: number }
-
+// Función auxiliar para formatear errores para el estado del componente.
+// Delega en `mensajeDeError`, que ya clasifica por estructura: mensajes de
+// negocio del backend, errores de validación, conectividad, timeouts y
+// estados HTTP. Aquí solo queda el mapa por status y el genérico final.
 export const formatErrorForComponent = (error: unknown): string => {
-  if (typeof error === 'string') return error;
-  const err = (error || {}) as ErrorDeApi;
-  
-  if (err.message) {
-    return err.message;
+  const mensaje = mensajeDeError(error, '');
+  if (mensaje) return mensaje;
+
+  const estado = estadoDeError(error);
+  if (estado !== undefined && estado !== 0) {
+    return mensajePorStatus(estado);
   }
-  
-  if (err.statusCode) {
-    switch (err.statusCode) {
-      case 400:
-        return normalizeApiErrorMessage(err.message, "Error de validación en la solicitud. Por favor, revise los datos.");
-      case 403:
-        return err.message || FORBIDDEN_ERROR_MESSAGE;
-      case 404:
-        return "Endpoint no encontrado. Verifique la URL de la API.";
-      case 408:
-        return "La solicitud está tardando demasiado. Por favor, verifique su conexión.";
-      case 409:
-        return err.message || CONFLICT_ERROR_MESSAGE;
-      case 429:
-        return err.message || RATE_LIMIT_ERROR_MESSAGE;
-      case 500:
-        return "Error interno del servidor. Por favor, intente más tarde.";
-      default:
-        return `Error ${err.statusCode}: ${mensajeDeError(error, 'Error desconocido')}`;
-    }
-  }
-  
+
   return "No se pudo completar la solicitud. Por favor, intente más tarde.";
 };

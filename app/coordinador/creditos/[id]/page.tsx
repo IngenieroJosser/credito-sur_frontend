@@ -1,6 +1,7 @@
 'use client'
 
 import { SkeletonDetalle } from '@/components/ui/Skeleton'
+import { codigoDeProducto } from '@/lib/prestamos/articulo-del-credito';
 
 import { useState, useEffect, use, useCallback } from 'react';
 import {
@@ -52,7 +53,16 @@ export default function PrestamoDetallePage({
           fechaInicio: data.fechaInicio || '',
           fechaVencimiento: data.fechaFin || '',
           estado: data.estado || 'ACTIVO',
-          producto: data.tipoPrestamo || 'Préstamo Personal',
+          // El coordinador no recibia `tipoPrestamo`, asi que su expediente
+          // nunca se reconocia como credito de articulo y la cabecera callaba
+          // el nombre de lo financiado.
+          tipoPrestamo: typeof data.tipoPrestamo === 'string' ? data.tipoPrestamo : '',
+          cuotaInicial: data.cuotaInicial != null ? Number(data.cuotaInicial) : undefined,
+          precioVentaArticulo: data.precioVentaArticulo,
+          totalPagado: data.totalPagado != null ? Number(data.totalPagado) : undefined,
+          producto: typeof data.producto === 'string' ? data.producto : (data.producto?.nombre || undefined),
+          productoCodigo: codigoDeProducto(data.producto),
+          articuloHistorico: data.articuloHistorico || undefined,
           garantia: data.garantia || '',
           fotos: data.fotos || [],
           cuotas: cuotasData.map((c) => ({

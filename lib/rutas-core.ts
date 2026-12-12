@@ -2,7 +2,8 @@ import type { DailyVisitsResponse } from '@/services/rutas-service'
 import type { ObligacionDeJornada } from '@/types/obligacion-jornada'
 import { mapFrecuenciaToPeriodo, type PeriodoRuta } from '@/lib/types/cobranza'
 import type { ClienteCierrePendiente } from '@/types/rutas/cierre-pendiente'
-import type { CuotaOperativa, VisitaParcial } from '@/lib/types/cobranza'
+import type { CuotaOperativa, EstadoVisita, VisitaParcial } from '@/lib/types/cobranza'
+import { eficienciaDeLaJornada } from '@/lib/eficiencia-de-recaudo'
 import type { PrestamoParcial, RutaDeLista } from '@/types/domain'
 import type { ContextoRegularizacion } from '@/types/rutas/cierre-pendiente'
 import {
@@ -1017,8 +1018,17 @@ export const shouldMarkVisitaAsPagado = (params: {
 }): boolean => {
   // Regla compartida: una visita se marca como pagada si:
   // - el saldoTotal ya es 0 (o menor), o
-  // - ya venía en estado "pagado", o
-  // - recaudadoHoy cubre el monto exigible (con tolerancia de 1 unidad).
+  // - recaudadoHoy cubre el monto exigible COMPLETO.
+  //
+  // Sin tolerancia, y a proposito: el commit 1208fe63 («mostrar cuota restante
+  // con pagos parciales», 18 de abril de 2026) cambio `>= cuota - 1` por
+  // `>= cuota` justo para que un abono de un peso de menos dejara de salir
+  // pagado. El comentario seguia anunciando la tolerancia vieja, que es peor
+  // que no tener comentario: quien lo leyera creeria que 49.999 de 50.000
+  // cuenta como pagado.
+  //
+  // El `estadoActual` que recibe no se usa en el calculo: entra en el parametro
+  // porque los diez sitios que llaman lo pasan, y quitarlo los tocaria todos.
   const saldoTotal = Number(params?.saldoTotal || 0)
   if (saldoTotal <= 0) return true
 
@@ -1037,6 +1047,108 @@ export const shouldIncludeVisitaInRutaHoyKpis = (
   if (isVisitaExigibleHoy(visita, hoyBogotaKey)) return true
   return Number(visita?.recaudadoDelDia ?? visita?.recaudadoPeriodo ?? 0) > 0
 }
+/**
+ * Las tres cosas distintas que se confundían en una sola palabra.
+ *
+ * Un abono parcial es una GESTIÓN CON RECAUDO realizada y NO es el
+ * cumplimiento de la cuota. Con una cuota exigible de $36.000 y un abono de
+ * $5.000 quedan $31.000: gestión realizada, cumplimiento parcial. Antes, el
+ * mapeador de `daily-visits` —el que alimenta las tablas de administrador,
+ * coordinador y supervisor— ponía `'pagado'` con CUALQUIER recaudo
+ * (`recaudadoDelDia > 0`), y además dejaba el saldo de ese crédito en 0 en la
+ * pantalla. El mismo cliente salía «pagado» para la oficina y «pendiente» para
+ * el cobrador, sobre la misma visita y el mismo día.
+ *
+ * La decisión del peso NO cambia: cumplir es cubrir la cuota completa, sin
+ * tolerancia (commit 1208fe63, 18-04-2026). Lo que cambia es que «no cumplida»
+ * ya no significa «sin gestión»: `'parcial'` existe y se pinta como
+ * `'gestionado'`, que es un estado que ya existía.
+ *
+ * Las políticas de mora y riesgo no se tocan: esta función no las mira.
+ */
+export type CumplimientoDeLaObligacion = 'sin_recaudo' | 'parcial' | 'completo'
+
+export const clasificarCumplimientoDeLaObligacion = (params: {
+  saldoTotal?: unknown
+  recaudadoHoy?: unknown
+  /** Lo exigible de la cuota, contra lo que se compara el recaudo del día. */
+  montoCuotaExigible?: unknown
+  /**
+   * Lo que QUEDA de la cuota según el servidor, ya neto de pagos
+   * (`montoMetaOperativaPendiente` / `saldoExigibleEnFechaOperativa`). Cuando
+   * llega, manda: es la cifra con la que el backend decide.
+   */
+  saldoPendienteDeLaCuota?: unknown
+  /** La marca el backend cuando el pago de la jornada ya cubrió la cuota. */
+  cubiertaPorPagoJornada?: unknown
+  /** Estado de la cuota: `PAGADA` cierra la obligación evaluada. */
+  estadoCuota?: unknown
+}): CumplimientoDeLaObligacion => {
+  const recaudadoHoy = Number(params?.recaudadoHoy || 0)
+  const estadoCuotaCrudo = params?.estadoCuota
+  const estadoCuota = (typeof estadoCuotaCrudo === 'string' ? estadoCuotaCrudo : '').toUpperCase()
+
+  const dado = (valor: unknown): boolean =>
+    valor !== undefined && valor !== null && valor !== '' && Number.isFinite(Number(valor))
+
+  if (estadoCuota === 'PAGADA' || Boolean(params?.cubiertaPorPagoJornada)) return 'completo'
+
+  // El crédito liquidado cierra la obligación. Se exige que el saldo VENGA:
+  // un campo ausente vale 0 al convertirlo, y leer ese 0 como «no debe nada»
+  // es el error que ya costó un incidente (`__tests__/cero-no-miente.test.ts`).
+  if (dado(params?.saldoTotal) && Number(params?.saldoTotal) <= 0) return 'completo'
+
+  /*
+   * Si el servidor dice cuánto QUEDA de la cuota, manda eso y no la
+   * comparación de importes.
+   *
+   * Y hace falta decirlo así: `montoMetaOperativaPendiente` llega ya neto de
+   * los pagos del día, así que comparar «lo recaudado hoy» contra «lo que
+   * queda» da cumplida cualquier cuota con un abono —medido el 09-12-2026 en
+   * las 17 obligaciones con recaudo de la jornada: cuota $36.000, abonado
+   * $30.000, pendiente $6.000; comparar 30.000 >= 6.000 las daba por pagadas—.
+   */
+  if (dado(params?.saldoPendienteDeLaCuota)) {
+    if (Number(params?.saldoPendienteDeLaCuota) <= 0) {
+      return recaudadoHoy > 0 ? 'completo' : 'sin_recaudo'
+    }
+    return recaudadoHoy > 0 ? 'parcial' : 'sin_recaudo'
+  }
+
+  const completo = shouldMarkVisitaAsPagado({
+    saldoTotal: params?.saldoTotal,
+    recaudadoHoy: params?.recaudadoHoy,
+    montoCuotaExigible: params?.montoCuotaExigible,
+  })
+
+  if (completo) return 'completo'
+  return recaudadoHoy > 0 ? 'parcial' : 'sin_recaudo'
+}
+
+/**
+ * El estado visual que le corresponde a ese cumplimiento.
+ *
+ * `'gestionado'` para el abono parcial, y es a propósito un estado que ya
+ * existía: se comprobaron sus consumidores antes de usarlo
+ * (`shouldExcludeVisitaFromOperationalMeta` no excluye una visita con recaudo,
+ * `computeMetaHoyFromVisitas` y `computeRutaHoyUiStatsFromVisitas` ya saltan
+ * cualquier visita con recaudo, `ordenar-visitas-ruta` lo ordena igual que
+ * `'pagado'`), así que no mueve ninguna meta ni ninguna cifra de recaudo.
+ */
+export const estadoDeVisitaSegunCumplimiento = (params: {
+  cumplimiento: CumplimientoDeLaObligacion
+  hayMora?: boolean
+  /*
+   * El tipo de vuelta es el subconjunto que esta función produce de verdad, no
+   * `EstadoVisita` entero: así encaja en las uniones más estrechas que usan
+   * los mapeadores (`ruta-visitas-mapper` no produce `'ausente'`) sin un cast.
+   */
+}): Extract<EstadoVisita, 'pagado' | 'gestionado' | 'en_mora' | 'pendiente'> => {
+  if (params.cumplimiento === 'completo') return 'pagado'
+  if (params.cumplimiento === 'parcial') return 'gestionado'
+  return params.hayMora ? 'en_mora' : 'pendiente'
+}
+
 export const shouldExcludeVisitaFromOperationalMeta = (
   visita: VisitaParcial,
   recaudadoHoyOverride?: unknown,
@@ -1158,10 +1270,23 @@ export const resolveRutaHoyKpiStats = (
   const recaudo = usarUi ? recaudoUi : Math.max(recaudoUi, recaudoBackend)
   const meta = usarUi ? pendienteUi + recaudo : Math.max(metaBackend, recaudo)
   const pendiente = usarUi ? pendienteUi : Math.max(0, meta - recaudo)
+  /*
+   * Sin techo. Aqui habia `Math.min(100, ...)`, y este resolvedor alimenta el
+   * KPI de la jornada de varias pantallas: una ruta que recaudaba por encima
+   * de su meta se veia igual que una que la cumplia justa. El techo es de la
+   * BARRA (`anchoDeBarraDeEficiencia`), no del numero.
+   */
+  const eficienciaSinRecortar = eficienciaDeLaJornada({ recaudo, meta })
+  /*
+   * Se quita el TECHO, no el redondeo. El redondeo a un decimal es contrato de
+   * esta funcion: varias pantallas imprimen este campo tal cual, y sin el
+   * salian quince decimales (`36.508050936575316`). Lo vigilan dos pruebas de
+   * `__tests__/lib/rutas-core.test.ts`, que es como se vio.
+   */
   const eficiencia =
-    meta > 0
-      ? Math.min(100, Math.max(0, Number(((recaudo / meta) * 100).toFixed(1))))
-      : Math.max(0, Number(backend?.eficiencia || 0))
+    eficienciaSinRecortar === null
+      ? Math.max(0, Number(backend?.eficiencia || 0))
+      : Number(eficienciaSinRecortar.toFixed(1))
 
   return { meta, pendiente, recaudo, eficiencia }
 }

@@ -1,4 +1,11 @@
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import {
+  API,
+  asegurarFondosDeOficina,
+  montarEscenarioFinanciero,
+  tokenDe,
+  type EscenarioFinanciero,
+} from './escenario-financiero'
 
 /**
  * El caos donde duele: el dinero.
@@ -27,152 +34,34 @@ import { test, expect, type APIRequestContext } from '@playwright/test'
  * desarrollo, y dejan datos detrás: están pensadas para una base desechable.
  */
 
-const API = process.env.E2E_API || 'http://127.0.0.1:3001/api-credisur'
-
-const USUARIOS = {
-  SUPER_ADMINISTRADOR: ['superadmin@creditosur.com', 'SuperAdmin123!'],
-  COBRADOR: ['cobrador@credisur.com', 'Cobrador123!'],
+/*
+ * El escenario, el token y la URL de la API salen de `escenario-financiero.ts`.
+ *
+ * Antes este archivo llevaba su propia copia del constructor, igual que
+ * `el-cliente-desaparece-cuando-toca`. Se movio a un sitio por una razon
+ * medida, no por limpieza: el constructor local no fondeaba la caja de
+ * oficina, asi que CINCO de las siete pruebas de este archivo -las de importes
+ * imposibles, la de la llave repetida y las dos de cinco cobros a la vez- se
+ * saltaban solas con «Saldo insuficiente en la caja» y llevaban sin
+ * ejecutarse. Justo el agujero silencioso que avisa la cabecera de arriba.
+ *
+ * Los parametros del credito son los que este archivo necesitaba: 600.000 en
+ * cuatro cuotas semanales, que es lo que dan por supuesto sus importes
+ * imposibles («mayor que la deuda: 99.000.000»).
+ */
+const DEL_CAOS = {
+  etiqueta: 'CaosDinero',
+  monto: 600000,
+  cantidadCuotas: 4,
+  frecuenciaPago: 'SEMANAL',
+  diasAtras: 0,
 } as const
-
-async function token(
-  pedir: APIRequestContext,
-  quien: keyof typeof USUARIOS,
-): Promise<string> {
-  const [identificador, contrasena] = USUARIOS[quien]
-  const r = await pedir.post(`${API}/auth/login`, {
-    data: { identificador, contrasena },
-  })
-  const j = await r.json()
-  return j.access_token
-}
 
 /** Lo que hace falta para poder probar pagos de verdad. */
 type Escenario = { prestamoId: string; saldo: number }
 
-/**
- * Monta un crédito aprobado y devuelve su id, o `null` si el entorno no da.
- *
- * El orden importa y cada paso puede fallar por un motivo legítimo —no hay
- * ruta, la caja no tiene fondos—, así que cada uno se comprueba y, si falla, se
- * dice cuál fue en vez de arrastrar un `undefined` hasta el final.
- */
-async function montarEscenario(
-  pedir: APIRequestContext,
-  t: string,
-): Promise<{ escenario: Escenario | null; motivo: string }> {
-  const h = { authorization: `Bearer ${t}` }
-  const pedirJson = async (
-    metodo: 'GET' | 'POST',
-    ruta: string,
-    data?: unknown,
-  ) => {
-    const r = await pedir.fetch(`${API}${ruta}`, {
-      method: metodo,
-      headers: h,
-      data: data as never,
-      failOnStatusCode: false,
-    })
-    return { estado: r.status(), cuerpo: await r.json().catch(() => null) }
-  }
-
-  // Una ruta para colgar el cliente. Si ya hay, se reutiliza.
-  //
-  // Cada listado de esta API envuelve la respuesta a su manera: `/routes`
-  // devuelve `{ data, meta }`, `/clients` devuelve `{ clientes, estadisticas }`,
-  // `/loans` devuelve `{ prestamos, … }`, `/payments` devuelve `{ pagos, … }` y
-  // `/inventory`, `/usuarios` y `/accounting/cajas` devuelven el arreglo pelado.
-  // Leer la clave equivocada no da error: da `undefined`, que se convierte en
-  // lista vacía y deja la pantalla —o la prueba— en blanco sin decir por qué.
-  // Pasó aquí mismo: leyendo `rutas` en vez de `data` esta prueba se saltaba
-  // sola diciendo «no hay ninguna ruta» con dos rutas activas en la base.
-  const rutas = await pedirJson('GET', '/routes')
-  const listaRutas = Array.isArray(rutas.cuerpo)
-    ? rutas.cuerpo
-    : rutas.cuerpo?.data || rutas.cuerpo?.rutas || []
-  if (!listaRutas.length) {
-    return { escenario: null, motivo: 'no hay ninguna ruta en la base' }
-  }
-
-  const cliente = await pedirJson('POST', '/clients', {
-    nombres: 'Caos',
-    apellidos: 'Dinero',
-    // Documento irrepetible: un documento repetido responde 409 «ya existe»,
-    // que es correcto pero dejaría esta prueba sin cliente.
-    dni: String(Date.now()).slice(-9),
-    telefono: '3000000000',
-    direccion: 'Calle del Caos 1',
-    rutaId: listaRutas[0].id,
-  })
-  const clienteId = cliente.cuerpo?.clienteId || cliente.cuerpo?.id
-  // Para aprobarlo hace falta el id de la APROBACIÓN, no el del cliente: la
-  // ruta es `/clients/approve/:id` pero el `:id` es el de la solicitud. Pasarle
-  // el del cliente responde «Aprobación no encontrada», que suena a que el
-  // cliente no existe.
-  const aprobacionId = cliente.cuerpo?.aprobacionId
-  if (!clienteId) {
-    return {
-      escenario: null,
-      motivo: `no se pudo crear el cliente (${cliente.estado})`,
-    }
-  }
-
-  // El cliente nace «pendiente de aprobación», y mientras lo esté su
-  // asignación de ruta no está activa. Sin aprobarlo, crear el crédito falla
-  // con «El credito debe quedar asignado a una ruta», que es correcto y no
-  // tiene nada que ver con lo que esta prueba quiere medir.
-  const aprobadoCliente = await pedirJson(
-    'POST',
-    `/clients/approve/${aprobacionId}`,
-    {},
-  )
-  if (aprobadoCliente.estado >= 400) {
-    return {
-      escenario: null,
-      motivo: `no se pudo aprobar el cliente (${aprobadoCliente.estado}): ${aprobadoCliente.cuerpo?.message || ''}`,
-    }
-  }
-
-  const credito = await pedirJson('POST', '/loans', {
-    clienteId,
-    // La ruta va explícita: aprobar al cliente no deja activa su asignación de
-    // ruta al momento, y sin ella el crédito se rechaza con «El credito debe
-    // quedar asignado a una ruta». El propio mensaje ofrece esta salida
-    // («o indique la ruta»).
-    rutaId: listaRutas[0].id,
-    tipoPrestamo: 'EFECTIVO',
-    monto: 600000,
-    plazoMeses: 1,
-    cantidadCuotas: 4,
-    tasaInteres: 20,
-    frecuenciaPago: 'SEMANAL',
-    fechaInicio: new Date().toISOString(),
-  })
-  const prestamoId = credito.cuerpo?.id
-  if (!prestamoId) {
-    // El motivo más común y legítimo: la caja no tiene saldo para prestar.
-    return {
-      escenario: null,
-      motivo: `no se pudo crear el crédito (${credito.estado}): ${credito.cuerpo?.message || ''}`,
-    }
-  }
-
-  // Sin aprobar, TODO pago se rechaza por el estado del crédito y la
-  // validación de importe no se llega a ejercitar. Fue justo lo que hacía
-  // inútil la primera versión de estas pruebas.
-  const aprobado = await pedirJson('POST', `/loans/${prestamoId}/approve`, {})
-  if (aprobado.estado !== 200) {
-    return {
-      escenario: null,
-      motivo: `no se pudo aprobar el crédito (${aprobado.estado})`,
-    }
-  }
-
-  const detalle = await pedirJson('GET', `/loans/${prestamoId}`)
-  const saldo = Number(
-    detalle.cuerpo?.saldoPendiente ?? detalle.cuerpo?.montoPendiente ?? 0,
-  )
-
-  return { escenario: { prestamoId, saldo }, motivo: '' }
+function comoEscenario(e: EscenarioFinanciero): Escenario {
+  return { prestamoId: e.prestamoId, saldo: e.saldoInicial }
 }
 
 test.describe('El dinero bajo caos', () => {
@@ -183,9 +72,15 @@ test.describe('El dinero bajo caos', () => {
 
   test.beforeAll(async ({ playwright }) => {
     const pedir = await playwright.request.newContext()
-    const t = await token(pedir, 'SUPER_ADMINISTRADOR')
-    const r = await montarEscenario(pedir, t)
-    escenario = r.escenario
+    const t = await tokenDe(pedir, 'SUPER_ADMINISTRADOR')
+    const r = await montarEscenarioFinanciero(pedir, t, DEL_CAOS)
+    /*
+     * Y la caja con holgura de sobra, porque la prueba del movimiento
+     * negativo intenta mover -3.000.000 y se saltaba sola si no encontraba
+     * ninguna caja con mas de 5.000.000. Con 2.000.000 el helper deja 6.
+     */
+    const fondos = await asegurarFondosDeOficina(pedir, t, 2_000_000)
+    escenario = r.escenario ? comoEscenario(r.escenario) : null
     motivo = r.motivo
     await pedir.dispose()
 
@@ -195,7 +90,7 @@ test.describe('El dinero bajo caos', () => {
     // porque leía la clave equivocada del listado de rutas.
     console.log(
       escenario
-        ? `[caos-dinero] escenario listo: crédito ${escenario.prestamoId}, saldo ${escenario.saldo}`
+        ? `[caos-dinero] escenario listo: crédito ${escenario.prestamoId}, saldo ${escenario.saldo}, caja ${fondos.saldo}`
         : `[caos-dinero] SIN ESCENARIO, las pruebas de importes NO se ejecutan -> ${motivo}`,
     )
   })
@@ -210,7 +105,7 @@ test.describe('El dinero bajo caos', () => {
    */
   test('la API rechaza importes imposibles en un pago', async ({ request }) => {
     test.skip(!escenario, `sin escenario de pruebas: ${motivo}`)
-    const t = await token(request, 'SUPER_ADMINISTRADOR')
+    const t = await tokenDe(request, 'SUPER_ADMINISTRADOR')
 
     const IMPOSIBLES: Array<[string, unknown]> = [
       ['negativo', -50000],
@@ -274,7 +169,7 @@ test.describe('El dinero bajo caos', () => {
     request,
   }) => {
     test.skip(!escenario, `sin escenario de pruebas: ${motivo}`)
-    const t = await token(request, 'SUPER_ADMINISTRADOR')
+    const t = await tokenDe(request, 'SUPER_ADMINISTRADOR')
     const h = { authorization: `Bearer ${t}` }
 
     const saldoDe = async () => {
@@ -319,6 +214,86 @@ test.describe('El dinero bajo caos', () => {
     ).toBe(`codigos ${a.status()}/${b.status()}, la deuda bajo 50000`)
   })
 
+  test('la respuesta perdida tras persistir: el reintento no cobra otra vez', async ({
+    request,
+  }) => {
+    test.skip(!escenario, `sin escenario de pruebas: ${motivo}`) // NOSONAR: e2e con API real; solo se omite cuando no hay escenario configurado
+    const t = await tokenDe(request, 'SUPER_ADMINISTRADOR')
+    const h = { authorization: `Bearer ${t}` }
+
+    /*
+     * ── El escenario que de verdad se da en la calle ────────────────────
+     *
+     * El cobrador envia el pago, el servidor lo PERSISTE y la respuesta se
+     * pierde en el camino -tunel, ascensor, 3G-. El telefono no sabe que
+     * entro, asi que lo reintenta. El reintento llega SEGUNDOS despues, no a
+     * la vez, cuando la transaccion del primero ya confirmo.
+     *
+     * Es un caso distinto del doble clic de la prueba de arriba, que manda las
+     * dos a la vez y puede resolverse por una carrera o un candado. Aqui no
+     * hay carrera posible: solo la clave de idempotencia puede evitar que la
+     * deuda baje dos veces. Y el reintento es LEGITIMO -sin el, un pago real
+     * se perderia-, asi que lo que no se puede exigir es que no se mande.
+     *
+     * Lo que se mide es el efecto financiero, que es la garantia que importa:
+     * una sola bajada de saldo y una sola cuota aplicada.
+     */
+    const estadoAhora = async () => {
+      const r = await request.get(`${API}/loans/${escenario!.prestamoId}`, {
+        headers: h,
+      })
+      const j = await r.json()
+      const cuotas = Array.isArray(j.cuotas) ? j.cuotas : []
+      return {
+        saldo: Number(j.saldoPendiente ?? j.montoPendiente ?? 0),
+        pagadas: cuotas.filter((c: { estado?: string }) => c.estado === 'PAGADA')
+          .length,
+      }
+    }
+
+    const idem = `e2e-respuesta-perdida-${Date.now()}`
+    const cuerpo = {
+      prestamoId: escenario!.prestamoId,
+      montoTotal: 50000,
+      metodoPago: 'EFECTIVO',
+      idempotencyKey: idem,
+    }
+
+    const antes = await estadoAhora()
+
+    // 1. El pago entra. (La respuesta, en la vida real, no llega al telefono.)
+    const primera = await request.post(`${API}/payments`, {
+      headers: h,
+      data: cuerpo,
+      failOnStatusCode: false,
+    })
+    const tras1 = await estadoAhora()
+
+    // 2. El telefono reintenta con la MISMA llave, ya confirmada la primera.
+    const segunda = await request.post(`${API}/payments`, {
+      headers: h,
+      data: cuerpo,
+      failOnStatusCode: false,
+    })
+    const tras2 = await estadoAhora()
+
+    expect(
+      [
+        `primera ${primera.status()}`,
+        `segunda ${segunda.status()}`,
+        `bajo ${antes.saldo - tras1.saldo} y luego ${tras1.saldo - tras2.saldo}`,
+        `cuotas pagadas +${tras2.pagadas - antes.pagadas}`,
+      ].join(' | '),
+    ).toBe(
+      [
+        `primera ${primera.status()}`,
+        `segunda ${segunda.status()}`,
+        `bajo 50000 y luego 0`,
+        `cuotas pagadas +${tras1.pagadas - antes.pagadas}`,
+      ].join(' | '),
+    )
+  })
+
   /**
    * Un préstamo con cifras imposibles.
    *
@@ -329,7 +304,7 @@ test.describe('El dinero bajo caos', () => {
   test('la API rechaza un crédito con cifras imposibles', async ({
     request,
   }) => {
-    const t = await token(request, 'SUPER_ADMINISTRADOR')
+    const t = await tokenDe(request, 'SUPER_ADMINISTRADOR')
 
     const CASOS: Array<[string, Record<string, unknown>]> = [
       ['monto negativo', { monto: -100000, cantidadCuotas: 4, tasaInteres: 20 }],
@@ -386,7 +361,7 @@ test.describe('El dinero bajo caos', () => {
   test('un movimiento de caja con importe negativo no mueve el saldo', async ({
     request,
   }) => {
-    const t = await token(request, 'SUPER_ADMINISTRADOR')
+    const t = await tokenDe(request, 'SUPER_ADMINISTRADOR')
     const h = { authorization: `Bearer ${t}` }
 
     const cajas = await request.get(`${API}/accounting/cajas`, { headers: h })
@@ -449,7 +424,7 @@ test.describe('El dinero bajo caos', () => {
    * aunque la pantalla nunca le ofrezca el botón.
    */
   test('el cobrador no puede tocar lo que no le toca', async ({ request }) => {
-    const t = await token(request, 'COBRADOR')
+    const t = await tokenDe(request, 'COBRADOR')
 
     const PROHIBIDAS: Array<[string, string, Record<string, unknown> | undefined]> =
       [
@@ -510,7 +485,7 @@ test.describe('El dinero bajo caos', () => {
     request,
   }) => {
     test.skip(!escenario, `sin escenario de pruebas: ${motivo}`)
-    const t = await token(request, 'SUPER_ADMINISTRADOR')
+    const t = await tokenDe(request, 'SUPER_ADMINISTRADOR')
     const h = { authorization: `Bearer ${t}` }
 
     const saldoDe = async () => {
@@ -566,7 +541,7 @@ test.describe('El dinero bajo caos', () => {
     playwright,
     request,
   }) => {
-    const t = await token(request, 'SUPER_ADMINISTRADOR')
+    const t = await tokenDe(request, 'SUPER_ADMINISTRADOR')
     const h = { authorization: `Bearer ${t}` }
 
     /*
@@ -578,7 +553,8 @@ test.describe('El dinero bajo caos', () => {
      * de importar.
      */
     const pedir = await playwright.request.newContext()
-    const { escenario: propio, motivo: porQue } = await montarEscenario(pedir, t)
+    const { escenario: crudo, motivo: porQue } = await montarEscenarioFinanciero(pedir, t, DEL_CAOS)
+    const propio = crudo ? comoEscenario(crudo) : null
     await pedir.dispose()
     test.skip(!propio, `sin escenario propio: ${porQue}`)
 

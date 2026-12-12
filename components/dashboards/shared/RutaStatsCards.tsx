@@ -6,6 +6,11 @@ import { formatCurrency } from '@/lib/utils'
 import { RolUsuario } from '@/types/enums'
 import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
+import {
+  anchoDeBarraDeEficiencia,
+  eficienciaDeLaJornada,
+  EFICIENCIA_SIN_META,
+} from '@/lib/eficiencia-de-recaudo'
 
 // ─────────────────────────────────────────────────
 // Tipos
@@ -45,7 +50,10 @@ const labelPeriodo = (periodo: Periodo, caso: 'capital' | 'minuscula') => {
 const CORTE_OPTIMO = 90
 const CORTE_REGULAR = 70
 
-const eficienciaLabel = (eficiencia: number) => {
+const eficienciaLabel = (eficiencia: number | null) => {
+  // Sin meta no hay rotulo que poner: BAJO diria que se cobro poco, y lo que
+  // pasa es que no habia nada que cobrar.
+  if (eficiencia === null) return { texto: 'SIN META', clase: 'text-slate-500 bg-slate-100' }
   if (eficiencia >= CORTE_OPTIMO) return { texto: 'ÓPTIMO', clase: 'text-emerald-600 bg-emerald-50' }
   if (eficiencia >= CORTE_REGULAR) return { texto: 'REGULAR', clase: 'text-orange-600 bg-orange-50' }
   return { texto: 'BAJO', clase: 'text-rose-600 bg-rose-50' }
@@ -86,16 +94,19 @@ export function RutaStatsCards({ rutaStats, periodo = 'HOY', userRol }: RutaStat
   const meta = periodo === 'HOY' && rutaStats.pendiente != null
     ? recaudo + pendiente
     : Number(rutaStats?.meta || 0)
-  const eficiencia = meta > 0
-    ? Math.min(100, Math.max(0, (recaudo / meta) * 100))
-    : 0
+  /*
+   * La division vive en `lib/eficiencia-de-recaudo`. Aqui habia un
+   * `Math.min(100, ...)`: con recaudo 150.000 contra meta 100.000 la tarjeta
+   * decia «100,00 %» y OPTIMO. El techo es de la BARRA, no del numero.
+   *
+   * Los dos decimales con punto se conservan a proposito: es el formato que
+   * esta tarjeta fijo en ef60140, distinto del de los reportes de periodo.
+   */
+  const eficiencia = eficienciaDeLaJornada({ recaudo, meta })
   const ef = eficienciaLabel(eficiencia)
-  const eficienciaShown = Number.isFinite(eficiencia)
-    ? eficiencia.toFixed(2)
-    : '0.00'
-  const porcentajeRecaudo = meta > 0
-    ? `${eficienciaShown}%`
-    : '---'
+  const eficienciaShown =
+    eficiencia === null ? EFICIENCIA_SIN_META : `${eficiencia.toFixed(2)}%`
+  const porcentajeRecaudo = eficiencia === null ? '---' : eficienciaShown
 
   const esSupervisor = userRol === RolUsuario.SUPERVISOR
   const baseLabel = esSupervisor ? 'Base efectivo supervisor' : 'Base Efectivo'
@@ -150,7 +161,7 @@ export function RutaStatsCards({ rutaStats, periodo = 'HOY', userRol }: RutaStat
             </Tooltip>
             <div className="flex items-baseline gap-2 mt-2 min-w-0 flex-wrap">
               <h3 className="text-2xl font-bold text-slate-900 tabular-nums break-words min-w-0">
-                {eficienciaShown}%
+                {eficienciaShown}
               </h3>
               <Tooltip texto={AYUDA_RANGOS}>
                 <span
@@ -169,7 +180,7 @@ export function RutaStatsCards({ rutaStats, periodo = 'HOY', userRol }: RutaStat
         <div className="w-full bg-slate-100 rounded-full h-1.5 mt-1 overflow-hidden">
           <div
             className="bg-emerald-500 h-1.5 rounded-full transition-all duration-1000"
-            style={{ width: `${eficiencia}%` }}
+            style={{ width: `${anchoDeBarraDeEficiencia(eficiencia)}%` }}
           />
         </div>
         <p className="text-xs text-slate-400 font-medium mt-2">

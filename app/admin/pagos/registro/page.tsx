@@ -186,7 +186,7 @@ const RegistroPagoPage = () => {
       toast.success('¡Pago registrado correctamente!')
     } catch (error) {
       setEstadoEnvio('error')
-      const msg = mensajeDeError(error, 'Error al registrar el pago')
+      const msg = mensajeDeError(error, 'Error al registrar el pago', { operacionFinanciera: true })
       toast.error(msg)
     }
   }

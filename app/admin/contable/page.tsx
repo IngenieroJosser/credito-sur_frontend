@@ -42,6 +42,7 @@ import { mensajeDeHistorialVacio } from '@/lib/historial-vacio'
 import {
   mapMovimientoLedger,
   mapMovimientoLedgerResultado,
+  mapHistorialEgreso,
   type MovimientoContable,
   type OrigenMovimientoContable,
 } from '@/lib/contabilidad-ledger'
@@ -96,9 +97,10 @@ import {
   type MovimientoLedger as ApiMovimientoLedger,
   getHistorialCierres,
   obtenerSaldoDisponibleRuta,
-  type SaldoDisponibleRuta
+  type SaldoDisponibleRuta,
+  type CierreHistorialItem,
+  type VistaEgreso
 } from '@/services/contabilidad-service'
-import type { CierreHistorialItem } from '@/services/contabilidad-service'
 import { toast } from 'sonner'
 import { rutasService, type Ruta as ApiRuta } from '@/services/rutas-service'
 import { exportService } from '@/services/export-service'
@@ -284,6 +286,22 @@ const normalizarConceptoContable = (concepto: string, movimiento?: MovimientoCon
   }
 
   return limpio
+}
+
+type DetalleTipoModal = 'INGRESOS' | 'EGRESOS' | 'CUOTAS_INICIALES' | 'UTILIDAD' | 'CIERRES' | 'CIERRES_RUTA' | 'CAJA_TODOS' | null
+
+function etiquetaDetalleCajaModal(
+  detalleCajaFocus: 'RECAUDO' | 'GASTOS' | null,
+  detalleTipo: DetalleTipoModal,
+  vistaEgreso: VistaEgreso,
+): string {
+  if (detalleCajaFocus === 'RECAUDO') return 'Entradas del rango'
+  if (detalleCajaFocus === 'GASTOS') return 'Salidas del rango'
+  if (detalleTipo === 'CAJA_TODOS') return 'Neto del rango'
+  if (detalleTipo === 'EGRESOS' && vistaEgreso === 'SALIDAS_CAJA') return 'Salidas del rango'
+  if (detalleTipo === 'EGRESOS' && vistaEgreso === 'COSTOS') return 'Costos netos del rango'
+  if (detalleTipo === 'EGRESOS') return 'Gastos netos del rango'
+  return 'Total registrado'
 }
 
 const ModuloContableContent = () => {
@@ -487,6 +505,7 @@ const ModuloContableContent = () => {
 
   // Filtros para el modal de detalles (Histórico)
   const [fechaInicioModal, setFechaInicioModal] = useState<string>('')
+  const [vistaEgreso, setVistaEgreso] = useState<VistaEgreso>('GASTOS')
   const [fechaFinModal, setFechaFinModal] = useState<string>('')
 
   const getDefaultDetalleModalRange = (tipo: 'INGRESOS' | 'EGRESOS') => {
@@ -540,14 +559,13 @@ const ModuloContableContent = () => {
   // Carga movimientos globales filtrados por tipo para el historial sin filtro de caja
   const loadMovimientosGlobalPorTipo = async (tipo: 'INGRESO' | 'EGRESO', fechaInicio?: string, fechaFin?: string) => {
     const resp = await getMovimientosLedger({
-      accountPrefix: tipo === 'INGRESO' ? '3.' : '4.',
+      ...(tipo === 'INGRESO' ? { accountPrefix: '3.' } : { vistaEgreso }),
       fechaInicio,
       fechaFin,
       limit: 500,
     }, { propagarError: true })
-    const asientos = tipo === 'INGRESO' ? resp.data : ocultarPagosClientePanelContable(resp.data)
     return {
-      movimientos: asientos.map((m) => mapMovimientoLedgerResultado(m, tipo)),
+      movimientos: resp.data.map(m => tipo === 'INGRESO' ? mapMovimientoLedgerResultado(m, tipo) : mapHistorialEgreso(m, vistaEgreso)),
       aviso: avisoDeCifraIncompleta(resp),
     }
   }
@@ -823,7 +841,7 @@ const ModuloContableContent = () => {
       setResumenUtilidadModal(null)
       setDetalleCajaFocus(null)
     }
-  }, [detalleTipo, showDetalleModal, fechaInicioModal, fechaFinModal, cajaSeleccionada])
+  }, [detalleTipo, showDetalleModal, fechaInicioModal, fechaFinModal, cajaSeleccionada, vistaEgreso])
 
   const historialDeResultados = !cajaSeleccionada && (detalleTipo === 'INGRESOS' || detalleTipo === 'EGRESOS')
 
@@ -1138,6 +1156,7 @@ const ModuloContableContent = () => {
           return true
         }
 
+        if (detalleTipo === 'EGRESOS') return movimiento.monto !== 0
         if (movimiento.categoria === 'CONSOLIDACION') return false
         if (detalleTipo === 'INGRESOS') return esIngresoContable(movimiento)
         if (detalleTipo === 'CUOTAS_INICIALES') return esCuotaInicialContable(movimiento)
@@ -1295,6 +1314,7 @@ const ModuloContableContent = () => {
               setFechaInicioModal(hoy)
               setFechaFinModal(hoy)
               setDetalleTipo('EGRESOS')
+              setVistaEgreso('GASTOS')
               setShowDetalleModal(true)
             }}
             className="cursor-pointer group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm p-5 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] hover:-translate-y-0.5 transition-all"
@@ -2544,13 +2564,7 @@ const ModuloContableContent = () => {
                         <div className={cn('flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 sm:p-5', paletaHistorial.superficie, paletaHistorial.texto)}>
                            <div className="flex flex-col">
                                <span className="mb-1 text-xs font-semibold">
-                                 {detalleCajaFocus === 'RECAUDO'
-                                   ? 'Entradas del rango'
-                                   : detalleCajaFocus === 'GASTOS'
-                                     ? 'Salidas del rango'
-                                     : detalleTipo === 'CAJA_TODOS'
-                                       ? 'Neto del rango'
-                                       : 'Total registrado'}
+                                 {etiquetaDetalleCajaModal(detalleCajaFocus, detalleTipo, vistaEgreso)}
                                </span>
                                <span className="text-2xl font-bold tabular-nums sm:text-3xl">
                                  {(() => {
@@ -2679,19 +2693,19 @@ const ModuloContableContent = () => {
                           </div>
                           {resumenUtilidadModal.saldoEnMora > 0 && (
                             <div className="flex items-center justify-between">
-                              <div className="text-xs text-slate-600">En Mora (20% de <span className="font-medium">{resumenUtilidadModal.saldoEnMora.toLocaleString('es-CO', {style:'currency',currency:'COP',maximumFractionDigits:0})}</span>)</div>
+                              <div className="text-xs text-slate-600">En Mora (20% de <span className="font-medium">{formatCurrency(resumenUtilidadModal.saldoEnMora)}</span>)</div>
                               <MoneyAmount value={resumenUtilidadModal.provisionEnMora} meaning="expense" amountClassName="text-xs font-bold text-amber-700" />
                             </div>
                           )}
                           {resumenUtilidadModal.saldoIncumplido > 0 && (
                             <div className="flex items-center justify-between">
-                              <div className="text-xs text-slate-600">Incumplido (60% de <span className="font-medium">{resumenUtilidadModal.saldoIncumplido.toLocaleString('es-CO', {style:'currency',currency:'COP',maximumFractionDigits:0})}</span>)</div>
+                              <div className="text-xs text-slate-600">Incumplido (60% de <span className="font-medium">{formatCurrency(resumenUtilidadModal.saldoIncumplido)}</span>)</div>
                               <MoneyAmount value={resumenUtilidadModal.provisionIncumplida} meaning="expense" amountClassName="text-xs font-bold text-orange-700" />
                             </div>
                           )}
                           {resumenUtilidadModal.saldoPerdida > 0 && (
                             <div className="flex items-center justify-between">
-                              <div className="text-xs text-slate-600">Pérdida (100% de <span className="font-medium">{resumenUtilidadModal.saldoPerdida.toLocaleString('es-CO', {style:'currency',currency:'COP',maximumFractionDigits:0})}</span>)</div>
+                              <div className="text-xs text-slate-600">Pérdida (100% de <span className="font-medium">{formatCurrency(resumenUtilidadModal.saldoPerdida)}</span>)</div>
                               <MoneyAmount value={resumenUtilidadModal.provisionPerdida} meaning="expense" amountClassName="text-xs font-bold text-red-700" />
                             </div>
                           )}
@@ -2733,6 +2747,14 @@ const ModuloContableContent = () => {
                         </div>
                       )}
 
+                      {!cajaSeleccionada && detalleTipo === 'EGRESOS' && (
+                        <Selector etiqueta="Clase de egreso" value={vistaEgreso} onChange={setVistaEgreso}
+                          opciones={[
+                            { value: 'GASTOS', label: 'Gastos reconocidos' },
+                            { value: 'COSTOS', label: 'Costos reconocidos' },
+                            { value: 'SALIDAS_CAJA', label: 'Salidas de caja' },
+                          ]} />
+                      )}
                       <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                            <h4 className="text-sm font-bold text-slate-700">
                              {detalleTipo === 'CIERRES' 
@@ -2900,7 +2922,7 @@ const ModuloContableContent = () => {
                                 if (detalleTipo === 'CUOTAS_INICIALES') {
                                   return String(m.tipoReferencia || '').toUpperCase() !== 'REVERSO_CUOTA_INICIAL'
                                 }
-                                if (detalleTipo === 'EGRESOS') return false
+                                if (detalleTipo === 'EGRESOS') return m.monto < 0
                                 if (detalleTipo === 'UTILIDAD') return esIngresoRecoleccion
                                 if (movimientosDeCaja) return (deltaDeCaja(m) ?? 0) > 0
                                 return false
@@ -2949,7 +2971,7 @@ const ModuloContableContent = () => {
                                       "ml-auto shrink-0 rounded-md px-2 py-1 font-bold text-sm tabular-nums whitespace-nowrap sm:text-base",
                                       isPositivo ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
                                     )}>
-                                      {isPositivo ? '+' : '-'}{formatCurrency(movimientosDeCaja ? Math.abs(deltaDeCaja(m) ?? 0) : m.monto)}
+                                      {isPositivo ? '+' : '-'}{formatCurrency(movimientosDeCaja ? Math.abs(deltaDeCaja(m) ?? 0) : Math.abs(m.monto))}
                                     </div>
                                   </div>
                                   

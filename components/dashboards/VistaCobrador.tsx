@@ -1,5 +1,6 @@
 'use client'
 import Tooltip from '@/components/ui/Tooltip'
+import { LeyendaDeNivelDeMora } from '@/components/dashboards/shared/LeyendaDeNivelDeMora'
 import { esApiError } from '@/lib/api/api'
 
 import { datosParaRegistro, estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
@@ -122,12 +123,12 @@ import { exportService } from '@/services/export-service'
 import NuevoClienteModal from '@/components/clientes/NuevoClienteModal'
 
 import RutaProvisionalModal from '@/components/dashboards/shared/RutaProvisionalModal'
-import { VisitaRuta, EstadoVisita, PeriodoRuta, mapNivelRiesgo } from '@/lib/types/cobranza'
-import type { PrestamoParcial } from '@/types/domain'
+import { VisitaRuta, EstadoVisita, mapNivelRiesgo } from '@/lib/types/cobranza'
+import { reconstruirJornadaOffline } from '@/lib/offline/reconstruir-jornada'
+import { offlineQueue } from '@/lib/offline/offlineQueue'
 import type { CrearCreditoModalData } from '@/lib/creditos/crear-prestamo-payload'
-import { clienteComoObjeto, type EventoDeJornada } from '@/types/obligacion-jornada'
+import { type EventoDeJornada } from '@/types/obligacion-jornada'
 import type { CuotaOperativa, VisitaParcial } from '@/lib/types/cobranza'
-import { resolveNivelRiesgoVisita } from '@/lib/rutas/resolve-riesgo-visita'
 import { ordenarVisitasRutaActual } from '@/lib/rutas/ordenar-visitas-ruta'
 import {
   StaticVisitaItem,
@@ -186,15 +187,13 @@ import {
   resolveCuotaProgressFromPrestamo,
   resolveCuotaNormalOperativa,
   resolveNextPagoFromPrestamo,
-  resolveProximaCuotaFromPrestamo,
   shouldMarkVisitaAsPagado,
   shouldShowVisitaEnRutaHoy,
   toBogotaDateTimeOffsetIso,
-  computeDiasMoraFromCuotas,
-  frecuenciaToPeriodoRuta,
   hoyEnBogota,
   getBogotaNowKey,
 } from '@/lib/rutas-core'
+import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
 import { mapAsignacionesToVisitasLite } from '@/lib/ruta-visitas-mapper'
 import {
   applyRecaudoHoyToVisitas,
@@ -207,7 +206,6 @@ import { buildRutaHoyOperativa } from '@/lib/rutas/build-ruta-hoy-operativa'
 import { mapWithConcurrency } from '@/lib/async-utils'
 import { crearProveedorCuotasEnLote } from '@/lib/rutas/cuotas-en-lote'
 import { resolveVisitaBaseRegularizacion } from '@/lib/rutas/resolve-visita-base-regularizacion'
-import { normalizarTipoCredito } from '@/lib/creditos/tipo-credito'
 
 import {
   offlineStore,
@@ -216,6 +214,11 @@ import {
   type OfflinePrestamo,
   type OfflineRuta,
 } from '@/lib/offline/offlineDb'
+import {
+  guardarActivacionConfirmada,
+  leerActivacionVigente,
+} from '@/lib/offline/activacion-de-jornada'
+import { useOnlineStatus } from '@/hooks/use-online-status'
 
 import { formatShortDate } from '@/lib/utils/format'
 
@@ -240,6 +243,7 @@ import {
   type PeriodoDeFiltro,
 } from '@/lib/filtros/periodo-de-ruta'
 import { useHoyBogota } from '@/hooks/use-hoy-bogota'
+import { useMisCreditosAsignados } from '@/hooks/use-mis-creditos-asignados'
 
 interface OperacionCaja {
   id: string
@@ -282,6 +286,19 @@ interface UserSession {
   metaDiaria?: number
 
   avatar?: string
+}
+
+function etiquetaBotonCompletarJornada(flags: {
+  comprobando: boolean
+  completada: boolean
+  sinActivar: boolean
+  desdeRespaldo: boolean
+}): string {
+  if (flags.comprobando) return 'Comprobando...'
+  if (flags.completada) return 'Jornada completada hoy'
+  if (flags.sinActivar) return 'Jornada sin activar'
+  if (flags.desdeRespaldo) return 'Completar jornada (sin conexión)'
+  return 'Completar jornada'
 }
 
 const VistaCobrador = () => {
@@ -492,6 +509,8 @@ const VistaCobrador = () => {
   const [rutaCompletada, setRutaCompletada] = useState(false)
 
   const [rutaActivadaHoy, setRutaActivadaHoy] = useState(false)
+  /** Si lo que abre los controles es el respaldo local y no el servidor. */
+  const [activacionDesdeRespaldo, setActivacionDesdeRespaldo] = useState(false)
   const [isCheckingActivacion, setIsCheckingActivacion] = useState(true)
 
   const [coordinadorToast, setCoordinadorToast] = useState<string | null>(null)
@@ -544,10 +563,6 @@ const VistaCobrador = () => {
   const [recaudadoClienteHoy, setRecaudadoClienteHoy] = useState<number>(0)
 
   const [nextPagoFecha, setNextPagoFecha] = useState<string | null>(null)
-
-  const [misCreditos, setMisCreditos] = useState<VisitaRuta[]>([])
-
-  const [loadingMisCreditos, setLoadingMisCreditos] = useState(false)
 
   const [nextPagoMonto, setNextPagoMonto] = useState<number | null>(null)
 
@@ -693,283 +708,14 @@ const VistaCobrador = () => {
     */
   const hoyBogotaKey = useHoyBogota()
 
-  const cargarMisCreditosAsignados = useCallback(
-    async (cobradorId: string) => {
-      if (!cobradorId) {
-        console.warn('[Mis clientes] cobradorId vacío, no se cargan créditos')
-        setMisCreditos([])
-        return
-      }
-
-      try {
-        setLoadingMisCreditos(true)
-
-        // Priorizar ruta actual + buildRutaHoyOperativa en lugar de endpoint legacy
-        if (rutaActual?.id) {
-          logger.log('[Mis clientes] Usando ruta actual + buildRutaHoyOperativa:', rutaActual.id)
-          const hoyBogota = hoyBogotaKey
-          const resp = await rutasService.obtenerVisitasDelDia(rutaActual.id, hoyBogota)
-
-          // Sin `pagos`: lo cobrado hoy y la fecha del último pago vienen
-          // dentro de las obligaciones (`prestamo.recaudadoHoy` y
-          // `prestamo.fechaUltimoPago`), que es lo único que se usaba de esa
-          // lista.
-          //
-          // Antes aquí había un `obtenerPagos({ limit: 5000 })`, que pide al
-          // servidor de 200 en 200. Medido al entrar como cobrador con 64.088
-          // pagos en la base: 5.918 KB en 52 peticiones, 26 de ellas
-          // `/payments?page=N&limit=200`. En el teléfono, con datos móviles,
-          // era el historial entero de la financiera cada vez que abría la app,
-          // y crecía con cada pago registrado.
-          const result = await buildRutaHoyOperativa({
-            ruta: rutaActual,
-            dailyVisits: resp,
-            hoyBogotaKey,
-            cobradorId: rutaActual.cobradorId || cobradorId,
-          })
-
-          setMisCreditos(result.kpiItems)
-          return
-        }
-
-        // Fallback: endpoint legacy solo si no hay ruta actual
-        const resp = await rutasService.obtenerCreditosAsignadosACobrador(cobradorId)
-
-        if (process.env.NODE_ENV !== 'production') {
-          logger.log(
-            '[Mis clientes] cobradorId:',
-            cobradorId,
-            'resp:',
-            JSON.stringify(resp)?.substring(0, 500),
-          )
-        }
-
-        const raw = resp?.data
-
-        const filas = Array.isArray(raw) ? raw : []
-
-        if (!Array.isArray(raw)) {
-          console.warn(
-            'Mis clientes: respuesta inesperada en obtenerCreditosAsignadosACobrador',
-            resp,
-          )
-        } else if (filas.length === 0) {
-          console.warn(
-            '[Mis clientes] Backend devolvió 0 filas para cobradorId:',
-            cobradorId,
-            '- ¿hay asignaciones activas con préstamos?',
-          )
-        }
-
-        const getCuotasByPrestamoId = await crearProveedorCuotasEnLote(
-          filas.map((row) => row?.prestamo?.id),
-        )
-        const mapped: VisitaRuta[] = await Promise.all(
-          filas.map(async (row, idx: number) => {
-            // `clienteComoObjeto`: el cliente puede llegar como texto con solo el nombre, y
-            // aqui se le leen cinco campos. Con el texto salian todos en blanco.
-            const c = clienteComoObjeto(row?.cliente)
-            const p = row?.prestamo || {}
-            // `PrestamoParcial` y no `any`: la fila del listado y la del detalle traen formas
-            // distintas, y esta variable se reasigna con la del detalle unas lineas mas abajo.
-            let prestamoAutoritativo: PrestamoParcial = p
-
-            // Asegurar cuotas autoritativas para calcular exigible (incluye abonos).
-            try {
-              const cuotasEmb = Array.isArray(prestamoAutoritativo?.cuotas)
-                ? prestamoAutoritativo.cuotas
-                : []
-              const faltanAbonos = cuotasEmb.some(
-                (c: CuotaOperativa) => c && c.montoPagado === undefined,
-              )
-              if (p?.id && (cuotasEmb.length === 0 || faltanAbonos)) {
-                const cuotas = await getCuotasByPrestamoId(p.id)
-                prestamoAutoritativo = { ...prestamoAutoritativo, cuotas }
-              }
-            } catch {
-              // ignore
-            }
-
-            const { cuota: prox, fechaEfectiva } =
-              resolveProximaCuotaFromPrestamo(prestamoAutoritativo)
-            const tipoPrestamo = normalizarTipoCredito(
-              prestamoAutoritativo?.tipoPrestamo,
-              p?.tipo,
-            )
-            const esArticulo = tipoPrestamo === 'ARTICULO'
-            const nombreCredito = esArticulo
-              ? p?.articulo || 'Artículo'
-              : tipoPrestamo === 'EFECTIVO'
-                ? 'Préstamo'
-                : undefined
-            const { cuotaActual, cuotasTotales } =
-              resolveCuotaProgressFromPrestamo(prestamoAutoritativo)
-            const cuotasForMonto = Array.isArray(prestamoAutoritativo?.cuotas)
-              ? prestamoAutoritativo.cuotas
-              : []
-            const montoMoraAcumulada = computeMontoExigibleHastaHoyFromCuotas(
-              cuotasForMonto,
-              hoyBogotaKey,
-            )
-            const montoNominalProx = Number(
-              prox?.montoNominal ?? prox?.montoCuota ?? prox?.monto ?? 0,
-            )
-            const montoPagadoProx = Number(prox?.montoPagado ?? 0)
-            const pendienteProx = Math.max(0, montoNominalProx - montoPagadoProx)
-            const montoCuotaNormal = montoNominalProx
-            const montoCuotaPendiente = pendienteProx
-            const saldoTotalPrestamo = Number(
-              prestamoAutoritativo?.saldoPendiente ?? p?.saldoPendiente ?? 0,
-            )
-            const proximaVisitaV =
-              fechaEfectiva ||
-              prox?.fechaVencimiento ||
-              row?.prestamo?.fechaEfectiva ||
-              hoyBogotaKey
-
-            const hoyBogota = hoyBogotaKey
-            const cuotasForEstado = Array.isArray(prestamoAutoritativo?.cuotas)
-              ? prestamoAutoritativo.cuotas
-              : []
-            const tieneMora = (() => {
-              const byCuotas = (Array.isArray(cuotasForEstado) ? cuotasForEstado : []).some(
-                (c: CuotaOperativa) => {
-                  if (!c || !isCuotaNoPagada(c)) return false
-                  const vtoRaw = resolveFechaEfectivaCuota(c) || String(c?.fechaVencimiento || '')
-                  const vtoKey = normalizeDateKey(vtoRaw)
-                  return !!vtoKey && !!hoyBogota && vtoKey < hoyBogota
-                },
-              )
-              if (byCuotas) return true
-
-              // Fallback: si no vinieron cuotas, inferir mora comparando la próxima visita
-              const proxKey = proximaVisitaV ? normalizeDateKey(String(proximaVisitaV)) : ''
-              return !!proxKey && !!hoyBogota && proxKey < hoyBogota
-            })()
-
-            const proxEstado = String(prox?.estado || '').toUpperCase()
-            const estadoCalculado: EstadoVisita = (() => {
-              if (Number(p?.saldoPendiente || 0) <= 0) return 'pagado'
-              if (proxEstado === 'PAGADA' || proxEstado === 'PAGADO') return 'pagado'
-              if (tieneMora) return 'en_mora'
-              return 'pendiente'
-            })()
-
-            const diasMora = computeDiasMoraFromCuotas(
-              cuotasForEstado,
-              hoyBogota,
-              p?.frecuenciaPago || 'DIARIO',
-            )
-            const ultimoPagoDate = 0
-
-            const visitaBase = {
-              id: `${row?.asignacionId || 'asig'}-${p?.id || idx}`,
-              cliente: `${c?.nombres || ''} ${c?.apellidos || ''}`.trim() || 'Cliente',
-              direccion: c?.direccion || 'Sin dirección registrada',
-              telefono: c?.telefono || '',
-              horaSugerida: '08:00 AM',
-              montoCuota: montoCuotaNormal,
-              montoCuotaNormal,
-              montoCuotaPendiente,
-              montoMoraAcumulada,
-              montoVencidoAcumulado: montoMoraAcumulada,
-              saldoVencidoAcumulado: montoMoraAcumulada,
-              cuotasVencidas: cuotasForMonto.filter((cuota: CuotaOperativa) => {
-                if (!cuota || !isCuotaNoPagada(cuota)) return false
-                const vtoKey = normalizeDateKey(
-                  resolveFechaEfectivaCuota(cuota) || String(cuota?.fechaVencimiento || ''),
-                )
-                return !!vtoKey && !!hoyBogotaKey && vtoKey <= hoyBogotaKey
-              }).length,
-              saldoTotal: saldoTotalPrestamo,
-              estado: estadoCalculado,
-              proximaVisita: proximaVisitaV,
-              ordenVisita: Number(row?.ordenVisita || idx + 1),
-              prioridad: 'media' as const,
-              diasMora,
-              cobradorId,
-              periodoRuta: frecuenciaToPeriodoRuta(p?.frecuenciaPago || 'DIARIO'),
-              clienteId: c?.id || '',
-              prestamoId: p?.id || '',
-              tipoPrestamo,
-              articuloNombre: nombreCredito,
-              enProrroga: !!prox?.enProrroga,
-              fechaProrroga: prox?.fechaVencimientoProrroga || undefined,
-              // `resolveCuotaProgressFromPrestamo` devuelve `number | null` y `VisitaRuta`
-              // espera `number | undefined`: se convierte en vez de tapar con un cast.
-              cuotaActual: cuotaActual ?? undefined,
-              cuotasTotales: cuotasTotales ?? undefined,
-              cuotaObjetivo: prox,
-              proximaCuota: prox,
-              recaudadoDelDia: 0,
-              recaudadoTotalClient: 0,
-              fechaUltimoPago: ultimoPagoDate,
-            }
-
-            return {
-              ...visitaBase,
-              nivelRiesgo: resolveNivelRiesgoVisita(visitaBase, prestamoAutoritativo, prox),
-            }
-          }),
-        )
-
-        // Dedupe igual que admin: evita préstamos repetidos / filas duplicadas.
-        const idsProcesados = new Set<string>()
-        const firstPass = (Array.isArray(mapped) ? mapped : []).flatMap((v) => {
-          const uniqueKey = v?.prestamoId ? `loan-${v.prestamoId}` : `client-${v.clienteId}`
-          if (idsProcesados.has(uniqueKey)) return []
-          idsProcesados.add(uniqueKey)
-          return [v]
-        })
-        const clientesConPrestamo = new Set(
-          firstPass.filter((v) => v?.prestamoId).map((v) => v?.clienteId),
-        )
-        const mappedDedupe = firstPass.filter((v) => {
-          if (!v?.prestamoId && clientesConPrestamo.has(v?.clienteId)) return false
-          return true
-        })
-
-        const finales = ordenarVisitasRutaActual(mappedDedupe)
-
-        setMisCreditos(finales)
-      } catch (e) {
-        // `unknown` y las lecturas por `estadoDeError`/opcional: un error puede ser
-        // cualquier cosa, y es justo el sitio donde `any` hace que el reporte salga vacio.
-        const extractErrorInfo = (err: {
-          message?: string
-          status?: number
-          name?: string
-          data?: unknown
-          response?: { data?: unknown }
-        }) => ({
-          message: err?.message,
-          status: err?.status,
-          statusCode: estadoDeError(err),
-          responseStatus: estadoDeError(err),
-          responseData: err?.response?.data,
-          data: err?.data,
-          name: err?.name,
-        })
-
-        const info = extractErrorInfo(e && typeof e === 'object' ? e : { message: String(e) })
-        console.error('Error cargando mis clientes (VistaCobrador):', JSON.stringify(info, null, 2))
-
-        // No mostrar toast genérico si el backend responde 404/204/empty por no haber créditos
-        if ([204, 404].includes(Number(info.status || info.statusCode || info.responseStatus))) {
-          console.warn('[Mis clientes] Backend responde 404/204 - sin créditos asignados')
-          setMisCreditos([])
-          return
-        }
-
-        toast.error(mensajeDeError(e, 'No se pudieron cargar los clientes asignados.'))
-      } finally {
-        setLoadingMisCreditos(false)
-      }
-
-      // BUG-03 FIX: agregar hoyBogotaKey, rutaActual?.id y rutaActual?.cobradorId a deps para evitar stale closure.
-    },
-    [hoyBogotaKey, rutaActual?.id, rutaActual?.cobradorId],
-  )
+  /*
+   * «Mis clientes» vive en su propio hook: son 277 lineas que no comparten
+   * estado con el resto de la pantalla y solo necesitaban `rutaActual` y
+   * `hoyBogotaKey`. El `setMisCreditos` se sigue usando aqui en dos sitios,
+   * asi que el hook lo devuelve.
+   */
+  const { misCreditos, setMisCreditos, loadingMisCreditos, cargarMisCreditosAsignados } =
+    useMisCreditosAsignados(rutaActual, hoyBogotaKey)
 
   useEffect(() => {
     let cancelled = false
@@ -995,23 +741,75 @@ const VistaCobrador = () => {
     }
   }, [rutaActual?.id])
 
+  /**
+   * Si la ruta esta operable hoy. Con conexion lo dice el servidor; sin
+   * conexion, lo ultimo que el servidor confirmo HOY para ESTE cobrador y ESTA
+   * ruta.
+   *
+   * Antes el `catch` se tragaba el fallo y `rutaActivadaHoy` se quedaba en
+   * `false`, asi que el cobrador que habia activado su ruta por la manana se
+   * quedaba sin poder cobrar al entrar en una zona sin cobertura: `rutaOperable`
+   * bloquea todas las acciones. El respaldo esta en
+   * `lib/offline/activacion-de-jornada.ts`, con sus cuatro condiciones y la
+   * guarda del reloj; aqui solo se usa.
+   *
+   * La respuesta del servidor se guarda SIEMPRE, tambien cuando dice que no
+   * esta activada: si no, al cortarse la conexion quedaria el «si» de antes.
+   */
+  const usuarioIdActivacion = userSession?.id
+
   const refreshActivacionHoy = useCallback(async () => {
     const rutaId = rutaActual?.id
     if (!rutaId) return
 
     try {
       const resp = await routesApi.getActivacionHoy(rutaId)
-      setRutaActivadaHoy(Boolean(resp?.operableHoy ?? resp?.activadaHoy))
+      const operable = Boolean(resp?.operableHoy ?? resp?.activadaHoy)
+      setRutaActivadaHoy(operable)
+      setActivacionDesdeRespaldo(false)
+      guardarActivacionConfirmada({
+        usuarioId: usuarioIdActivacion,
+        rutaId,
+        claveDia: hoyBogotaKey,
+        activada: Boolean(resp?.activadaHoy),
+        operable,
+      })
     } catch {
-      // ignore
+      const respaldo = leerActivacionVigente({
+        usuarioId: usuarioIdActivacion,
+        rutaId,
+        claveDiaHoy: hoyBogotaKey,
+      })
+      if (respaldo.hay) {
+        setRutaActivadaHoy(respaldo.operable)
+        setActivacionDesdeRespaldo(true)
+      } else {
+        // Sin respaldo valido se queda bloqueada, que es el lado seguro.
+        setActivacionDesdeRespaldo(false)
+      }
     } finally {
       setIsCheckingActivacion(false)
     }
-  }, [rutaActual?.id])
+  }, [rutaActual?.id, usuarioIdActivacion, hoyBogotaKey])
 
   useEffect(() => {
     void refreshActivacionHoy()
   }, [refreshActivacionHoy])
+
+  /**
+   * Al recuperar la conexion se vuelve a preguntar al servidor.
+   *
+   * Si mientras no habia senal le revocaron el permiso o le reasignaron la
+   * ruta, esta es la primera oportunidad de enterarse: el respaldo local deja
+   * de usarse en cuanto el servidor contesta. Los pagos que ya estaban
+   * encolados NO se tocan; los valida el backend al sincronizar y los que no
+   * se puedan aplicar quedan como conflicto.
+   */
+  const hayConexion = useOnlineStatus()
+  useEffect(() => {
+    if (!hayConexion) return
+    void refreshActivacionHoy()
+  }, [hayConexion, refreshActivacionHoy])
 
   const esDiaNoLaboral = esDomingoBogota()
   const rutaOperable = rutaActivadaHoy && !rutaCompletada && !esDiaNoLaboral
@@ -1553,99 +1351,43 @@ const VistaCobrador = () => {
 
             // Filtrar clientes de esta ruta
 
-            const dataParaMapear = offlineClientes.filter((c) => c.rutaId === miRuta.id)
-
-            const visitasOffline: VisitaRuta[] = dataParaMapear.map((c, idx: number) => {
-              // Buscar préstamo activo para el cliente (solo estados operativos)
-
-              const p = offlinePrestamos.find(
-                (lp) =>
-                  lp.clienteId === c.id &&
-                  (lp.estado === 'ACTIVO' ||
-                    lp.estado === 'VENCIDO' ||
-                    lp.estado === 'EN_MORA' ||
-                    lp.estado === 'PENDIENTE'),
-              )
-
-              const proximaCuota = p
-                ? offlineCuotas.find((cq) => cq.prestamoId === p.id && cq.estado !== 'PAGADA')
-                : null
-
-              return {
-                id: `offline-${c.id}`,
-
-                cliente: `${c.nombres || ''} ${c.apellidos || ''}`.trim(),
-
-                direccion: c.direccion || 'Sin dirección (Offline)',
-
-                telefono: c.telefono || '',
-
-                horaSugerida: '08:00 AM',
-
-                // `valorCuota` es lo que manda `GET /loans` y lo que guarda la
-                // copia local; `montoCuota` se conserva por si la fila vino de
-                // otro origen.
-                //
-                // El comentario que habia aqui decia que el almacen `cuotas`
-                // estaba vacio. Ya no lo esta: `descargarCuotasDePrestamos` lo
-                // llena con las cuotas de los 200 primeros creditos. Se corrige
-                // porque de ese supuesto colgaba la linea de abajo.
-                montoCuota: Number(proximaCuota?.monto || p?.valorCuota || 0),
-
-                saldoTotal: Number(p?.saldoPendiente || 0),
-
-                estado:
-                  proximaCuota?.estado === 'VENCIDA'
-                    ? 'en_mora'
-                    : proximaCuota?.estado === 'PAGADA' || proximaCuota?.estado === 'PAGADO'
-                      ? 'pagado'
-                      : 'pendiente',
-
-                proximaVisita: proximaCuota?.fechaVencimiento || 'Offline',
-
-                ordenVisita: idx + 1,
-
-                prioridad: 'media',
-
-                // `mapNivelRiesgo` y no `.toLowerCase()`: el destino es una union
-                // cerrada, y bajar a minusculas un valor cualquiera producia un nivel
-                // que la pantalla no sabe pintar. El helper ya existia.
-                nivelRiesgo: mapNivelRiesgo(c.nivelRiesgo),
-
-                cobradorId: userSession.id,
-
-                periodoRuta: frecuenciaToPeriodoRuta(p?.frecuenciaPago || 'DIARIO') as PeriodoRuta,
-
-                clienteId: c.id,
-
-                prestamoId: p?.id,
-
-                /**
-                 * La cuota, que ya estaba calculada aqui arriba y no se
-                 * devolvia. Sin esto el cobrador NO PODIA COBRAR sin señal.
-                 *
-                 * `resolveCuotaIdLocal` busca `cuotaId`, `cuotaObjetivoId`,
-                 * `cuotaObjetivo.id`, `proximaCuota.id` y
-                 * `cuotaObjetivoPrestamoId`. Esta visita no traia ninguno de
-                 * los cinco, asi que devolvia cadena vacia y la guarda del
-                 * registro de pago cortaba con «Cuota no identificada… Recarga
-                 * la ruta e intentalo de nuevo» —justo lo que no se puede
-                 * hacer en la calle sin red—.
-                 *
-                 * Solo pasaba en arranque EN FRIO sin conexion: si la ruta se
-                 * habia cargado antes con señal, las visitas venian del
-                 * servidor y si traian la cuota. Por eso no saltaba en las
-                 * pruebas, que siempre entran con red.
-                 *
-                 * Se devuelve solo `cuotaId` y no la cuota entera: el `estado`
-                 * de `OfflineCuota` es `string` y el de `CuotaOperativa` una
-                 * union cerrada, asi que pasarla tal cual pedia un cast que
-                 * apagaria la comprobacion justo en la pantalla del dinero.
-                 * Con el id basta para desbloquear el cobro.
-                 */
-                cuotaId: proximaCuota?.id,
-              }
+            /*
+             * La reconstruccion vive en `lib/offline/reconstruir-jornada.ts`.
+             *
+             * Estaba aqui, y aqui no se podia probar ni comparar con lo que
+             * hace el servidor. Medido el 09-12-2026: con señal 23-25 tarjetas
+             * y sin señal 3, teniendo la copia local los 114 clientes de la
+             * ruta, 98 creditos operativos y 1.010 cuotas. La causa y las dos
+             * cifras estan escritas en ese archivo.
+             */
+            const { visitas: visitasOffline, huecos } = reconstruirJornadaOffline({
+              clientes: offlineClientes,
+              prestamos: offlinePrestamos,
+              cuotas: offlineCuotas,
+              /*
+               * Si la cola no se puede leer, la jornada se pinta igual.
+               *
+               * Sin el `catch` un fallo leyendo la cola tumbaba TODA la
+               * reconstrucción y el cobrador se quedaba sin tarjetas: lo
+               * cazaron las pruebas de `vista-cobrador/sin-conexion`, donde
+               * `offlineDb` está doblado a medias. Lo que se pierde sin cola
+               * es el recaudo local del día, no la lista de clientes.
+               */
+              cola: await offlineQueue.getAll().catch((e) => {
+                logger.warn('[Offline] no se pudo leer la cola local:', e)
+                return []
+              }),
+              rutaId: miRuta.id,
+              cobradorId: userSession.id,
+              hoyBogotaKey,
             })
+
+            logger.log(
+              `[Offline] jornada reconstruida: ${visitasOffline.length} obligaciones de ` +
+                `${huecos.clientesDeLaRuta} clientes de la ruta ` +
+                `(${huecos.sinCreditoOperativo} sin credito operativo, ` +
+                `${huecos.sinCuotasEnLaCopia} sin cuotas en la copia)`,
+            )
 
             setVisitasBase(visitasOffline)
 
@@ -1653,16 +1395,28 @@ const VistaCobrador = () => {
 
             setVisitasOrden(visitasOffline.map((v) => v.id))
 
-            // KPIs Offline básicos
-
-            const totalMora = visitasOffline.filter((v) => v.estado === 'en_mora').length
+            /*
+             * Los KPIs sin señal salen de los mismos numeros que las tarjetas.
+             *
+             * `recaudo` estaba fijo en 0, y esa es una cifra que miente en
+             * cuanto el cobrador registra un pago sin red: la pantalla le
+             * decia que no habia recaudado nada. Ahora sale de los pagos que
+             * siguen en la cola, que es lo unico que se sabe sin servidor.
+             * La meta canonica la calcula el backend; aqui no hay backend, y
+             * esto es lo mejor que se puede afirmar sin inventar.
+             */
+            const recaudoLocal = visitasOffline.reduce(
+              (sum, v) => sum + Number(v.recaudadoDelDia || 0),
+              0,
+            )
+            const metaLocal = visitasOffline.reduce((sum, v) => sum + Number(v.montoCuota || 0), 0)
 
             if (puedeActualizarHoy()) setRutaStats({
-              recaudo: 0,
+              recaudo: recaudoLocal,
 
-              meta: visitasOffline.reduce((sum, v) => sum + v.montoCuota, 0),
+              meta: metaLocal,
 
-              eficiencia: 0,
+              eficiencia: metaLocal > 0 ? (recaudoLocal / metaLocal) * 100 : 0,
 
               gastos: 0,
 
@@ -2168,10 +1922,13 @@ const VistaCobrador = () => {
       return estado !== 'pagado'
     }).length
 
-    const efectividadRaw =
-      meta > 0 ? Number(((recaudo / meta) * 100).toFixed(1)) : recaudo > 0 ? 100 : 0
-
-    const efectividad = Math.min(100, Math.max(0, efectividadRaw))
+    /*
+     * La division esta en `lib/eficiencia-de-recaudo`. Aqui habia dos defectos
+     * a la vez: `Math.min(100, ...)` recortaba el numero —una jornada que
+     * recaudo mas de su meta se veia igual que una justa— y
+     * `recaudo > 0 ? 100 : 0` inventaba 100 % cuando no habia meta.
+     */
+    const efectividad = redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta })) ?? 0
 
     return {
       visitasExigiblesHoy,
@@ -2195,7 +1952,7 @@ const VistaCobrador = () => {
       ...rutaStats,
       recaudo,
       meta,
-      eficiencia: meta > 0 ? Number(((recaudo / meta) * 100).toFixed(1)) : recaudo > 0 ? 100 : 0,
+      eficiencia: redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta })) ?? 0,
       pendiente: Math.max(0, meta - recaudo),
       pendientes: Math.max(0, meta - recaudo),
       totalVisitas: kpisHoy.visitasOperativasHoy.length,
@@ -2663,6 +2420,7 @@ const VistaCobrador = () => {
         const cuotaIdFinal = esCierrePendiente
           ? contextoRegularizacionSnapshot?.cuotaId
           : contexto?.cuotaId || resolveCuotaIdLocal(visitaSnapshot)
+        const tipoRegistro = contexto?.tipoRegistro || (esAbonoSnapshot ? 'ABONO' : 'PAGO')
         const cuotaNumeroFinal = esCierrePendiente
           ? contextoRegularizacionSnapshot?.cuotaNumeroEsperada
           : contexto?.cuotaNumeroEsperada
@@ -2672,7 +2430,7 @@ const VistaCobrador = () => {
             visitaSnapshot?.montoCuotaNormal ||
             visitaSnapshot?.montoCuota
 
-        if (!cuotaIdFinal) {
+        if (tipoRegistro === 'PAGO' && !cuotaIdFinal) {
           setModalAlerta({
             titulo: 'Cuota no identificada',
             mensaje:
@@ -2699,11 +2457,13 @@ const VistaCobrador = () => {
 
           cobradorId: rutaActual?.cobradorId || visitaSnapshot?.cobradorId || userSession?.id || '',
 
-          tipoRegistro: contexto?.tipoRegistro || (esAbonoSnapshot ? 'ABONO' : 'PAGO'),
+          tipoRegistro,
+          // El cobrador no elige esta fecha; viaja si la puso otro rol.
+          fechaPago: contexto?.fechaPago,
 
           rutaId: esCierrePendiente ? contextoRegularizacionSnapshot?.rutaId : undefined,
 
-          cuotaId: cuotaIdFinal,
+          cuotaId: tipoRegistro === 'PAGO' ? cuotaIdFinal : undefined,
 
           cuotaNumeroEsperada: cuotaNumeroFinal,
 
@@ -2954,7 +2714,7 @@ const VistaCobrador = () => {
   const confirmarFinalizarRuta = useCallback(async () => {
     const meta = Number(kpisHoy.meta || 0)
     const recaudo = Number(kpisHoy.recaudo || 0)
-    const efectividad = meta > 0 ? Number(((recaudo / meta) * 100).toFixed(1)) : 0
+    const efectividad = redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta })) ?? 0
     const clientesFaltantes = Number(kpisHoy.pendientes || 0)
     const clientesAusentes = Number(kpisHoy.ausentes || 0)
 
@@ -3347,13 +3107,12 @@ const VistaCobrador = () => {
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   <span className="hidden md:inline">
-                    {isCheckingActivacion
-                      ? 'Comprobando...'
-                      : rutaCompletada
-                        ? 'Jornada completada hoy'
-                        : !rutaActivadaHoy
-                          ? 'Jornada sin activar'
-                          : 'Completar jornada'}
+                    {etiquetaBotonCompletarJornada({
+                      comprobando: isCheckingActivacion,
+                      completada: rutaCompletada,
+                      sinActivar: !rutaActivadaHoy,
+                      desdeRespaldo: activacionDesdeRespaldo,
+                    })}
                   </span>
                 </button>
               </div>
@@ -3393,37 +3152,7 @@ const VistaCobrador = () => {
                   )}
 
                   {!showHistory && !showMisClientes && (
-                    <div className="flex flex-wrap gap-2 text-[10px] font-black text-slate-600 bg-white p-3 rounded-xl border border-slate-200 shadow-sm uppercase tracking-tighter">
-                      <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-50 rounded-lg border border-emerald-500/20">
-                        <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-
-                        <span>Mínimo</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 rounded-lg border border-blue-500/20">
-                        <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-
-                        <span>Leve</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 px-2 py-1 bg-yellow-50 rounded-lg border border-yellow-500/20">
-                        <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
-
-                        <span>Precaución</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 px-2 py-1 bg-amber-50 rounded-lg border border-amber-500/20">
-                        <div className="w-2 h-2 rounded-full bg-amber-500"></div>
-
-                        <span>Moderado</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 px-2 py-1 bg-rose-50 rounded-lg border border-rose-500/20">
-                        <div className="w-2 h-2 rounded-full bg-rose-500"></div>
-
-                        <span>Crítico</span>
-                      </div>
-                    </div>
+                    <LeyendaDeNivelDeMora />
                   )}
                 </div>
               </div>
@@ -3573,7 +3302,16 @@ const VistaCobrador = () => {
 
                             onClick={() => toggleGrupo(key)}
 
-                            className="w-full flex items-center gap-4 group"
+                            /*
+                             * `min-h-11`: el area tactil llega a 44 px.
+                             *
+                             * La cabecera que pliega el grupo medía 28 px de
+                             * alto -el relleno de la pastilla de dentro- y se
+                             * pulsa durante la jornada. Lo que crece es el
+                             * hueco alrededor de las lineas divisorias; la
+                             * pastilla se ve igual.
+                             */
+                            className="w-full flex items-center gap-4 group min-h-11"
                           >
                             <div className="h-px flex-1 bg-slate-200"></div>
 
@@ -4136,7 +3874,7 @@ const VistaCobrador = () => {
                 estadoDeError(error) === 404 &&
                 mensajeDeError(error, '').toLowerCase().includes('caja de ruta')
                   ? 'No se encontró una caja de ruta asociada para registrar el gasto. Informe al coordinador para que configure la caja de ruta en el módulo contable.'
-                  : mensajeDeError(error, 'Error al registrar el gasto. Intente nuevamente.')
+                  : mensajeDeError(error, 'Error al registrar el gasto. Intente nuevamente.', { operacionFinanciera: true })
 
               setModalAlerta({
                 titulo: 'Error',
@@ -4467,7 +4205,7 @@ const VistaCobrador = () => {
               canCerrarJornada: canAdministrarJornada,
               canRegistrarPago: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
               canMarcarAusente: false,
-              canAnularAusencia: false,
+              canAnularAusencia: canAdministrarJornada,
               canReprogramar: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
               canVerPago: false,
               canVerComprobante: false,
@@ -4475,7 +4213,34 @@ const VistaCobrador = () => {
             }
           })()}
           handlers={{
-            onAnularAusencia: undefined,
+            onAnularAusencia: async (cliente, contextoRegularizacion) => {
+              const fechaOperativa =
+                contextoRegularizacion?.fechaOperativa ||
+                contextoRegularizacion?.fechaOperativaRuta
+              const rutaIdAnulacion = rutaActual?.id
+              if (!rutaIdAnulacion || !cliente.clienteId || !fechaOperativa) {
+                toast.error('No se pudo identificar la jornada o el cliente.')
+                return
+              }
+
+              try {
+                await routesApi.anularVisitaAusencia(
+                  rutaIdAnulacion,
+                  cliente.clienteId,
+                  fechaOperativa,
+                )
+                toast.success('Ausencia anulada. El cliente vuelve a quedar pendiente.')
+                setShowDetalleCierre(false)
+
+                void Promise.allSettled([
+                  cargarDetalle(),
+                  refreshCierrePendiente?.(),
+                  cargarDatosRuta?.(),
+                ])
+              } catch (error) {
+                toast.error(mensajeDeError(error, 'No se pudo anular la ausencia.'))
+              }
+            },
             onVerPago: undefined,
             onVerComprobante: undefined,
             onAgregarObservacion: undefined,

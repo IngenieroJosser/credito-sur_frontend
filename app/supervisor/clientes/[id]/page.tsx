@@ -32,8 +32,6 @@ import {
   computeDiasMoraFromCuotas,
   getBogotaDateKey,
   isCuotaNoPagada,
-  normalizeDateKey,
-  resolveFechaEfectivaCuota,
 } from '@/lib/rutas-core'
 import { clientesService } from '@/services/clientes-service'
 import { prestamosService } from '@/services/prestamos-service'
@@ -57,7 +55,7 @@ import { Selector } from '@/components/ui/Selector'
 import { MODAL_Z_INDEX } from '@/components/ui/Portal'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import FieldLabel from '@/components/ui/FieldLabel'
-import { textoCuotasDePagoCliente } from '@/lib/clientes/detalle-financiero'
+import { calcularDeudaVencidaFromCuotas, textoCuotasDePagoCliente } from '@/lib/clientes/detalle-financiero'
 
 
 function Portal({ children }: { children: ReactNode }) {
@@ -257,7 +255,7 @@ export default function ClienteDetalleSupervisorPage() {
   }
 
   const prestamos: Prestamo[] = (clienteData.prestamos || []).map((p) => {
-    const cuotas = p.cuotas
+    const cuotas = p.cuotas ?? []
     const cuotasPagadas = cuotas.filter(
       (c: CuotaOperativa) => c.estado === 'PAGADA' || c.estadoActual === 'PAGADA',
     ).length
@@ -265,25 +263,22 @@ export default function ClienteDetalleSupervisorPage() {
 
     const hoyKey = getBogotaDateKey(new Date())
     const frecuencia = String(p.frecuenciaPago || 'DIARIO').toUpperCase()
-    const cuotasVencidas = (Array.isArray(cuotas) ? cuotas : []).filter((c) => {
-      if (!c || !isCuotaNoPagada(c)) return false
-      const raw = resolveFechaEfectivaCuota(c) || String(c?.fechaVencimiento || '')
-      const k = normalizeDateKey(raw)
-      return !!k && !!hoyKey && k < hoyKey
-    }).length
-    const diasMora = computeDiasMoraFromCuotas(cuotas, hoyKey, frecuencia)
-    const estadoUI = cuotasVencidas > 0 || diasMora > 0 ? 'EN_MORA' : p.estado
+    // La deuda vencida y los intereses de mora salen separados: «mora acumulada»
+    // se mostraba con los intereses YA COBRADOS y podía ser $0 con cuotas vencidas.
+    const situacion = p.situacionFinanciera
+    const deudaLocal = !situacion && p.cuotas ? calcularDeudaVencidaFromCuotas(cuotas, hoyKey) : null
+    const cuotasVencidas = situacion?.cuotasVencidasPendientes ?? deudaLocal?.cuotasVencidas
+    const saldoVencido = situacion?.saldoVencido ?? deudaLocal?.saldoVencido
+    const interesesMora = situacion?.interesesMora ?? deudaLocal?.interesesMora
+    const diasMora = situacion?.diasAtraso ?? (deudaLocal ? computeDiasMoraFromCuotas(cuotas, hoyKey, frecuencia) : undefined)
+    let estadoUI = p.estado
+    if ((p.estado === 'ACTIVO' || p.estado === 'EN_MORA') && cuotasVencidas !== undefined) {
+      estadoUI = cuotasVencidas > 0 ? 'EN_MORA' : 'ACTIVO'
+    }
 
     const principal = Number(p.monto)
     const tasa = Number(p.tasaInteres)
-    const meses = Number(p.plazoMeses)
-    let interesTotal = Number(p.interesTotal)
-
-    if (interesTotal === 0 && tasa > 0 && meses > 0) {
-      interesTotal = (principal * tasa * meses) / 100
-    }
-
-    const montoTotal = principal + interesTotal
+    const montoTotal = Number(p.montoTotal ?? principal + Number(p.interesTotal) - Number(p.interesCondonado ?? 0))
     const saldoPendiente = Number(p.saldoPendiente)
 
     return {
@@ -291,7 +286,7 @@ export default function ClienteDetalleSupervisorPage() {
       producto: p.tipoPrestamo === 'ARTICULO' ? (p.producto?.nombre || 'Artículo') : 'Préstamo Efectivo',
       montoTotal: montoTotal,
       montoPagado: Number(p.totalPagado),
-      montoPendiente: (saldoPendiente === principal && interesTotal > 0) ? montoTotal : saldoPendiente,
+      montoPendiente: saldoPendiente,
       cuotasTotales: totalCuotas,
       cuotasPagadas: cuotasPagadas,
       cuotasPendientes: Math.max(0, totalCuotas - cuotasPagadas),
@@ -305,8 +300,9 @@ export default function ClienteDetalleSupervisorPage() {
         p.fechaFin,
       estado: estadoUI,
       tasaInteres: tasa,
-      moraAcumulada: Number(p.interesMoraPagado),
       cuotasVencidas,
+      saldoVencido,
+      interesesMora,
       diasMora,
       icono: <Smartphone className="w-5 h-5" />,
       categoria: p.tipoPrestamo || 'General',
@@ -697,7 +693,7 @@ export default function ClienteDetalleSupervisorPage() {
                         resetPagoModal();
                       } catch (err) {
                         console.error('Error al registrar pago:', err);
-                        showNotification('error', mensajeDeError(err, 'No se pudo registrar el pago'));
+                        showNotification('error', mensajeDeError(err, 'No se pudo registrar el pago', { operacionFinanciera: true }));
                       } finally {
                         setIsSaving(false);
                       }

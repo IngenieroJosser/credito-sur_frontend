@@ -1,6 +1,8 @@
 'use client'
 import Tooltip from '@/components/ui/Tooltip'
+import { LeyendaDeNivelDeMora } from '@/components/dashboards/shared/LeyendaDeNivelDeMora'
 import { formatFechaBogota } from '@/lib/format-date'
+import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
 
 
 import type { DailyVisitsResponse } from '@/services/rutas-service'
@@ -157,6 +159,7 @@ import {
   shouldShowVisitaEnRutaHoy,
   resolveCuotaIdFromVisitaLike,
   frecuenciaToPeriodoRuta,
+  shouldMarkVisitaAsPagado,
 } from '@/lib/rutas-core'
 
 import { mapAsignacionesToVisitasLite } from '@/lib/ruta-visitas-mapper'
@@ -772,7 +775,7 @@ const SupervisorCobroView = ({ rutaId }: { rutaId?: string }) => {
         ...prev,
         recaudo,
         meta,
-        eficiencia: meta > 0 ? Number(((recaudo / meta) * 100).toFixed(1)) : 0,
+        eficiencia: redondearUnDecimal(eficienciaDeLaJornada({ recaudo, meta })) ?? 0,
         pendiente: periodoCards === 'HOY' ? Math.max(0, meta - recaudo) : undefined,
         pendientes: Math.max(0, meta - recaudo),
         gastos: Number(saldo?.gastosDelDia ?? 0),
@@ -1650,6 +1653,7 @@ const handleRegistrarPago = useCallback(async (
       const montoCuotaEsperadoFinal = esCierrePendiente
         ? contextoRegularizacionSnapshot?.montoCuotaEsperado
         : contexto?.montoCuotaEsperado
+      const tipoRegistro = contexto?.tipoRegistro || (esAbono ? 'ABONO' : 'PAGO')
 
       const resultado = await pagosService.registrarPago({
 
@@ -1669,11 +1673,13 @@ const handleRegistrarPago = useCallback(async (
 
         cobradorId: cobradorResponsableId,
 
-        tipoRegistro: contexto?.tipoRegistro || (esAbono ? 'ABONO' : 'PAGO'),
+        tipoRegistro,
+        // El dia en que se recibio el dinero, si quien registra lo cambio.
+        fechaPago: contexto?.fechaPago,
 
         rutaId: rutaIdFinal,
 
-        cuotaId: cuotaIdFinal,
+        cuotaId: tipoRegistro === 'PAGO' ? cuotaIdFinal : undefined,
 
         cuotaNumeroEsperada: cuotaNumeroFinal,
 
@@ -1705,12 +1711,9 @@ const handleRegistrarPago = useCallback(async (
 
 
 
-      // Marcar como pagado si completó la cuota del período (para que desaparezca del diario)
-
-      const montoCuotaPrev = Number(visita.montoCuota || 0)
-      const recPrev = Number((visita).recaudadoDelDia || 0)
-      const recNuevo = recPrev + Number(montoPagado || 0)
-      const cuotaCompletadaLocal = montoCuotaPrev > 0 && recNuevo >= (montoCuotaPrev - 1)
+      // `cuotaCompletadaLocal` vivia aqui con la tolerancia de un peso y no se
+      // usaba en ningun sitio: se calculaba y se tiraba. Quien decide es la
+      // regla compartida, mas abajo, sobre cada visita del cliente.
 
       const clienteIdPago = visita.clienteId
 
@@ -1738,8 +1741,16 @@ const handleRegistrarPago = useCallback(async (
                 )
               : v.estado
 
-          const cuota = Number(v.montoCuota || 0)
-          const cuotaCompletada = esVisitaPagada && cuota > 0 && recNuevoVisita >= cuota - 1
+          // La regla compartida, sin tolerancia: 49.999 de 50.000 es PENDIENTE,
+          // que es lo que ve el cobrador. Es la decision de 1208fe63.
+          const cuotaCompletada =
+            esVisitaPagada &&
+            shouldMarkVisitaAsPagado({
+              saldoTotal: v.saldoTotal,
+              recaudadoHoy: recNuevoVisita,
+              montoCuotaExigible: v.montoCuota,
+              estadoActual: v.estado,
+            })
           const montoCuotaPendiente = esVisitaPagada
             ? computeMontoCuotaPendienteDespuesDeRecaudo(v, recNuevoVisita)
             : (v)?.montoCuotaPendiente
@@ -1784,7 +1795,7 @@ const handleRegistrarPago = useCallback(async (
       const error = e
       const isConflict =
         (esApiError(error) && error.isConflict === true) || estadoDeError(error) === 409
-      const mensaje = mensajeDeError(error, 'No se pudo registrar el pago')
+      const mensaje = mensajeDeError(error, 'No se pudo registrar el pago', { operacionFinanciera: true })
 
       if (isConflict) {
         try {
@@ -1934,7 +1945,7 @@ const handleRegistrarPago = useCallback(async (
       setModalAlerta({
         titulo: 'Error',
         mensaje:
-          mensajeDeError(error, 'No se pudo crear el crédito. Inténtelo de nuevo.'),
+          mensajeDeError(error, 'No se pudo crear el crédito. Inténtelo de nuevo.', { operacionFinanciera: true }),
         tipo: 'error',
       })
     } finally {
@@ -2487,49 +2498,7 @@ Qué visitas se ven
 
                             </div>
 
-                            <div className="flex flex-wrap gap-2 text-[10px] font-black text-slate-600 bg-white p-3 rounded-xl border border-slate-200 shadow-sm uppercase tracking-tighter">
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-50 rounded-lg border border-emerald-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-
-                                <span>Mínimo</span>
-
-                              </div>
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 rounded-lg border border-blue-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-
-                                <span>Leve</span>
-
-                              </div>
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-yellow-50 rounded-lg border border-yellow-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
-
-                                <span>Precaución</span>
-
-                              </div>
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-amber-50 rounded-lg border border-amber-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-amber-500"></div>
-
-                                <span>Moderado</span>
-
-                              </div>
-
-                              <div className="flex items-center gap-1.5 px-2 py-1 bg-rose-50 rounded-lg border border-rose-500/20">
-
-                                <div className="w-2 h-2 rounded-full bg-rose-500"></div>
-
-                                <span>Crítico</span>
-
-                              </div>
-
-                            </div>
+                            <LeyendaDeNivelDeMora />
 
 
 
@@ -3161,6 +3130,8 @@ Qué visitas se ven
           
           gastosDia={rutaStats.gastos}
 
+          permitirFechaEfectiva
+
           onConfirm={async (data) => {
             if (!rutaId) return
 
@@ -3184,12 +3155,13 @@ Qué visitas se ven
                 comprobante: data.comprobante,
                 rutaId: rutaId as string,
                 cobradorId: cobradorIdReal,
+                ...(data.fechaEfectiva ? { fechaEfectiva: data.fechaEfectiva } : {}),
               })
               toast.success('Gasto registrado. Se envió a aprobación.')
               setShowGastoModal(false)
             } catch (e) {
               console.error('Error al registrar gasto (SupervisorCobroView):', e)
-              const msg = mensajeDeError(e, 'No se pudo registrar el gasto')
+              const msg = mensajeDeError(e, 'No se pudo registrar el gasto', { operacionFinanciera: true })
               setModalAlerta({ titulo: 'Error', mensaje: msg, tipo: 'error' })
             } finally {
               setIsLoading(false)
@@ -3574,7 +3546,7 @@ Qué visitas se ven
               canCerrarJornada: canAdministrarJornada,
               canRegistrarPago: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
               canMarcarAusente: false,
-              canAnularAusencia: false,
+              canAnularAusencia: canAdministrarJornada,
               canReprogramar: (canSupervisarJornada || isCobrador) && !esDiaNoLaboral,
               canVerPago: false,
               canVerComprobante: false,
@@ -3584,7 +3556,33 @@ Qué visitas se ven
           handlers={{
             onExportarDetalle: undefined,
             onSolicitarCorreccion: undefined,
-            onAnularAusencia: undefined,
+            onAnularAusencia: async (cliente, contextoRegularizacion) => {
+              const fechaOperativa =
+                contextoRegularizacion?.fechaOperativa ||
+                contextoRegularizacion?.fechaOperativaRuta
+              if (!rutaId || !cliente.clienteId || !fechaOperativa) {
+                toast.error('No se pudo identificar la jornada o el cliente.')
+                return
+              }
+
+              try {
+                await routesApi.anularVisitaAusencia(
+                  rutaId,
+                  cliente.clienteId,
+                  fechaOperativa,
+                )
+                toast.success('Ausencia anulada. El cliente vuelve a quedar pendiente.')
+                setShowDetalleCierre(false)
+
+                void Promise.allSettled([
+                  cargarDetalle(),
+                  refreshCierrePendiente?.(),
+                  cargarVisitasRuta?.(),
+                ])
+              } catch (error) {
+                toast.error(mensajeDeError(error, 'No se pudo anular la ausencia.'))
+              }
+            },
             onVerPago: undefined,
             onVerComprobante: undefined,
             onAgregarObservacion: undefined,

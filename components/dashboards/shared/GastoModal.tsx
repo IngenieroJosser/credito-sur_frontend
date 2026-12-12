@@ -10,20 +10,23 @@ import type { SaldoDisponibleRuta } from '@/services/contabilidad-service'
 import { rutasService } from '@/services/rutas-service'
 import { getBogotaDateKey } from '@/lib/rutas-core'
 import Tooltip from '@/components/ui/Tooltip'
+import CampoFecha from '@/components/ui/CampoFecha'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 
 interface GastoModalProps {
   isOpen: boolean
   onClose: () => void
-  onConfirm: (data: { descripcion: string; valor: number; comprobante: File | null; categoriaId?: string; esPersonal?: boolean }) => void | Promise<void>
+  onConfirm: (data: { descripcion: string; valor: number; comprobante: File | null; categoriaId?: string; esPersonal?: boolean; fechaEfectiva?: string }) => void | Promise<void>
   cobradorId?: string
   rutaId?: string
   recaudoDia?: number
   gastosDia?: number
+  /** Muestra el campo de fecha efectiva (solo roles que pueden elegirla). */
+  permitirFechaEfectiva?: boolean
 }
 
-export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rutaId, recaudoDia, gastosDia }: GastoModalProps) {
+export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rutaId, recaudoDia, gastosDia, permitirFechaEfectiva }: Readonly<GastoModalProps>) {
   const [descripcion, setDescripcion] = useState('')
   const [valorInput, setValorInput] = useState('')
   const [comprobante, setComprobante] = useState<File | null>(null)
@@ -34,6 +37,7 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
   const [errorSaldo, setErrorSaldo] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [esPersonal, setEsPersonal] = useState(false)
+  const [fechaEfectiva, setFechaEfectiva] = useState('')
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
   useModalDialog({
@@ -120,7 +124,7 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
     
     setIsSubmitting(true)
     try {
-      await onConfirm({ descripcion, valor, comprobante, categoriaId, esPersonal })
+      await onConfirm({ descripcion, valor, comprobante, categoriaId, esPersonal, ...(fechaEfectiva ? { fechaEfectiva } : {}) })
       handleReset()
     } catch (error) {
       console.error('Error al registrar gasto:', error)
@@ -137,6 +141,7 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
     setComprobantePreviewUrl(null)
     setCategoriaId('')
     setEsPersonal(false)
+    setFechaEfectiva('')
     onClose()
   }
 
@@ -253,6 +258,15 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
                 />
               </div>
             </div>
+
+            {permitirFechaEfectiva && (
+              <div className="space-y-2">
+                <CampoFecha value={fechaEfectiva} onChange={setFechaEfectiva}
+                  etiqueta="Fecha del gasto"
+                  max={getBogotaDateKey(new Date())} />
+                <p className="text-[10px] text-slate-400">Opcional: si el gasto ya ocurrió, elige su fecha. Vacío = hoy.</p>
+              </div>
+            )}
 
             <div className="space-y-2">
                <label className="text-sm font-bold text-slate-700">Comprobante (Opcional)</label>

@@ -34,6 +34,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { formatCurrency, cn } from '@/lib/utils'
+import { anchoDeBarraDeEficiencia, eficienciaDeLaJornada } from '@/lib/eficiencia-de-recaudo'
 import { useAuth } from '@/hooks/useAuth'
 import { routesService } from '@/services/routes-service'
 import {
@@ -1041,9 +1042,18 @@ export const RutasPageView = ({
 
   const getAvanceOperativoRuta = useCallback(
     (ruta: Ruta) => {
-      const meta = getMetaOperativoRuta(ruta)
-      if (meta <= 0) return 0
-      return Math.min(100, (getRecaudoOperativoRuta(ruta) / meta) * 100)
+      /*
+       * Sin techo: esta cifra se IMPRIME en tres sitios con `.toFixed(1)}%`,
+       * no solo pinta la barra, y `Math.min(100, ...)` dejaba una ruta por
+       * encima de su meta igual que una justa. Las barras se recortan con
+       * `anchoDeBarraDeEficiencia`.
+       */
+      return (
+        eficienciaDeLaJornada({
+          recaudo: getRecaudoOperativoRuta(ruta),
+          meta: getMetaOperativoRuta(ruta),
+        }) ?? 0
+      )
     },
     [getRecaudoOperativoRuta, getMetaOperativoRuta],
   )
@@ -1439,7 +1449,7 @@ export const RutasPageView = ({
                           <div
                             className="bg-slate-900 h-2 rounded-full transition-all duration-1000 ease-out"
                             style={{
-                              width: `${getAvanceOperativoRuta(ruta)}%`,
+                              width: `${anchoDeBarraDeEficiencia(getAvanceOperativoRuta(ruta))}%`,
                             }}
                           ></div>
                         </div>
@@ -1647,7 +1657,7 @@ export const RutasPageView = ({
                                 <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden border border-slate-200">
                                   <div
                                     className="bg-slate-900 h-1.5 rounded-full"
-                                    style={{ width: `${getAvanceOperativoRuta(ruta)}%` }}
+                                    style={{ width: `${anchoDeBarraDeEficiencia(getAvanceOperativoRuta(ruta))}%` }}
                                   ></div>
                                 </div>
                               </div>
@@ -1812,7 +1822,7 @@ export const RutasPageView = ({
                           <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200">
                             <div
                               className="bg-slate-900 h-2 rounded-full"
-                              style={{ width: `${getAvanceOperativoRuta(ruta)}%` }}
+                              style={{ width: `${anchoDeBarraDeEficiencia(getAvanceOperativoRuta(ruta))}%` }}
                             ></div>
                           </div>
                           <div className="text-xs text-slate-500">

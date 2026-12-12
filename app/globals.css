@@ -816,6 +816,18 @@ details > summary::marker {
     min-height: 44px;
   }
 
+  /* Los enlaces del menu lateral faltaban aqui, y son los que fallaban.
+     Medido el 09-12-2026 con los siete roles en pantalla de telefono: de 322
+     controles por debajo de 44px, 318 eran enlaces de navegacion -263 de
+     173x38 y 55 de 207x42-, a 2 y 6 px del minimo. Los botones ya cumplian
+     por la regla de arriba. Un enlace suelto dentro de un parrafo esta
+     exento (WCAG 2.5.5) y por eso esto se limita a `nav`. */
+  nav a:not(.sin-objetivo-tactil) {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
   button:not(.sin-objetivo-tactil):has(> svg:only-child),
   [role='button']:not(.sin-objetivo-tactil):has(> svg:only-child) {
     min-width: 44px;

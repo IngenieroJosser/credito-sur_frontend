@@ -13,7 +13,8 @@ import { exportService } from '@/services/export-service'
 import { toast } from 'sonner'
 import { ExportButton } from '@/components/ui/ExportButton'
 import { usePermission } from '@/hooks/usePermission'
-import { SkeletonTabla } from '@/components/ui/Skeleton'
+import { SkeletonTabla } from '@/components/ui/Skeleton'
+
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Tooltip from '@/components/ui/Tooltip'
 
@@ -38,6 +39,7 @@ const AuditoriaSistemaPage = () => {
   const [pagina, setPagina] = useState(1)
   const [totalPaginas, setTotalPaginas] = useState(1)
   const [totalRegistros, setTotalRegistros] = useState(0)
+  const [eventosHoy, setEventosHoy] = useState(0)
   // Registros por pagina. El listado es de lectura y cada fila es ancha:
   // cinco caben sin desbordar la tarjeta ni obligar a desplazar la pagina.
   const LIMITE = 5
@@ -46,6 +48,8 @@ const AuditoriaSistemaPage = () => {
     id: string
     usuario: string
     rol: string
+    /** La acción en español, resuelta por el backend. */
+    frase: string
     accion: string
     modulo: string
     detalle: string
@@ -53,6 +57,8 @@ const AuditoriaSistemaPage = () => {
     ip: string
     nivel: 'INFORMATIVO' | 'ADVERTENCIA' | 'CRITICO'
     rutaNombre?: string
+    /** El registro completo, para el modal de detalle (valores anterior/posterior). */
+    registro: RegistroAuditoria
   }
 
   const deriveNivel = (accion: string): LogItem['nivel'] => {
@@ -77,19 +83,33 @@ const AuditoriaSistemaPage = () => {
       const totPag = registrosResp.totalPaginas ?? 1
       setTotalRegistros(total)
       setTotalPaginas(totPag)
+      // El indicador "Eventos hoy" lo calcula el backend sobre todo el
+      // historial con el día operativo Bogotá; la página visible no basta.
+      setEventosHoy(registrosResp.totalHoy ?? 0)
       const rutaMap = new Map<string, string>()
       rutasList.forEach((r: Route) => rutaMap.set(r.id, r.nombre))
       const items: LogItem[] = registros.map((r: RegistroAuditoria) => ({
         id: r.id,
-        usuario: r.usuario ? `${r.usuario.nombres} ${r.usuario.apellidos}` : r.usuarioId,
-        rol: r.usuario?.rol || 'DESCONOCIDO',
+        // Sin usuario ni usuarioId el evento es del sistema (mora, procesos
+        // automáticos): se muestra como tal en vez de un identificador vacío.
+        usuario: r.usuario
+          ? `${r.usuario.nombres} ${r.usuario.apellidos}`
+          : r.usuarioId || 'Sistema',
+        rol: r.usuario?.rol || (r.usuarioId ? 'DESCONOCIDO' : 'SISTEMA'),
+        frase: r.frase || r.accion.replace(/_/g, ' '),
         accion: r.accion,
         modulo: r.entidad,
-        detalle: r.endpoint ? `${r.endpoint}` : r.entidadId,
+        // El nombre de la entidad ("Crédito P-0012 — Juan Pérez") antes que
+        // el UUID; el endpoint sigue teniendo prioridad porque describe la
+        // operación real invocada.
+        detalle: r.endpoint
+          ? `${r.endpoint}`
+          : r.entidadNombre || r.entidadId || '',
         fecha: r.creadoEn,
         ip: r.direccionIP || '',
         nivel: deriveNivel(r.accion),
-        rutaNombre: r.entidad?.toLowerCase() === 'ruta' ? rutaMap.get(r.entidadId) || '' : '',
+        rutaNombre: r.entidad?.toLowerCase() === 'ruta' ? rutaMap.get(r.entidadId || '') || '' : '',
+        registro: r,
       }))
       setLogs(items)
     } catch (error) {
@@ -136,6 +156,7 @@ const AuditoriaSistemaPage = () => {
     const coincideTexto =
       log.usuario.toLowerCase().includes(busqueda.toLowerCase()) ||
       log.accion.toLowerCase().includes(busqueda.toLowerCase()) ||
+      log.frase.toLowerCase().includes(busqueda.toLowerCase()) ||
       log.detalle.toLowerCase().includes(busqueda.toLowerCase())
 
     const coincideNivel = filtroNivel === 'TODOS' || log.nivel === filtroNivel
@@ -144,14 +165,6 @@ const AuditoriaSistemaPage = () => {
     return coincideTexto && coincideNivel && coincideRuta
   })
 
-  const toLocalKey = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  const todayStr = toLocalKey(new Date())
-  const eventosHoy = logs.filter((l) => {
-    const raw = l.fecha
-    const f = raw ? (raw.includes('T') ? raw.split('T')[0] : raw) : ''
-    return f === todayStr
-  }).length
   const alertasCriticas = logs.filter((l) => l.nivel === 'CRITICO').length
   const usuariosActivos = new Set(logs.map((l) => l.usuario)).size
 
@@ -165,6 +178,30 @@ const AuditoriaSistemaPage = () => {
       minute: '2-digit',
       hour12: true,
     }).format(date)
+  }
+
+  /**
+   * Un bloque JSON del registro (valor anterior, nuevo o cambios). Solo se
+   * pinta cuando tiene contenido: la mayoria de los eventos no guardan
+   * valores y un bloque vacio solo hace ruido.
+   */
+  const renderJsonAuditoria = (
+    titulo: string,
+    valor: RegistroAuditoria['valoresAnteriores'],
+  ) => {
+    if (!valor || typeof valor !== 'object' || Object.keys(valor).length === 0) {
+      return null
+    }
+    return (
+      <div className="space-y-2">
+        <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+          {titulo}
+        </span>
+        <pre className="p-4 bg-slate-50 rounded-xl border border-slate-100 text-xs text-slate-600 overflow-auto max-h-56 whitespace-pre-wrap break-words">
+          {JSON.stringify(valor, null, 2)}
+        </pre>
+      </div>
+    )
   }
 
   const getNivelBadge = (nivel: string) => {
@@ -387,7 +424,7 @@ const AuditoriaSistemaPage = () => {
                     <td className="px-6 py-4">
                       <div className="flex flex-col">
                         <span className="font-bold text-slate-900">
-                          {log.accion.replace(/_/g, ' ')}
+                          {log.frase}
                         </span>
                         <span className="text-xs text-slate-400 font-medium">
                           {log.modulo}
@@ -459,7 +496,7 @@ const AuditoriaSistemaPage = () => {
                   <div className="text-xs text-slate-500 font-bold uppercase tracking-wider mb-1">
                     Módulo / Acción
                   </div>
-                  <div className="font-bold text-slate-900">{log.accion.replace(/_/g, ' ')}</div>
+                  <div className="font-bold text-slate-900">{log.frase}</div>
                   <div className="text-xs text-slate-400 font-medium mt-0.5">
                     {log.modulo}
                     {log.rutaNombre ? ` · ${log.rutaNombre}` : ''}
@@ -589,8 +626,9 @@ const AuditoriaSistemaPage = () => {
                   </span>
                   <p className="font-medium text-slate-900">
                     {selectedLog.modulo} <span className="text-slate-300">/</span>{' '}
-                    {selectedLog.accion}
+                    {selectedLog.frase}
                   </p>
+                  <p className="text-xs text-slate-400 font-mono">{selectedLog.accion}</p>
                 </div>
               </div>
 
@@ -601,8 +639,25 @@ const AuditoriaSistemaPage = () => {
                 </span>
                 <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 text-sm text-slate-600 font-medium leading-relaxed">
                   {selectedLog.detalle}
+                  {selectedLog.registro.entidadId && (
+                    <p className="mt-2 text-[10px] font-mono text-slate-400 break-all">
+                      ID: {selectedLog.registro.entidadId}
+                    </p>
+                  )}
                 </div>
               </div>
+
+              {/* Valores anterior/posterior y cambios: lo que permite
+                  reconstruir qué cambió exactamente */}
+              {renderJsonAuditoria(
+                'Valores Anteriores',
+                selectedLog.registro.valoresAnteriores,
+              )}
+              {renderJsonAuditoria(
+                'Valores Nuevos',
+                selectedLog.registro.valoresNuevos,
+              )}
+              {renderJsonAuditoria('Cambios', selectedLog.registro.cambios)}
             </div>
 
             <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end">

@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, X } from 'lucide-react'
 
@@ -53,6 +53,9 @@ export default function FloatingActionMenu({ actions }: FloatingActionMenuProps)
   const [isOpen, setIsOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const botonRef = useRef<HTMLButtonElement | null>(null)
+  const menuId = useId()
 
   useEffect(() => {
     setMounted(true)
@@ -61,6 +64,8 @@ export default function FloatingActionMenu({ actions }: FloatingActionMenuProps)
   useEffect(() => {
     if (!isOpen) return
 
+    panelRef.current?.querySelector('button')?.focus()
+
     const handlePointerDown = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node | null
       if (target && menuRef.current?.contains(target)) return
@@ -68,7 +73,10 @@ export default function FloatingActionMenu({ actions }: FloatingActionMenuProps)
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsOpen(false)
+      if (event.key === 'Escape') {
+        setIsOpen(false)
+        botonRef.current?.focus()
+      }
     }
 
     document.addEventListener('mousedown', handlePointerDown)
@@ -88,7 +96,7 @@ export default function FloatingActionMenu({ actions }: FloatingActionMenuProps)
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 capa-modal bg-slate-950/[0.08] backdrop-blur-[2px]"
+          className="fixed inset-0 z-[59] bg-slate-950/[0.08]"
           onClick={() => setIsOpen(false)}
           aria-hidden="true"
         />
@@ -99,6 +107,9 @@ export default function FloatingActionMenu({ actions }: FloatingActionMenuProps)
         className="fixed right-4 z-[60] flex flex-col items-end gap-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:right-6 pointer-events-none"
       >
         <div
+          id={menuId}
+          ref={panelRef}
+          inert={!isOpen}
           className={`relative flex max-h-[calc(100dvh-8.5rem)] min-w-64 flex-col gap-3 overflow-y-auto rounded-[2.25rem] border border-white/20 bg-white/[0.075] p-3 shadow-[0_24px_80px_rgba(15,23,42,0.24)] ring-1 ring-white/[0.10] backdrop-blur-[28px] backdrop-saturate-[1.8] transition-all duration-300 ease-out [scrollbar-width:thin] ${
             isOpen
               ? 'translate-y-0 scale-100 opacity-100 pointer-events-auto'
@@ -151,6 +162,7 @@ export default function FloatingActionMenu({ actions }: FloatingActionMenuProps)
 
         <button
           type="button"
+          ref={botonRef}
           onClick={() => setIsOpen((prev) => !prev)}
           className={`relative overflow-hidden rounded-full border border-white/20 p-4 text-white shadow-[0_18px_45px_rgba(8,85,127,0.38)] backdrop-blur-2xl transition-all duration-300 active:scale-95 pointer-events-auto ${
             isOpen
@@ -158,6 +170,8 @@ export default function FloatingActionMenu({ actions }: FloatingActionMenuProps)
               : 'bg-primary/90 hover:scale-105 hover:bg-primary-dark/95'
           }`}
           aria-label={isOpen ? 'Cerrar acciones' : 'Abrir acciones'}
+          aria-expanded={isOpen}
+          aria-controls={menuId}
         >
           <span className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent" />
           <span className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-transparent" />
