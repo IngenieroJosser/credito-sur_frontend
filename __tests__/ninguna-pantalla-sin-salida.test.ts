@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { sinComentarios } from '@/lib/testing/sin-comentarios'
+import { paginaSoloRedirigeEnServidor } from '@/lib/testing/redireccion-de-pagina'
 
 /**
  * Que de toda pantalla se pueda salir.
@@ -132,10 +133,8 @@ describe('de toda pantalla se puede salir', () => {
        * que su `router.replace` está en el archivo importado. Mirando solo el
        * `page.tsx` los señalaba como pantallas sin salida, y no son pantallas.
        */
-      if (
-        enLaCadena(archivo, /router\.(?:replace|push)\(/) &&
-        enLaCadena(archivo, /return null/)
-      ) {
+      if (paginaSoloRedirigeEnServidor(archivo) ||
+          (enLaCadena(archivo, /router\.(?:replace|push)\(/) && enLaCadena(archivo, /return null/))) {
         continue
       }
       if (rel === 'app/test/page.tsx') continue

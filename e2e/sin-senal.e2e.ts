@@ -92,13 +92,21 @@ test.describe('Sin señal', () => {
 
     const respuesta = await page.reload({ waitUntil: 'domcontentloaded' })
 
-    // `reload` sin red devuelve null si el navegador no pudo servir nada: eso
-    // sería exactamente el fallo que esta prueba busca.
-    expect(
-      respuesta,
-      'La recarga sin red no devolvió nada: el service worker no sirvió el ' +
-        'documento y el cobrador vería el error del navegador.',
-    ).not.toBeNull()
+    /*
+     * `reload` puede devolver null aunque el documento SÍ llegue: cuando el
+     * service worker sirve la navegación, Playwright no siempre expone la
+     * respuesta sintética del SW (medido en Chromium/Playwright 1.63: la
+     * página cargaba la pantalla de contingencia y `respuesta` era null).
+     * Por eso la afirmación de verdad son las comprobaciones de abajo —que
+     * la app está y no el error del navegador—, no el objeto Response.
+     * Cuando sí hay respuesta se exige que no sea un error HTTP.
+     */
+    if (respuesta) {
+      expect(
+        respuesta.status(),
+        'La recarga sin red volvió con un error HTTP.',
+      ).toBeLessThan(400)
+    }
 
     // ── 3. La app está, no la pantalla de error ──────────────────────────
     expect(await hayPantallaDeError(page)).toBe(false)

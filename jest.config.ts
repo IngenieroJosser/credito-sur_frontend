@@ -1,5 +1,10 @@
 import type { Config } from 'jest'
 import nextJest from 'next/jest.js'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
+
+const requireDelProyecto = createRequire(resolve(process.cwd(), 'package.json'))
+const requireDesdeNext = createRequire(requireDelProyecto.resolve('next/package.json'))
 
 const createJestConfig = nextJest({
   // Ruta de la app Next.js para cargar next.config.js y los .env en el entorno de pruebas
@@ -24,6 +29,7 @@ const config: Config = {
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',
+    '^styled-jsx/style$': requireDesdeNext.resolve('styled-jsx/style'),
   },
 }
 
