@@ -9,6 +9,9 @@ jobs:
   pruebas-cobertura-sonar:
     runs-on: ubuntu-latest
 
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,7 +36,14 @@ jobs:
       - name: Pruebas con cobertura LCOV
         run: pnpm exec jest --coverage --coverageReporters=lcovonly --runInBand
 
+      # secrets no puede usarse en `if:`; se expone vía env para poder
+      # omitir el análisis mientras el token no esté configurado.
+      - name: Aviso — análisis Sonar omitido
+        if: env.SONAR_TOKEN == ''
+        run: echo "SONAR_TOKEN no configurado; las pruebas y la cobertura sí corrieron."
+
       - name: Análisis SonarQube Cloud
+        if: env.SONAR_TOKEN != ''
         uses: SonarSource/sonarqube-scan-action@v6
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
