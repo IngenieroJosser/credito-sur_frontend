@@ -782,7 +782,7 @@ export default function PagoDetalleModal({ isOpen, onClose, onRevertido, puedeCo
   const formularioId = useId()
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
-  useModalDialog({
+  const { contenedorRef, propsDialogo } = useModalDialog<HTMLDivElement>({
     abierto: isOpen,
     onClose: () => handleClose(),
   })
@@ -889,11 +889,11 @@ export default function PagoDetalleModal({ isOpen, onClose, onRevertido, puedeCo
         }}
       >
         {/* Panel — mismo estilo border-radius que el resto del sistema */}
-        <dialog
-          open
-          aria-modal="true"
+        <div
+          ref={contenedorRef}
+          {...propsDialogo}
           aria-labelledby={tituloId}
-          className="static m-0 p-0 max-w-none max-h-none bg-white shadow-2xl w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-100 h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-[2.5rem] sm:max-w-lg"
+          className="bg-white shadow-2xl w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-100 h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-[2.5rem] sm:max-w-lg"
         >
           {/* ── Header ──────────────────────────────────────────────────────── */}
           <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
@@ -1127,7 +1127,7 @@ export default function PagoDetalleModal({ isOpen, onClose, onRevertido, puedeCo
               Cerrar detalle
             </button>
           </div>
-        </dialog>
+        </div>
       </div>
 
       {/* ── Lightbox de imagen expandida ──────────────────────────────────────── */}
