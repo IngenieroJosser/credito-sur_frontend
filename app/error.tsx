@@ -9,13 +9,13 @@ import { logger } from '@/lib/logger'
  * el usuario ve una pantalla clara con opción de reintentar en vez de una
  * página en blanco. El detalle queda en el log, no en pantalla.
  */
-export default function Error({
+export default function ErrorDePagina({
   error,
   reset,
-}: {
+}: Readonly<{
   error: Error & { digest?: string }
   reset: () => void
-}) {
+}>) {
   useEffect(() => {
     logger.error('Error de renderizado', { digest: error.digest })
   }, [error])

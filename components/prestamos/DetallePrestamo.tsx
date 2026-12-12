@@ -1146,6 +1146,11 @@ function EncabezadoCliente({ prestamo, isArticle, articuloDelCredito, estadoPres
   );
 }
 
+function cargosReversibles(prestamo: DetallePrestamoProps['prestamo'], puedeEditar: boolean) {
+  if (!puedeEditar || !['ACTIVO', 'EN_MORA'].includes(prestamo.estado)) return [];
+  return prestamo.cuotas.filter(c => c.extensionId && Number(c.cargoProrroga) > 0);
+}
+
 export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<DetallePrestamoProps>) {
   const [activeTab, setActiveTab] = useState<'info' | 'cuotas' | 'documentos'>('cuotas');
   const [showClienteModal, setShowClienteModal] = useState(false);
@@ -1166,8 +1171,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
     esAdminCuotas && Boolean(c.id);
 
   const [cargo, setCargo] = useState<{ id: string; motivo: string } | null>(null);
-  const cargos = esAdminCuotas && ['ACTIVO', 'EN_MORA'].includes(prestamo.estado)
-    ? prestamo.cuotas.filter(c => c.extensionId && Number(c.cargoProrroga) > 0) : [];
+  const cargos = cargosReversibles(prestamo, esAdminCuotas);
 
   async function reversarCargo() {
     if (!cargo || guardandoCuota || cargo.motivo.trim().length < 10) return;

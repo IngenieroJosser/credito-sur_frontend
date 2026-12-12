@@ -11,10 +11,10 @@ import { logger } from '@/lib/logger'
 export default function GlobalError({
   error,
   reset,
-}: {
+}: Readonly<{
   error: Error & { digest?: string }
   reset: () => void
-}) {
+}>) {
   useEffect(() => {
     logger.error('Error global de renderizado', { digest: error.digest })
   }, [error])

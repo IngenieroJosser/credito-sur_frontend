@@ -511,9 +511,10 @@ export const syncManager = {
         window.dispatchEvent(new CustomEvent('offline-sync-started'))
       }
 
-      for (const item of allToProcess) {
-        await this.procesarItemCola(item, result)
-      }
+      await allToProcess.reduce<Promise<void>>(
+        (anterior, item) => anterior.then(() => this.procesarItemCola(item, result)),
+        Promise.resolve(),
+      )
 
       // Track sync completion
       const duration = Date.now() - startTime

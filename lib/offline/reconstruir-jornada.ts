@@ -82,8 +82,11 @@ export type HuecosDeLaCopia = {
 
 const ESTADOS_OPERATIVOS = new Set(['ACTIVO', 'VENCIDO', 'EN_MORA', 'PENDIENTE'])
 
-const soloFecha = (valor: unknown): string =>
-  (valor == null ? '' : String(valor)).slice(0, 10)
+const soloFecha = (valor: unknown): string => {
+  if (typeof valor === 'string') return valor.slice(0, 10)
+  if (valor instanceof Date && Number.isFinite(valor.getTime())) return valor.toISOString().slice(0, 10)
+  return ''
+}
 
 /**
  * La cuota exigible: la primera SIN PAGAR por fecha de vencimiento.

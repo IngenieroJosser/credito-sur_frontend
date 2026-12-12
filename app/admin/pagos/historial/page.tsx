@@ -95,14 +95,14 @@ const getCategoriaGasto = (gasto: Gasto | null | undefined) => {
 
 type GrupoGastosCobrador = { cobradorId: string; cobrador: string; ruta: string; total: number; count: number; gastos: Gasto[] }
 
-function SeccionGastos({ totalGastos, grupos, totalRegistros, totalServidor, cargando, onVerGasto }: {
+function SeccionGastos({ totalGastos, grupos, totalRegistros, totalServidor, cargando, onVerGasto }: Readonly<{
   totalGastos: number
   grupos: GrupoGastosCobrador[]
   totalRegistros: number
   totalServidor: number | null
   cargando: boolean
   onVerGasto: (gasto: Gasto) => void
-}) {
+}>) {
   return (
     <>
       {/* KPI Gastos */}
@@ -133,21 +133,23 @@ function SeccionGastos({ totalGastos, grupos, totalRegistros, totalServidor, car
       </div>
 
       {/* Lista de cobradores con gastos */}
-      {cargando ? (
+      {cargando && (
         <div className="space-y-2" aria-busy="true">
           <span className="sr-only">Cargando…</span>
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-12 rounded-xl" />
           ))}
         </div>
-      ) : grupos.length === 0 ? (
+      )}
+      {!cargando && grupos.length === 0 && (
         <div className="flex flex-col items-center justify-center py-12 gap-3">
           <div className="shrink-0 p-4 bg-slate-50 rounded-2xl border border-slate-100">
             <ReceiptText className="h-7 w-7 text-slate-300" />
           </div>
           <p className="text-sm font-bold text-slate-400">No hay gastos registrados</p>
         </div>
-      ) : (
+      )}
+      {!cargando && grupos.length > 0 && (
         <div className="space-y-3">
           {grupos.map((c) => (
             <div

@@ -150,13 +150,13 @@ function cuotaLabel(det: DetallePago, fallbackIndex: number): string {
   return `Cuota ${fallbackIndex + 1}`
 }
 
-function SeccionCuotasAfectadas({ detalles, totalAplicado, capitalTotal, interesTotal, moraTotal }: {
+function SeccionCuotasAfectadas({ detalles, totalAplicado, capitalTotal, interesTotal, moraTotal }: Readonly<{
   detalles: DetallePago[]
   totalAplicado: number
   capitalTotal: number
   interesTotal: number
   moraTotal: number
-}) {
+}>) {
   return (
     <div className="bg-white rounded-2xl border border-slate-100 p-5">
       <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-100">
@@ -214,12 +214,12 @@ function SeccionCuotasAfectadas({ detalles, totalAplicado, capitalTotal, interes
   )
 }
 
-function SeccionComprobantes({ cargando, comprobantes, tieneComprobante, onExpandir }: {
+function SeccionComprobantes({ cargando, comprobantes, tieneComprobante, onExpandir }: Readonly<{
   cargando: boolean
   comprobantes: ArchivoMultimediaPago[]
   tieneComprobante?: boolean
   onExpandir: (url: string) => void
-}) {
+}>) {
   return (
     <div className="bg-white rounded-2xl border border-slate-100 p-5">
       <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
@@ -339,7 +339,7 @@ function SeccionComprobantes({ cargando, comprobantes, tieneComprobante, onExpan
   )
 }
 
-function FormularioReversion({ numeroPago, monto, formularioId, motivo, onMotivoChange, error, guardando, onSubmit, onCancelar, campoRef }: {
+function FormularioReversion({ numeroPago, monto, formularioId, motivo, onMotivoChange, error, guardando, onSubmit, onCancelar, campoRef }: Readonly<{
   numeroPago: string
   monto: number
   formularioId: string
@@ -350,7 +350,7 @@ function FormularioReversion({ numeroPago, monto, formularioId, motivo, onMotivo
   onSubmit: (evento: React.FormEvent) => void
   onCancelar: () => void
   campoRef: React.RefObject<HTMLTextAreaElement | null>
-}) {
+}>) {
   return (
     <form id={formularioId} onSubmit={onSubmit} className="space-y-3 rounded-lg bg-rose-50 p-4">
       <h4 className="font-semibold text-rose-950">Reversar {numeroPago}</h4>
@@ -373,7 +373,7 @@ function FormularioReversion({ numeroPago, monto, formularioId, motivo, onMotivo
   )
 }
 
-function FormularioFecha({ formularioId, numeroPago, nuevaFecha, onNuevaFecha, motivoFecha, onMotivoFecha, error, guardando, onSubmit, onCancelar }: {
+function FormularioFecha({ formularioId, numeroPago, nuevaFecha, onNuevaFecha, motivoFecha, onMotivoFecha, error, guardando, onSubmit, onCancelar }: Readonly<{
   formularioId: string
   numeroPago: string
   nuevaFecha: string
@@ -384,12 +384,12 @@ function FormularioFecha({ formularioId, numeroPago, nuevaFecha, onNuevaFecha, m
   guardando: boolean
   onSubmit: (evento: React.FormEvent) => void
   onCancelar: () => void
-}) {
+}>) {
   return (
     <form onSubmit={onSubmit} className="space-y-3 rounded-lg bg-blue-50 p-4">
       <h4 className="font-semibold text-blue-950">Corregir fecha de {numeroPago}</h4>
       <p className="text-sm text-blue-900">
-        Solo cambia la fecha de recaudo que usan mora, historial y reportes. No mueve montos, caja ni asientos.
+          Actualiza la fecha del pago, del movimiento y del asiento asociados. No cambia los importes ni el saldo de caja.
       </p>
       <div>
         <label htmlFor={`${formularioId}-fecha`} className="block text-sm font-semibold text-slate-900">
@@ -583,7 +583,7 @@ function resumirPago(pago: Pago | null, metadata: MetadataPago): ResumenPago {
 }
 
 function SeccionMontos({ monto, metodoPago, reversion, revertidoPor, esRegularizado, fechaOperativaLabel, notaRegularizacion,
-  mostrarSaldosDelPago, saldoAnterior, saldoNuevo, saldoActual, quedoPagado, capitalRec, interesRec, cuotasAfectadas }: {
+  mostrarSaldosDelPago, saldoAnterior, saldoNuevo, saldoActual, quedoPagado, capitalRec, interesRec, cuotasAfectadas }: Readonly<{
   monto: number
   metodoPago: string
   reversion: Pago['reversion']
@@ -599,7 +599,7 @@ function SeccionMontos({ monto, metodoPago, reversion, revertidoPor, esRegulariz
   capitalRec: number
   interesRec: number
   cuotasAfectadas: number
-}) {
+}>) {
   return (
     <>
       {/* ── 1. Monto principal ──────────────────────────────────────────── */}
@@ -889,11 +889,11 @@ export default function PagoDetalleModal({ isOpen, onClose, onRevertido, puedeCo
         }}
       >
         {/* Panel — mismo estilo border-radius que el resto del sistema */}
-        <div
-          role="dialog"
+        <dialog
+          open
           aria-modal="true"
           aria-labelledby={tituloId}
-          className="bg-white shadow-2xl w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-100 h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-[2.5rem] sm:max-w-lg"
+          className="static m-0 p-0 max-w-none max-h-none bg-white shadow-2xl w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-100 h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-[2.5rem] sm:max-w-lg"
         >
           {/* ── Header ──────────────────────────────────────────────────────── */}
           <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
@@ -1127,7 +1127,7 @@ export default function PagoDetalleModal({ isOpen, onClose, onRevertido, puedeCo
               Cerrar detalle
             </button>
           </div>
-        </div>
+        </dialog>
       </div>
 
       {/* ── Lightbox de imagen expandida ──────────────────────────────────────── */}

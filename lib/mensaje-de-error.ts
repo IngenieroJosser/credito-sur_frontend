@@ -31,8 +31,21 @@ const PATRONES_TIEMPO = /timeout of \d+\s*ms|the operation timed out|timed out/i
  * técnicos. Es protección ADICIONAL: la clasificación principal es por
  * estructura (response, code, statusCode), no por idioma.
  */
-const PATRONES_TECNICOS =
-  /cannot read propert|is not a function|is not defined|unexpected token|is not iterable|null is not an object|undefined is not an object|request failed with status code|\[object object\]|econnrefused|econnreset|etimedout|enotfound|err_network|err_bad_response|err_canceled|internal server error|bad request|too many requests|prisma|postgres|sqlstate|stack trace/i
+const PATRONES_RUNTIME =
+  /cannot read propert|is not a function|is not defined|unexpected token|is not iterable|null is not an object|undefined is not an object|request failed with status code|\[object object\]/i
+const PATRONES_SERVIDOR =
+  /econnrefused|econnreset|etimedout|enotfound|err_network|err_bad_response|err_canceled|internal server error|bad request|too many requests|prisma|postgres|sqlstate|stack trace/i
+
+function esMensajeLegible(valor: unknown): valor is string {
+  return typeof valor === 'string' && !!valor.trim() &&
+    !PATRONES_RUNTIME.test(valor) && !PATRONES_SERVIDOR.test(valor)
+}
+
+function mensajeLegible(candidato: unknown): string {
+  if (!Array.isArray(candidato)) return esMensajeLegible(candidato) ? candidato : ''
+  // ValidationPipe puede devolver una lista de errores de varios campos.
+  return candidato.filter(esMensajeLegible).map(m => m.trim()).join(' · ')
+}
 
 const esObjeto = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object'
@@ -98,9 +111,7 @@ export function mensajeDeError(
   }
 
   if (!error || typeof error !== 'object') {
-    return typeof error === 'string' && error.trim() && !PATRONES_TECNICOS.test(error)
-      ? error
-      : respaldo
+    return esMensajeLegible(error) ? error : respaldo
   }
 
   const posible = error as {
@@ -113,7 +124,7 @@ export function mensajeDeError(
   // Los candidatos, en el orden en que los leian las cadenas escritas a mano:
   // primero el cuerpo de la respuesta, luego el desenvuelto, luego el mensaje
   // de arriba y por ultimo el que viene un nivel mas adentro. El mensaje de
-  // axios («Request failed with status code 500») lo frena PATRONES_TECNICOS.
+  // axios («Request failed with status code 500») se descarta como texto técnico.
   const candidatos: unknown[] = [
     posible.response?.data?.message,
     posible.response?.message,
@@ -123,17 +134,8 @@ export function mensajeDeError(
   ]
 
   for (const candidato of candidatos) {
-    // El ValidationPipe de Nest manda una LISTA de mensajes, uno por campo. Se
-    // unen todos: quedarse con el primero esconde los demas.
-    if (Array.isArray(candidato)) {
-      const limpios = candidato
-        .map((m) => String(m ?? '').trim())
-        .filter((m) => m && !PATRONES_TECNICOS.test(m))
-      if (limpios.length) return limpios.join(' · ')
-    }
-    if (typeof candidato === 'string' && candidato.trim() && !PATRONES_TECNICOS.test(candidato)) {
-      return candidato
-    }
+    const texto = mensajeLegible(candidato)
+    if (texto) return texto
   }
 
   // Sin mensaje legible pero con estado HTTP, el status explica bastante.

@@ -67,7 +67,9 @@ function estiloCampo(cambio: boolean | undefined, invalido?: boolean) {
   return cn(campo, cambio && campoCambiado, invalido && 'border-rose-400 bg-rose-50')
 }
 
-function formatoNumero(valor: number | string | null | undefined) {
+type ImporteMostrable = number | string | null | undefined
+
+function formatoNumero(valor: ImporteMostrable) {
   return valor == null || valor === '' || !Number.isFinite(Number(valor)) ? '—' : formatCurrency(valor)
 }
 
@@ -168,6 +170,25 @@ type Carga = { credito: Prestamo; opciones: OpcionCuotas[] }
 type Resultado = { clave: string; plan: SimulacionEdicionPrestamo } | { clave: string; error: string }
 type Peticion = { modo: 'articulo'; datos: CondicionesArticuloHistorico }
   | { modo: 'administrativo' | 'ordinario'; datos: CambiosPlanAdministrativo }
+
+function simularSolicitud(id: string, entrada: Peticion) {
+  if (entrada.modo === 'articulo') {
+    return prestamosService.simularCorreccionArticuloHistorico(id, entrada.datos).then(({ huella, plan, propuestaCalendario, estadoNuevo }) => ({
+      huella, totalFinal: plan.despues.monto, interesTotal: 0, saldoPendiente: plan.despues.saldo,
+      pagado: plan.despues.pagado, plazoInteresMeses: null,
+      abonosHistoricos: plan.abonadoHistoricoDespues,
+      pagosPosteriores: plan.pagosPosterioresConservados,
+      estadoPropuesto: estadoNuevo,
+      cuotaProyectada: propuestaCalendario?.futuras[0]?.monto ?? plan.cambios[0]?.despues.monto ?? null,
+      cuotasConservadas: propuestaCalendario?.conservadas,
+      cuotas: [...plan.cambios.slice(0, propuestaCalendario?.conservadas ?? plan.cambios.length).map(({ despues: c }) => ({
+        numeroCuota: c.numero, fechaVencimiento: c.vence, monto: c.monto, montoCapital: c.monto, montoInteres: 0, montoPagado: c.pagado,
+      })), ...(propuestaCalendario?.futuras ?? [])],
+    }))
+  }
+  if (entrada.modo === 'administrativo') return prestamosService.simularPlanAdministrativo(id, entrada.datos)
+  return prestamosService.simularEdicion(id, entrada.datos)
+}
 
 function cambiosAdministrativos(actual: Borrador, original: Borrador, esArticulo: boolean, cambios: CambiosPlanAdministrativo) {
   if (esArticulo && actual.precio !== original.precio) cambios.precioPactado = String(parseCOPInputToNumber(actual.precio))
@@ -454,24 +475,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
     let vigente = true
     const timeout = setTimeout(() => {
       const entrada = JSON.parse(solicitud) as Peticion
-      const simulacion = (() => {
-        if (entrada.modo === 'articulo') {
-          return prestamosService.simularCorreccionArticuloHistorico(id, entrada.datos).then(({ huella, plan, propuestaCalendario, estadoNuevo }) => ({
-            huella, totalFinal: plan.despues.monto, interesTotal: 0, saldoPendiente: plan.despues.saldo,
-            pagado: plan.despues.pagado, plazoInteresMeses: null,
-            abonosHistoricos: plan.abonadoHistoricoDespues,
-            pagosPosteriores: plan.pagosPosterioresConservados,
-            estadoPropuesto: estadoNuevo,
-            cuotaProyectada: propuestaCalendario?.futuras[0]?.monto ?? plan.cambios[0]?.despues.monto ?? null,
-            cuotasConservadas: propuestaCalendario?.conservadas,
-            cuotas: [...plan.cambios.slice(0, propuestaCalendario?.conservadas ?? plan.cambios.length).map(({ despues: c }) => ({
-              numeroCuota: c.numero, fechaVencimiento: c.vence, monto: c.monto, montoCapital: c.monto, montoInteres: 0, montoPagado: c.pagado,
-            })), ...(propuestaCalendario?.futuras ?? [])],
-          }))
-        }
-        if (entrada.modo === 'administrativo') return prestamosService.simularPlanAdministrativo(id, entrada.datos)
-        return prestamosService.simularEdicion(id, entrada.datos)
-      })()
+      const simulacion = simularSolicitud(id, entrada)
       void simulacion
         .then((plan) => { if (vigente) setResultado({ clave, plan }) })
         .catch((error) => {
@@ -920,15 +924,15 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         ].filter(Boolean).join(' ')}
                       </p>}
                       {admin && !bloqueado && Boolean(credito?.cargaHistoricaEn) && (
-                        <label className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm',
+                        <label htmlFor={`${titulo}-regenerar`} className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm',
                           regenerarForzado ? 'border-sky-300 bg-sky-50 text-sky-950' : 'border-slate-200 bg-white text-slate-700',
                           cambiosNoCalendario && 'opacity-60')}>
-                          <input type="checkbox" className="mt-0.5" checked={regenerarCalendario}
+                          <input id={`${titulo}-regenerar`} type="checkbox" className="mt-0.5" checked={regenerarCalendario}
+                            aria-describedby={`${titulo}-regenerar-ayuda`}
                             disabled={guardando || cambiosNoCalendario}
                             onChange={(evento) => setRegenerarCalendario(evento.target.checked)} />
-                          <span>
-                            <span className="font-semibold">Regenerar solo el calendario</span>
-                            <span className="mt-0.5 block text-xs text-slate-600">
+                          <span className="font-semibold">Regenerar solo el calendario
+                            <span id={`${titulo}-regenerar-ayuda`} className="mt-0.5 block text-xs font-normal text-slate-600">
                               Recalcula los vencimientos de todas las cuotas con la frecuencia y el primer cobro
                               actuales —por ejemplo, para corregir intervalos mal importados—. Conserva capital,
                               intereses, abonos históricos, pagos reales, prórrogas y saldos. No se puede combinar

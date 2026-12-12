@@ -28,13 +28,13 @@ function CuerpoVisitasDelDia({
   visitas,
   onVerCliente,
   getEstadoClasses,
-}: {
+}: Readonly<{
   cargando: boolean
   sinJornada: boolean
   visitas: VisitaRuta[]
   onVerCliente: (visita: VisitaRuta) => void
   getEstadoClasses: (estado: EstadoVisita) => string
-}) {
+}>) {
   if (cargando) {
     return (
       <div className="space-y-2" aria-busy="true">
