@@ -1,7 +1,58 @@
-import axios from 'axios';
+import axios, { AxiosError, AxiosResponse } from 'axios';
 import { baseApi } from '@/lib/api/baseUrl';
 
 const API_BASE = baseApi();
+
+/**
+ * axios lanza sus propios errores de red con texto en inglés («Network
+ * Error», «timeout of 30000ms exceeded»). Sin esta traducción ese mensaje
+ * llegaba tal cual a la pantalla vía `mensajeDeError`, que devuelve el
+ * `message` de un Error tal cual.
+ */
+export const errorDeDescarga = (error: unknown): Error => {
+  const err = error as AxiosError;
+  if (!err || typeof err !== 'object') {
+    return new Error('No se pudo descargar el archivo. Intente de nuevo.');
+  }
+  if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
+    return new Error(
+      'La descarga está tardando demasiado. Verifique su conexión e intente de nuevo.',
+    );
+  }
+  if (!err.response) {
+    return new Error(
+      'No se pudo conectar con el servidor. Verifique su conexión a internet e intente de nuevo.',
+    );
+  }
+  return new Error('No se pudo descargar el archivo. Intente de nuevo.');
+};
+
+/**
+ * Lee el motivo de un error HTTP en una descarga (que llega como blob).
+ *
+ * Solo se acepta el `message` del JSON de error: el filtro global del
+ * backend garantiza que ese texto ya es seguro. Un cuerpo en texto plano o
+ * HTML (proxy, gateway, página de error del servidor) es arbitrario y no
+ * se muestra — se usa el respaldo con el estado HTTP.
+ */
+export const mensajeDeErrorHttp = async (response: AxiosResponse<Blob>): Promise<string> => {
+  const respaldo = `No se pudo descargar el archivo (HTTP ${response.status}). Intente de nuevo.`;
+  try {
+    const json = JSON.parse(await (response.data as Blob).text());
+    const msg = json?.message;
+    if (Array.isArray(msg)) {
+      const limpios = msg.map((m) => String(m ?? '').trim()).filter(Boolean);
+      if (limpios.length) return limpios.join(' · ');
+    } else if (typeof msg === 'string' && msg.trim()) {
+      return msg;
+    }
+    // `json.error` no se usa: Nest lo llena con «Bad Request»/«Too Many
+    // Requests» en inglés, y el filtro global ya garantiza `message`.
+  } catch {
+    // ignore
+  }
+  return respaldo;
+};
 
 /**
  * Generic export service that downloads files from backend endpoints.
@@ -24,31 +75,21 @@ export const exportService = {
     const queryString = new URLSearchParams(params).toString();
     const url = `${API_BASE}/${endpoint}${queryString ? `?${queryString}` : ''}`;
 
-    const response = await axios.get(url, {
-      responseType: 'blob',
-      validateStatus: () => true,
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
+    let response: AxiosResponse<Blob>;
+    try {
+      response = await axios.get(url, {
+        responseType: 'blob',
+        validateStatus: () => true,
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+    } catch (error) {
+      throw errorDeDescarga(error);
+    }
 
     if (response.status < 200 || response.status >= 300) {
-      let mensajeError = `Error al descargar archivo (HTTP ${response.status})`;
-      try {
-        const texto = await (response.data as Blob).text();
-        try {
-          const json = JSON.parse(texto);
-          const msg = (json)?.message;
-          if (Array.isArray(msg)) mensajeError = msg.join(' | ');
-          else if (typeof msg === 'string' && msg.trim()) mensajeError = msg;
-          else if (typeof (json)?.error === 'string') mensajeError = (json).error;
-        } catch {
-          if (typeof texto === 'string' && texto.trim()) mensajeError = texto;
-        }
-      } catch {
-        // ignore
-      }
-      throw new Error(mensajeError);
+      throw new Error(await mensajeDeErrorHttp(response));
     }
 
     // Tomar el nombre del archivo del header Content-Disposition o usar uno por defecto
@@ -105,32 +146,22 @@ export const exportService = {
 
     const url = `${API_BASE}/${endpoint}`;
 
-    const response = await axios.post(url, body, {
-      responseType: 'blob',
-      validateStatus: () => true,
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        'Content-Type': 'application/json',
-      },
-    });
+    let response: AxiosResponse<Blob>;
+    try {
+      response = await axios.post(url, body, {
+        responseType: 'blob',
+        validateStatus: () => true,
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json',
+        },
+      });
+    } catch (error) {
+      throw errorDeDescarga(error);
+    }
 
     if (response.status < 200 || response.status >= 300) {
-      let mensajeError = `Error al descargar archivo (HTTP ${response.status})`;
-      try {
-        const texto = await (response.data as Blob).text();
-        try {
-          const json = JSON.parse(texto);
-          const msg = (json)?.message;
-          if (Array.isArray(msg)) mensajeError = msg.join(' | ');
-          else if (typeof msg === 'string' && msg.trim()) mensajeError = msg;
-          else if (typeof (json)?.error === 'string') mensajeError = (json).error;
-        } catch {
-          if (typeof texto === 'string' && texto.trim()) mensajeError = texto;
-        }
-      } catch {
-        // ignore
-      }
-      throw new Error(mensajeError);
+      throw new Error(await mensajeDeErrorHttp(response));
     }
 
     const contentDisposition = response.headers['content-disposition'];

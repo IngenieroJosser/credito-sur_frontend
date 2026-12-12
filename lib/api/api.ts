@@ -1,4 +1,4 @@
-import { mensajeDeError } from '@/lib/mensaje-de-error';
+import { mensajeDeError, mensajePorStatus, estadoDeError } from '@/lib/mensaje-de-error';
 import { logger } from '@/lib/logger'
 // app/lib/api/api.ts
 import { AxiosRequestConfig, Method, AxiosError } from "axios";
@@ -301,39 +301,18 @@ const ejecutarPeticion = async <T>(
   }
 };
 
-// Función auxiliar para formatear errores para el estado del componente
-// `unknown`: lo que llega es lo que capturo un `catch`, que puede ser cualquier cosa.
-// Las lecturas van por `ErrorDeApi`, que describe lo que esta funcion mira de verdad.
-type ErrorDeApi = { message?: string; statusCode?: number }
-
+// Función auxiliar para formatear errores para el estado del componente.
+// Delega en `mensajeDeError`, que ya clasifica por estructura: mensajes de
+// negocio del backend, errores de validación, conectividad, timeouts y
+// estados HTTP. Aquí solo queda el mapa por status y el genérico final.
 export const formatErrorForComponent = (error: unknown): string => {
-  if (typeof error === 'string') return error;
-  const err = (error || {}) as ErrorDeApi;
-  
-  if (err.message) {
-    return err.message;
+  const mensaje = mensajeDeError(error, '');
+  if (mensaje) return mensaje;
+
+  const estado = estadoDeError(error);
+  if (estado !== undefined && estado !== 0) {
+    return mensajePorStatus(estado);
   }
-  
-  if (err.statusCode) {
-    switch (err.statusCode) {
-      case 400:
-        return normalizeApiErrorMessage(err.message, "Error de validación en la solicitud. Por favor, revise los datos.");
-      case 403:
-        return err.message || FORBIDDEN_ERROR_MESSAGE;
-      case 404:
-        return "Endpoint no encontrado. Verifique la URL de la API.";
-      case 408:
-        return "La solicitud está tardando demasiado. Por favor, verifique su conexión.";
-      case 409:
-        return err.message || CONFLICT_ERROR_MESSAGE;
-      case 429:
-        return err.message || RATE_LIMIT_ERROR_MESSAGE;
-      case 500:
-        return "Error interno del servidor. Por favor, intente más tarde.";
-      default:
-        return `Error ${err.statusCode}: ${mensajeDeError(error, 'Error desconocido')}`;
-    }
-  }
-  
+
   return "No se pudo completar la solicitud. Por favor, intente más tarde.";
 };

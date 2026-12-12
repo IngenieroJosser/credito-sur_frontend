@@ -1,25 +1,107 @@
 /**
+ * Los códigos de transporte que no son una respuesta del servidor: la
+ * petición no llegó o la respuesta no volvió. Clasifican por `code`, que es
+ * estructural; el texto del error solo respalda cuando no hay código.
+ */
+const CODIGOS_RED = new Set([
+  'ERR_NETWORK',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ERR_INTERNET_DISCONNECTED',
+  'ERR_CONNECTION_TIMED_OUT',
+])
+const CODIGOS_TIEMPO = new Set(['ECONNABORTED', 'ETIMEDOUT'])
+
+/**
+ * Textos que los clientes HTTP escriben en inglés cuando no hubo respuesta.
+ * Solo se consultan cuando el error NO trae `response`: con respuesta, el
+ * mensaje lo pone el backend (que ya lo sanea el filtro global) y el `code`
+ * de axios es `ERR_BAD_RESPONSE`, no uno de transporte.
+ */
+const PATRONES_RED =
+  /network ?error|failed to fetch|networkerror when attempting|load failed|fetch failed|err_internet_disconnected|econnrefused|econnreset|etimedout|enotfound|eai_again/i
+const PATRONES_TIEMPO = /timeout of \d+\s*ms|the operation timed out|timed out/i
+
+/**
+ * Marcas de errores de runtime de JavaScript o de infraestructura que no
+ * debe ver nadie: «Cannot read properties of undefined», trazas, cuerpos
+ * técnicos. Es protección ADICIONAL: la clasificación principal es por
+ * estructura (response, code, statusCode), no por idioma.
+ */
+const PATRONES_TECNICOS =
+  /cannot read propert|is not a function|is not defined|unexpected token|is not iterable|null is not an object|undefined is not an object|request failed with status code|\[object object\]|econnrefused|econnreset|etimedout|enotfound|err_network|err_bad_response|err_canceled|internal server error|bad request|too many requests|prisma|postgres|sqlstate|stack trace/i
+
+const esObjeto = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object'
+
+const textoUtil = (v: unknown): string =>
+  typeof v === 'string' ? v.trim() : ''
+
+/**
+ * Clasifica un fallo de transporte: 'red' (no hubo conexión), 'tiempo'
+ * (se agotó la espera) o null (no es de transporte). Solo aplica cuando el
+ * error no trae respuesta HTTP: un error CON respuesta es del servidor.
+ */
+const clasificarTransporte = (error: unknown): 'red' | 'tiempo' | null => {
+  if (!esObjeto(error)) return null
+  if (esObjeto(error.response)) return null
+
+  const codigo = textoUtil(error.code)
+  if (codigo) {
+    if (CODIGOS_TIEMPO.has(codigo)) return 'tiempo'
+    if (CODIGOS_RED.has(codigo)) return 'red'
+  }
+
+  const mensaje = textoUtil(error.message)
+  if (mensaje && PATRONES_TIEMPO.test(mensaje)) return 'tiempo'
+  if (mensaje && PATRONES_RED.test(mensaje)) return 'red'
+  return null
+}
+
+/**
  * El motivo real de un fallo, para enseñárselo a quien lo provocó.
  *
  * El backend se toma el trabajo de explicar por qué no pudo hacer algo —«El
  * artículo CEL-A15 tiene 4 plazos y la plantilla admite 3», «El dump no está
  * disponible: el servidor necesita pg_dump»— y `exportService` se toma el de
- * sacar ese texto de la respuesta. Y luego la pantalla hacía
- * `catch { toast.error('Error al exportar') }` y lo tiraba a la basura.
+ * sacar ese texto de la respuesta.
  *
- * El resultado para el usuario es el peor de los dos mundos: la operación no se
- * hizo y tampoco sabe por qué, así que vuelve a pulsar. En el caso del
- * inventario eso no iba a funcionar nunca: hacía falta quitarle un plazo a un
- * artículo, y el sistema lo sabía desde el primer intento.
+ * La clasificación es por estructura, no por idioma: un error con
+ * `response` habla el backend (su `message` ya pasó por el filtro global),
+ * un `ApiError` propio ya trae el mensaje normalizado, y un fallo de
+ * transporte (axios/fetch sin respuesta) nunca enseña su `message` en
+ * inglés. Solo los errores de dominio explícitos —los `Error`/`string` que
+ * lanza nuestro código— conservan su texto; los que parecen runtime de
+ * JavaScript («Cannot read properties of…») caen al respaldo.
  *
- * Si no hay motivo legible se usa el de respaldo, que es lo que había antes.
+ * `opciones.operacionFinanciera`: para pagos, ventas y movimientos donde un
+ * timeout no confirma si la operación se registró, el mensaje no invita a
+ * reintentar a ciegas — primero hay que verificar el estado.
  */
-export function mensajeDeError(error: unknown, respaldo: string): string {
-  if (error instanceof Error && error.message.trim()) return error.message
+export function mensajeDeError(
+  error: unknown,
+  respaldo: string,
+  opciones?: { operacionFinanciera?: boolean },
+): string {
+  // ── Fallo de transporte: la petición no obtuvo respuesta ────────────────
+  const transporte = clasificarTransporte(error)
+  if (transporte) {
+    if (opciones?.operacionFinanciera) {
+      return 'No pudimos confirmar si la operación se registró. Verifica su estado antes de intentarlo nuevamente.'
+    }
+    return transporte === 'tiempo'
+      ? 'La operación está tardando más de lo esperado. Inténtalo nuevamente.'
+      : 'No pudimos conectarnos al servidor. Verifica tu conexión a Internet e inténtalo nuevamente.'
+  }
 
-  if (typeof error === 'string' && error.trim()) return error
-
-  if (!error || typeof error !== 'object') return respaldo
+  if (!error || typeof error !== 'object') {
+    return typeof error === 'string' && error.trim() && !PATRONES_TECNICOS.test(error)
+      ? error
+      : respaldo
+  }
 
   const posible = error as {
     response?: { data?: { message?: unknown }; message?: unknown }
@@ -29,9 +111,10 @@ export function mensajeDeError(error: unknown, respaldo: string): string {
   }
 
   // Los candidatos, en el orden en que los leian las cadenas escritas a mano:
-  // primero el cuerpo de la respuesta de axios, luego el cuerpo desenvuelto, luego
-  // el mensaje de arriba y por ultimo el que viene un nivel mas adentro.
-  const candidatos = [
+  // primero el cuerpo de la respuesta, luego el desenvuelto, luego el mensaje
+  // de arriba y por ultimo el que viene un nivel mas adentro. El mensaje de
+  // axios («Request failed with status code 500») lo frena PATRONES_TECNICOS.
+  const candidatos: unknown[] = [
     posible.response?.data?.message,
     posible.response?.message,
     posible.data?.message,
@@ -41,16 +124,52 @@ export function mensajeDeError(error: unknown, respaldo: string): string {
 
   for (const candidato of candidatos) {
     // El ValidationPipe de Nest manda una LISTA de mensajes, uno por campo. Se
-    // unen todos: quedarse con el primero esconde los demas, y varias cadenas de
-    // las que habia ya hacian `Array.isArray(...) ? ....join(', ') : ...`.
+    // unen todos: quedarse con el primero esconde los demas.
     if (Array.isArray(candidato)) {
-      const limpios = candidato.map((m) => String(m ?? '').trim()).filter(Boolean)
+      const limpios = candidato
+        .map((m) => String(m ?? '').trim())
+        .filter((m) => m && !PATRONES_TECNICOS.test(m))
       if (limpios.length) return limpios.join(' · ')
     }
-    if (typeof candidato === 'string' && candidato.trim()) return candidato
+    if (typeof candidato === 'string' && candidato.trim() && !PATRONES_TECNICOS.test(candidato)) {
+      return candidato
+    }
+  }
+
+  // Sin mensaje legible pero con estado HTTP, el status explica bastante.
+  const estado = estadoDeError(error)
+  if (estado !== undefined && estado !== 0) {
+    return mensajePorStatus(estado)
   }
 
   return respaldo
+}
+
+/**
+ * Texto claro por estado HTTP, para cuando el error no trajo mensaje.
+ * Los textos de 403/429 son los que ya usaba `formatErrorForComponent`.
+ */
+export const mensajePorStatus = (status: number): string => {
+  switch (status) {
+    case 400:
+      return 'Los datos enviados no son válidos. Revise el formulario y vuelva a intentarlo.'
+    case 401:
+      return 'Su sesión no es válida o expiró. Vuelva a iniciar sesión.'
+    case 403:
+      return 'No tienes permisos para realizar esta acción.'
+    case 404:
+      return 'No se encontró el registro solicitado.'
+    case 408:
+      return 'La solicitud está tardando demasiado. Por favor, verifique su conexión.'
+    case 409:
+      return 'Este registro fue actualizado por otra persona. Recarga la información antes de guardar.'
+    case 429:
+      return 'Demasiadas solicitudes. Espera un momento e intenta de nuevo.'
+    default:
+      return status >= 500
+        ? 'Ocurrió un error en el servidor y la operación no se realizó. Inténtelo nuevamente.'
+        : 'No se pudo completar la operación.'
+  }
 }
 
 /**
