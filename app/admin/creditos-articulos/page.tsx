@@ -10,9 +10,9 @@ import {
   riesgoClienteLabel,
 } from '@/lib/display-labels'
 import Paginador from '@/components/ui/Paginador'
-import { useState, useEffect, useCallback } from 'react'
+import { Suspense, useState, useEffect, useCallback } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { AlertCircle, Armchair, Calendar, ChevronLeft, ChevronRight, CreditCard, Eye, Filter, MapPin, Package, Plus, Search, ShoppingBag, Smartphone, TrendingUp, Tv } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { loansServiceExt as loansService } from '@/services/loans-service'
@@ -67,7 +67,16 @@ type CreditoArticuloRow = {
 }
 
 export default function CreditosArticulosPage() {
+  return (
+    <Suspense fallback={<SkeletonTablero indicadores={4} />}>
+      <ListadoCreditosArticulos />
+    </Suspense>
+  )
+}
+
+function ListadoCreditosArticulos() {
   const pathname = usePathname()
+  const creditoEnURL = useSearchParams().get('credito')
   const { showNotification } = useNotification()
   const [searchTerm, setSearchTerm] = useState('')
   const [rutaFiltro, setRutaFiltro] = useState('todas')
@@ -77,7 +86,16 @@ export default function CreditosArticulosPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [showCrearCreditoModal, setShowCrearCreditoModal] = useState(false)
   const [creditoDetalleId, setCreditoDetalleId] = useState<string | null>(null)
+  const detalleId = creditoDetalleId ?? creditoEnURL
   const isPuntoVentaView = pathname?.startsWith('/punto-de-venta')
+
+  const cerrarExpediente = () => {
+    setCreditoDetalleId(null)
+    if (!creditoEnURL) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('credito')
+    window.history.replaceState(null, '', url)
+  }
 
   // Paginación
   const [paginaActual, setPaginaActual] = useState(1)
@@ -98,7 +116,7 @@ export default function CreditosArticulosPage() {
   const loadData = useCallback(async () => {
     setIsLoading(true)
     try {
-      const response = await loansService.getLoans({ limit: CREDITOS_POR_PETICION })
+      const response = await loansService.getLoans({ tipo: 'ARTICULO', limit: CREDITOS_POR_PETICION })
       setTotalCreditosServidor(response?.paginacion?.total ?? null)
       const prestamos = (response?.prestamos || []).map((p: PrestamoDelListadoParcial, index: number) => {
         const detalleId = String(p.id || p.prestamoId || '')
@@ -242,7 +260,7 @@ export default function CreditosArticulosPage() {
     valorTotal: creditos.reduce((acc, curr) => acc + curr.montoTotal, 0)
   }
 
-  if (isLoading) {
+  if (isLoading && !detalleId) {
     // El esqueleto mantiene el sitio en vez de tapar la pantalla entera.
     return (
       <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
@@ -750,10 +768,12 @@ export default function CreditosArticulosPage() {
           }}
         />
       )}
-      {creditoDetalleId && (
+      {detalleId && (
         <DetallePrestamoModal
-          id={creditoDetalleId}
-          onClose={() => setCreditoDetalleId(null)}
+          key={detalleId}
+          id={detalleId}
+          onClose={cerrarExpediente}
+          onUpdated={loadData}
         />
       )}
     </div>

@@ -19,19 +19,26 @@ export type ValorJson =
 
 export interface RegistroAuditoria {
   id: string;
-  usuarioId: string;
+  // Nullable: los procesos automaticos (mora, sincronizacion) no tienen
+  // usuario detras; sin usuarioId el evento es una operacion del sistema.
+  usuarioId: string | null;
   usuario?: {
     nombres: string;
     apellidos: string;
     correo: string;
     rol: string;
-  };
+  } | null;
   accion: string;
+  /** La accion en español, resuelta en el backend (actividad-legible). */
+  frase?: string;
+  tipo?: 'in' | 'out' | 'neutral';
   entidad: string;
-  entidadId: string;
-  valoresAnteriores?: ValorJson;
-  valoresNuevos?: ValorJson;
-  cambios?: ValorJson;
+  entidadId: string | null;
+  /** Nombre legible de la entidad afectada, resuelto en el backend. */
+  entidadNombre?: string | null;
+  valoresAnteriores?: ValorJson | null;
+  valoresNuevos?: ValorJson | null;
+  cambios?: ValorJson | null;
   direccionIP?: string | null;
   agenteUsuario?: string | null;
   endpoint?: string | null;
@@ -51,6 +58,9 @@ export interface CrearAuditoriaDto {
 export interface RegistroAuditoriaPaginado {
   registros: RegistroAuditoria[];
   total: number;
+  /** Eventos del día operativo (America/Bogota) sobre TODO el historial,
+   *  calculado por el backend: la página visible no alcanza para contar. */
+  totalHoy?: number;
   pagina: number;
   limite: number;
   totalPaginas: number;

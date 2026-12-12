@@ -4,7 +4,6 @@ import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Paginador from '@/components/ui/Paginador'
 import React, { useState, useEffect, useCallback } from 'react'
 import { logger } from '@/lib/logger'
-import type { RespuestaPrestamosMora } from '@/services/reportes-service'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   Search,
@@ -36,7 +35,7 @@ import DetallePrestamoModal from '@/components/prestamos/DetallePrestamoModal'
 import CrearCreditoModal from '@/components/dashboards/shared/CrearCreditoModal'
 import { useNotification } from '@/components/providers/NotificationProvider'
 import { loansServiceExt as loansService, type LoansFilters } from '@/services/loans-service'
-import { apiRequest, formatErrorForComponent } from '@/lib/api/api'
+import { formatErrorForComponent } from '@/lib/api/api'
 import { usePermission } from '@/hooks/usePermission'
 import { ExportButton } from '@/components/ui/ExportButton'
 import { exportService } from '@/services/export-service'
@@ -49,13 +48,13 @@ import { WifiOff } from 'lucide-react'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { usePageFocusRefresh } from '@/hooks/usePageFocusRefresh'
-import type { EstadoPrestamo } from '@/types/enums'
 import type { PrestamoDelListado } from '@/types/domain'
 import { idDelPrestamoCreado } from '@/lib/creditos/prestamo-creado'
 
 import Tooltip from '@/components/ui/Tooltip'
 
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
+import BarraDeFiltros from '@/components/filtros/BarraDeFiltros'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 interface Filtros {
   estado: string
@@ -144,20 +143,10 @@ const ListadoPrestamosElegante = () => {
       if (!refreshing) setCargando(true)
       setError(null)
 
-      const wantsClientSideMoraFilter = filtros.estado === 'EN_MORA'
-      const wantsClientSideActivoFilter = filtros.estado === 'ACTIVO'
-
       // Los créditos PAGADOS solo se cargan cuando el usuario filtra explícitamente por "Pagados".
       // En la vista "Todos" o cualquier otro filtro se excluyen para mantener la lista limpia.
       const filters: LoansFilters = {
-        // Si el backend no está marcando EN_MORA en `estado`, no podemos confiar en ese filtro.
-        // Filtramos en cliente por `diasMora` (ver `prestamosFiltrados` más abajo).
-        estado:
-          wantsClientSideMoraFilter || wantsClientSideActivoFilter
-            ? undefined
-            : filtros.estado !== 'todos'
-              ? filtros.estado
-              : undefined,
+        estado: filtros.estado !== 'todos' ? filtros.estado : undefined,
         // Cuando no se filtra por PAGADO explícitamente, pedimos al backend que los excluya.
         excluirEstados: filtros.estado !== 'PAGADO' ? ['PAGADO'] : undefined,
         frecuencia: filtros.frecuencia !== 'todos' ? filtros.frecuencia : undefined,
@@ -168,88 +157,9 @@ const ListadoPrestamosElegante = () => {
       }
 
       const response = await loansService.getLoans(filters)
-      const nextPrestamosBase = Array.isArray(response?.prestamos) ? response.prestamos : []
-
-      // Si el backend no manda `diasMora/cuotasVencidas` en /loans, cruzamos con el reporte canónico.
-      let moraMap = new Map<string, { diasMora: number; cuotasVencidas: number; estado?: string }>()
-      let moraReportCount: number | null = null
-      try {
-      // El reporte de mora se pide solo cuando el filtro activo lo necesita:
-      // EN_MORA, ACTIVO (para distinguir activos con cuotas vencidas) o todos.
-      // No se pide cuando el filtro es PAGADO, INCUMPLIDO, PERDIDA, etc., porque
-      // en esos casos no se usa el cruce de mora. Antes se pedía siempre,
-      // generando 2 peticiones en cada carga aunque el filtro fuera irrelevante.
-      const necesitaReporteMora = wantsClientSideMoraFilter || wantsClientSideActivoFilter || filtros.estado === 'todos'
-      if (necesitaReporteMora) {
-        // Espejo de `PrestamosMoraFiltrosDto` (prestamo-mora.dto.ts:99).
-        const params: { pagina: number; limite: number; busqueda?: string; rutaId?: string } = {
-          pagina: 1,
-          limite: 500,
-        }
-        if (filtros.busqueda) params.busqueda = filtros.busqueda
-        /*
-         * «Sin ruta» no se le puede pedir a este informe: su filtro es un id
-         * de ruta. Mandárselo tal cual devolvería cero filas y los créditos
-         * huérfanos —que son casi todos morosos— se quedarían sin sus días de
-         * mora, que es justo el dato por el que se miran.
-         *
-         * Se pide el informe entero y el cruce se hace por id de crédito, que
-         * es como funciona de todos modos.
-         */
-        if (filtros.ruta !== 'todas' && filtros.ruta !== 'sin-ruta') {
-          params.rutaId = filtros.ruta
-        }
-
-        const moraResp = await apiRequest<RespuestaPrestamosMora>(
-          'GET',
-          '/reports/prestamos-mora',
-          undefined,
-          { params },
-        )
-        const raw = Array.isArray(moraResp?.prestamos) ? moraResp.prestamos : []
-        moraReportCount = Number(moraResp?.total ?? moraResp?.totales?.totalRegistros ?? raw.length)
-
-        moraMap = new Map(
-          raw
-            .filter((p) => p && p.id)
-            .map((p) => [
-              String(p.id),
-              {
-                diasMora: Number(p?.diasMora || 0),
-                cuotasVencidas: Number(p?.cuotasVencidas || 0),
-                estado: p?.estado,
-              },
-            ]),
-        )
-      } // fin if necesitaReporteMora
-      } catch {
-        moraMap = new Map()
-      }
-
-      const nextPrestamos = nextPrestamosBase.map((p: PrestamoDelListado) => {
-        const m = moraMap.get(String(p?.id || ''))
-        if (!m) return p
-        return {
-          ...p,
-          diasMora: Number(m.diasMora || 0),
-          cuotasVencidas: Number(m.cuotasVencidas || 0),
-          // Si el backend de /loans no marca EN_MORA pero el reporte sí, lo reflejamos.
-          estado: String(m?.estado || p?.estado || '') as EstadoPrestamo,
-        }
-      })
-
+      const nextPrestamos = Array.isArray(response?.prestamos) ? response.prestamos : []
       setPrestamos(nextPrestamos)
-
-      // Respaldo local si el backend no envía estadísticas de mora.
-      const moraCount = nextPrestamos.filter((p: PrestamoDelListado) => {
-        const diasMora = Number(p?.diasMora || 0)
-        const cuotasVencidas = Number(p?.cuotasVencidas || 0)
-        const estado = String(p?.estado || '').toUpperCase()
-        return diasMora > 0 || cuotasVencidas > 0 || estado === 'EN_MORA'
-      }).length
-
       const stats = response.estadisticas
-      const backendMoraCount = Number(stats.atrasados ?? 0)
       setEstadisticas({
         ...stats,
         // El tipo los marca opcionales y el estado promete `number`, asi que aqui van
@@ -258,7 +168,6 @@ const ListadoPrestamosElegante = () => {
         // estos `?? 0` no se usan nunca; estan para que el tipo no mienta.
         montoPrestado: stats.montoPrestado ?? 0,
         interesTotal: stats.interesTotal ?? 0,
-        atrasados: Math.max(backendMoraCount, Number(moraReportCount ?? 0), moraCount),
       })
       setTotalPrestamos(response.paginacion.total)
       setDataSource('online')
@@ -670,7 +579,7 @@ const ListadoPrestamosElegante = () => {
 
               <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
                 <p className="text-xs font-bold text-primary uppercase tracking-wider mb-2">
-                  Capital Prestado
+                  Capital original
                 </p>
                 <Tooltip texto={(formatCurrency(estadisticas.montoPrestado)) || ''}><p
                   className="text-lg font-bold text-slate-900 tracking-tight truncate"
@@ -681,7 +590,7 @@ const ListadoPrestamosElegante = () => {
 
               <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
                 <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-2">
-                  Ganancia Esperada
+                  Interés pactado
                 </p>
                 <Tooltip texto={(formatCurrency(estadisticas.interesTotal)) || ''}><p
                   className="text-lg font-bold text-slate-900 tracking-tight truncate"
@@ -692,7 +601,7 @@ const ListadoPrestamosElegante = () => {
 
               <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                  Total a Cobrar
+                  Obligación original
                 </p>
                 <Tooltip texto={(formatCurrency(estadisticas.montoTotal)) || ''}><p
                   className="text-lg font-bold text-slate-900 tracking-tight truncate"
@@ -714,75 +623,80 @@ const ListadoPrestamosElegante = () => {
             </div>
           )}
 
-          {/* Filtros */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col md:flex-row gap-4 justify-between items-center">
-            <div className="relative w-full md:w-96">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Buscar por cliente, ID o producto..."
-                className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-900 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900/20 transition-all placeholder:text-slate-400"
-                defaultValue={searchValue}
-                onChange={(e) => setSearchValue(e.target.value)}
-              />
-            </div>
+          {/*
+            * La misma `BarraDeFiltros` que clientes: el buscador va en su
+            * propio sitio (abajo en pantallas angostas, a la derecha desde
+            * 2xl) y cada grupo de filtros en su línea. Aquí el buscador iba
+            * a la izquierda y los filtros a la derecha, y las dos pantallas
+            * se veían distintas.
+            */}
+          <BarraDeFiltros
+            buscador={
+              <>
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Buscar por cliente, ID o producto..."
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm font-medium text-primary transition-all placeholder:text-slate-400"
+                  defaultValue={searchValue}
+                  onChange={(e) => setSearchValue(e.target.value)}
+                />
+              </>
+            }
+          >
+            {/*
+              * «Sin ruta» se ofrece aquí porque es el listado donde se
+              * administran los créditos. Un crédito sin ruta no entra en la
+              * jornada de nadie —existe, genera mora y nadie va a
+              * cobrarlo— y hasta ahora no se podía ni buscar.
+              */}
+            <FiltroRuta
+              onRutaChange={(r) => {
+                setFiltros((prev) => ({ ...prev, ruta: r || 'todas' }))
+                setPaginaActual(1)
+              }}
+              selectedRutaId={filtros.ruta === 'todas' ? null : filtros.ruta}
+              showAllOption={true}
+              mostrarSinRuta={true}
+              layout="wrap"
+              hideLabel={true}
+            />
 
-            <div className="flex gap-3 w-full md:w-auto items-end flex-wrap">
-              {/*
-                * «Sin ruta» se ofrece aquí porque es el listado donde se
-                * administran los créditos. Un crédito sin ruta no entra en la
-                * jornada de nadie —existe, genera mora y nadie va a
-                * cobrarlo— y hasta ahora no se podía ni buscar.
-                */}
-              <FiltroRuta
-                onRutaChange={(r) => {
-                  setFiltros((prev) => ({ ...prev, ruta: r || 'todas' }))
-                  setPaginaActual(1)
-                }}
-                selectedRutaId={filtros.ruta === 'todas' ? null : filtros.ruta}
-                className="w-full md:w-auto"
-                showAllOption={true}
-                mostrarSinRuta={true}
-                layout="wrap"
-                hideLabel={true}
-              />
+            <GrupoDeFiltros
+              sinMarco
+              nombre="Frecuencia"
+              valor={filtros.frecuencia}
+              onChange={(frecuencia) => {
+                setFiltros((prev) => ({ ...prev, frecuencia }))
+                setPaginaActual(1)
+              }}
+              opciones={[
+                { id: 'todos', label: 'Todas' },
+                { id: 'DIARIO', label: 'Diario' },
+                { id: 'SEMANAL', label: 'Semanal' },
+                { id: 'QUINCENAL', label: 'Quincenal' },
+                { id: 'MENSUAL', label: 'Mensual' },
+              ]}
+            />
 
-              <GrupoDeFiltros
-                sinMarco
-                nombre="Frecuencia"
-                valor={filtros.frecuencia}
-                onChange={(frecuencia) => {
-                  setFiltros((prev) => ({ ...prev, frecuencia }))
-                  setPaginaActual(1)
-                }}
-                opciones={[
-                  { id: 'todos', label: 'Todas' },
-                  { id: 'DIARIO', label: 'Diario' },
-                  { id: 'SEMANAL', label: 'Semanal' },
-                  { id: 'QUINCENAL', label: 'Quincenal' },
-                  { id: 'MENSUAL', label: 'Mensual' },
-                ]}
-              />
-
-              <GrupoDeFiltros
-                sinMarco
-                nombre="Estado"
-                icono={<Filter className="h-3.5 w-3.5" />}
-                valor={filtros.estado ?? 'todos'}
-                disabled={cargando}
-                onChange={(estado) => {
-                  setFiltros((prev) => ({ ...prev, estado }))
-                  setPaginaActual(1)
-                }}
-                opciones={[
-                  { id: 'todos', label: 'Todos' },
-                  { id: 'ACTIVO', label: 'Activos' },
-                  { id: 'EN_MORA', label: 'En Mora' },
-                  { id: 'PAGADO', label: 'Pagados' },
-                ]}
-              />
-            </div>
-          </div>
+            <GrupoDeFiltros
+              sinMarco
+              nombre="Estado"
+              icono={<Filter className="h-3.5 w-3.5" />}
+              valor={filtros.estado ?? 'todos'}
+              disabled={cargando}
+              onChange={(estado) => {
+                setFiltros((prev) => ({ ...prev, estado }))
+                setPaginaActual(1)
+              }}
+              opciones={[
+                { id: 'todos', label: 'Todos' },
+                { id: 'ACTIVO', label: 'Activos' },
+                { id: 'EN_MORA', label: 'En Mora' },
+                { id: 'PAGADO', label: 'Pagados' },
+              ]}
+            />
+          </BarraDeFiltros>
 
           {/* Tabla - Desktop */}
           <div className="hidden md:block bg-white rounded-2xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
