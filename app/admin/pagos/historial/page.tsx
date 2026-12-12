@@ -13,6 +13,7 @@ import {
   Banknote,
   Receipt,
   ReceiptText,
+  Undo2,
   X
 } from 'lucide-react'
 import { formatCurrency, cn } from '@/lib/utils'
@@ -30,6 +31,8 @@ import { toast } from 'sonner'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { TimeFilter, TimeFilterPeriod } from '@/components/ui/TimeFilter'
 import PagoDetalleModal from '@/components/dashboards/shared/PagoDetalleModal'
+import HistorialPagosRevertidos from '@/components/dashboards/shared/HistorialPagosRevertidos'
+import { useAuth } from '@/hooks/useAuth'
 import FiltroRuta from '@/components/filtros/FiltroRuta'
 // Se usa el paginador compartido en vez de uno propio: el de aquí estaba
 // declarado dentro del componente, así que React lo trataba como un tipo nuevo
@@ -46,6 +49,7 @@ interface Pago {
   fecha: string
   cliente: string
   cobrador: string
+  registradoPor?: string
   ruta: string
   rutaId?: string
   monto: number
@@ -62,6 +66,8 @@ const HistorialPagosPage = () => {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const { user } = useAuth()
+  const puedeReversar = user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR'
   const period = (searchParams.get('period') as TimeFilterPeriod) || 'today'
 
   const formatFechaPago = (fechaRaw: string) => {
@@ -112,7 +118,8 @@ const HistorialPagosPage = () => {
   const [detallePagoId, setDetallePagoId] = useState<string | null>(null)
 
   // Pestañas y gastos
-  const [tab, setTab] = useState<'pagos' | 'gastos'>('pagos')
+  const [tabGuardada, setTab] = useState<'pagos' | 'gastos' | 'revertidos'>('pagos')
+  const tab = tabGuardada === 'revertidos' && !puedeReversar ? 'pagos' : tabGuardada
   const [gastos, setGastos] = useState<Gasto[]>([])
   const [isLoadingGastos, setIsLoadingGastos] = useState(true)
   const [gastoDetalle, setGastoDetalle] = useState<Gasto | null>(null)
@@ -188,6 +195,11 @@ const HistorialPagosPage = () => {
             fecha: p.fechaPago || p.creadoEn || '',
             cliente: p.cliente ? `${p.cliente.nombres} ${p.cliente.apellidos}` : (p.clienteId || ''),
             cobrador: p.cobrador ? `${p.cobrador.nombres} ${p.cobrador.apellidos}` : (p.cobradorId || ''),
+            // Quien digito el pago; distinto del cobrador cuando lo registro
+            // oficina/coordinador/supervisor en nombre de la ruta.
+            registradoPor: p.registradoPor
+              ? `${p.registradoPor.nombres} ${p.registradoPor.apellidos}`
+              : '',
             rutaId: p.rutaId || p.ruta?.id || undefined,
             // Antes terminaba en `|| p.ruta`: si la ruta llegaba sin `nombre`,
             // esto metia el OBJETO en una columna de texto y la tabla mostraba
@@ -370,7 +382,7 @@ const HistorialPagosPage = () => {
 
     if (
       busqueda &&
-      !`${pago.id} ${pago.cliente} ${pago.cobrador} ${pago.ruta} ${pago.fechaOperativaRuta || ''} ${esPagoRegularizado(pago) ? 'regularizado cierre pendiente' : ''}`
+      !`${pago.id} ${pago.cliente} ${pago.cobrador} ${pago.registradoPor || ''} ${pago.ruta} ${pago.fechaOperativaRuta || ''} ${esPagoRegularizado(pago) ? 'regularizado cierre pendiente' : ''}`
         .toLowerCase()
         .includes(busqueda.toLowerCase())
     ) {
@@ -440,7 +452,7 @@ const HistorialPagosPage = () => {
             </p>
           </div>
 
-          <div className="flex items-start gap-3">
+          {tab !== 'revertidos' && <div className="flex items-start gap-3">
             <TimeFilter activePeriod={period} onPeriodChange={handlePeriodChange} />
             {tab === 'pagos' ? (
               <ExportButton 
@@ -455,12 +467,13 @@ const HistorialPagosPage = () => {
                 onExportPDF={handleExportGastosPDF} 
               />
             )}
-          </div>
+          </div>}
         </header>
 
         {/* Pestañas */}
-        <div className="flex gap-1 p-1 bg-slate-100 rounded-xl w-fit">
+        <div className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-xl w-fit">
           <button
+            aria-pressed={tab === 'pagos'}
             onClick={() => { setTab('pagos'); setPaginaActual(1); }}
             className={cn(
               'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all',
@@ -473,6 +486,7 @@ const HistorialPagosPage = () => {
             Pagos
           </button>
           <button
+            aria-pressed={tab === 'gastos'}
             onClick={() => { setTab('gastos'); setPaginaActual(1); }}
             className={cn(
               'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all',
@@ -484,9 +498,21 @@ const HistorialPagosPage = () => {
             <ReceiptText className="h-4 w-4" />
             Gastos
           </button>
+          {puedeReversar && (
+            <button type="button" aria-pressed={tab === 'revertidos'} onClick={() => setTab('revertidos')}
+              className={cn('flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold',
+                tab === 'revertidos' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:bg-slate-50')}>
+              <Undo2 className="h-4 w-4" aria-hidden="true" /> Revertidos
+            </button>
+          )}
         </div>
 
-        <section className="space-y-6">
+        {tab === 'revertidos' ? (
+          <HistorialPagosRevertidos onVerDetalle={id => {
+            setDetallePagoId(id)
+            setShowDetallePago(true)
+          }} />
+        ) : <section className="space-y-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex flex-1 gap-3">
               <div className="relative flex-1 max-w-md">
@@ -564,6 +590,11 @@ const HistorialPagosPage = () => {
                           <span className="text-[10px] text-slate-400">
                             {pago.ruta}
                           </span>
+                          {pago.registradoPor && pago.registradoPor !== pago.cobrador && (
+                            <span className="text-[10px] font-semibold text-indigo-600 truncate max-w-[140px]">
+                              Registró: {pago.registradoPor}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-2 align-middle text-right">
@@ -653,6 +684,11 @@ const HistorialPagosPage = () => {
                 <div className="flex items-center justify-between border-t border-slate-100 pt-3">
                   <div className="text-[11px] text-slate-500">
                     <span className="font-bold text-slate-700">{pago.metodo}</span> • {pago.cobrador}
+                    {pago.registradoPor && pago.registradoPor !== pago.cobrador && (
+                      <span className="block text-[10px] font-semibold text-indigo-600">
+                        Registró: {pago.registradoPor}
+                      </span>
+                    )}
                   </div>
                   <div className="text-right">
                     <p className="text-[10px] text-blue-600 font-bold uppercase">Total Pagado</p>
@@ -767,6 +803,9 @@ const HistorialPagosPage = () => {
                             </div>
                             <p className="text-[9px] text-slate-400 mt-0.5">
                               {getCategoriaGasto(g)} · {formatFechaPago(g.fecha)}
+                              {g.registradoPor && `${g.registradoPor.nombres} ${g.registradoPor.apellidos}` !== g.cobrador && (
+                                <span className="font-semibold text-indigo-500"> · Reg: {g.registradoPor.nombres} {g.registradoPor.apellidos}</span>
+                              )}
                             </p>
                           </div>
                           <span className="text-xs font-black text-rose-600 shrink-0 ml-2">{formatCurrency(g.monto)}</span>
@@ -785,7 +824,7 @@ const HistorialPagosPage = () => {
           </>
           )}
 
-        </section>
+        </section>}
 
         <PagoDetalleModal
           isOpen={showDetallePago}
@@ -794,6 +833,9 @@ const HistorialPagosPage = () => {
             setDetallePagoId(null)
           }}
           metadata={{ pagoId: detallePagoId || undefined }}
+          onRevertido={puedeReversar && tab === 'pagos' ? () => { void loadPagos() } : undefined}
+          puedeCorregirFecha={puedeReversar && tab === 'pagos'}
+          onCorregido={() => { void loadPagos() }}
         />
 
         {/* Modal Detalle Gasto */}
@@ -827,6 +869,12 @@ const HistorialPagosPage = () => {
                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mb-1">Cobrador</p>
                     <p className="text-xs font-bold text-slate-700">{gastoDetalle.cobrador}</p>
                   </div>
+                  {gastoDetalle.registradoPor && `${gastoDetalle.registradoPor.nombres} ${gastoDetalle.registradoPor.apellidos}` !== gastoDetalle.cobrador && (
+                    <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-100">
+                      <p className="text-[9px] text-indigo-400 font-bold uppercase tracking-widest mb-1">Registrado por</p>
+                      <p className="text-xs font-bold text-indigo-700">{gastoDetalle.registradoPor.nombres} {gastoDetalle.registradoPor.apellidos}</p>
+                    </div>
+                  )}
                   <div className="p-3 bg-slate-50 rounded-xl">
                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mb-1">Ruta</p>
                     <p className="text-xs font-bold text-slate-700">{gastoDetalle.ruta}</p>

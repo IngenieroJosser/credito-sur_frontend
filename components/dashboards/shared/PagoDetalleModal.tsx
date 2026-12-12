@@ -23,7 +23,7 @@ import { mensajeDeError } from '@/lib/mensaje-de-error'
  * ============================================================================
  */
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import {
   X,
   CheckCircle2,
@@ -41,6 +41,7 @@ import {
   CreditCard,
   TrendingDown,
   TrendingUp,
+  Undo2,
 } from 'lucide-react'
 import { Portal } from '@/components/dashboards/shared/CobradorElements'
 import { formatCurrency, resolveMediaUrl } from '@/lib/utils'
@@ -52,12 +53,18 @@ import TipoCreditoIndicador from '@/components/creditos/TipoCreditoIndicador'
 import { resolverTipoCreditoDeEntidad } from '@/lib/creditos/tipo-credito'
 import { formatFechaBogota, formatFechaHumanaBogota } from '@/lib/format-date'
 import Cifra from '@/components/ui/Cifra'
+import CampoFecha from '@/components/ui/CampoFecha'
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 export interface PagoDetalleModalProps {
   isOpen: boolean
   onClose: () => void
+  onRevertido?: () => void
+  /** Solo Admin/Superadmin: habilita la corrección administrativa de la fecha del pago. */
+  puedeCorregirFecha?: boolean
+  /** Se llama tras corregir la fecha para que el padre recargue sus datos. */
+  onCorregido?: () => void
   /** metadata de la notificación de pago */
   metadata: {
     pagoId?: string
@@ -129,12 +136,25 @@ const MetodoBadge = ({ metodo }: { metodo: string }) => {
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
-export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDetalleModalProps) {
+export default function PagoDetalleModal({ isOpen, onClose, onRevertido, puedeCorregirFecha, onCorregido, metadata }: PagoDetalleModalProps) {
   const [pago, setPago] = useState<Pago | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [imgExpanded, setImgExpanded] = useState(false)
   const [expandedUrl, setExpandedUrl] = useState('')
+  const [mostrarReversion, setMostrarReversion] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [errorReversion, setErrorReversion] = useState<string | null>(null)
+  const [mostrarFecha, setMostrarFecha] = useState(false)
+  const [nuevaFecha, setNuevaFecha] = useState('')
+  const [motivoFecha, setMotivoFecha] = useState('')
+  const [errorFecha, setErrorFecha] = useState<string | null>(null)
+  const enviando = useRef(false)
+  const campoMotivo = useRef<HTMLTextAreaElement>(null)
+  const botonReversion = useRef<HTMLButtonElement>(null)
+  const tituloId = useId()
+  const formularioId = useId()
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
   useModalDialog({
@@ -148,20 +168,79 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
     const id = metadata?.pagoId
     if (!id) return
 
+    let vigente = true
+    setPago(null)
+    setMostrarReversion(false)
+    setMotivo('')
+    setErrorReversion(null)
+    setMostrarFecha(false)
+    setNuevaFecha('')
+    setMotivoFecha('')
+    setErrorFecha(null)
     setLoading(true)
     setError(null)
     pagosService
       .obtenerPagoPorId(id)
-      .then((data) => setPago(data))
-      .catch((err) => setError(mensajeDeError(err, 'No se pudo cargar el pago')))
-      .finally(() => setLoading(false))
+      .then((data) => { if (vigente) setPago(data) })
+      .catch((err) => { if (vigente) setError(mensajeDeError(err, 'No se pudo cargar el pago')) })
+      .finally(() => { if (vigente) setLoading(false) })
+    return () => { vigente = false }
   }, [isOpen, metadata?.pagoId])
 
+  useEffect(() => {
+    if (mostrarReversion) campoMotivo.current?.focus()
+  }, [mostrarReversion])
+
   const handleClose = () => {
+    if (enviando.current) return
     setPago(null)
     setError(null)
     setImgExpanded(false)
     onClose()
+  }
+
+  async function confirmarReversion(evento: React.FormEvent) {
+    evento.preventDefault()
+    const razon = motivo.trim()
+    if (!pago || pago.reversion || !onRevertido || !razon || enviando.current) return
+    enviando.current = true
+    setGuardando(true)
+    setErrorReversion(null)
+    try {
+      const resultado = await pagosService.reversarPago(pago.id, razon)
+      setPago({
+        ...pago,
+        reversion: { revertidoEn: resultado.revertidoEn, monto: resultado.montoReversado, motivo: razon },
+        ...(pago.prestamo && { prestamo: { ...pago.prestamo, saldoPendiente: resultado.saldoPrestamo } }),
+      })
+      setMostrarReversion(false)
+      onRevertido()
+    } catch (err) {
+      setErrorReversion(mensajeDeError(err, 'No se pudo reversar el pago.'))
+    } finally {
+      enviando.current = false
+      setGuardando(false)
+    }
+  }
+
+  async function confirmarFecha(evento: React.FormEvent) {
+    evento.preventDefault()
+    const razon = motivoFecha.trim()
+    if (!pago || pago.reversion || !nuevaFecha || !razon || enviando.current) return
+    enviando.current = true
+    setGuardando(true)
+    setErrorFecha(null)
+    try {
+      const resultado = await pagosService.corregirFechaPago(pago.id, nuevaFecha, razon)
+      setPago({ ...pago, fechaPago: resultado.fechaPago })
+      setMostrarFecha(false)
+      onCorregido?.()
+    } catch (err) {
+      setErrorFecha(mensajeDeError(err, 'No se pudo corregir la fecha del pago.'))
+    } finally {
+      enviando.current = false
+      setGuardando(false)
+    }
   }
 
   if (!isOpen) return null
@@ -204,23 +283,18 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
     return Number.isFinite(meta) ? meta : 0
   })()
 
-  const computedSaldoNuevo =
+  const saldoActual =
     pago?.prestamo?.saldoPendiente != null ? Number(pago.prestamo.saldoPendiente) : null
-  const computedSaldoAnterior =
-    computedSaldoNuevo != null ? computedSaldoNuevo + Number(computedCapital || 0) : null
-  const computedQuedoPagado = computedSaldoNuevo != null ? computedSaldoNuevo <= 0 : false
+  const reversion = pago?.reversion
+  const mostrarSaldosDelPago = !reversion && metadata.saldoAnterior != null && metadata.saldoNuevo != null
 
   const capitalRec =
     metadata.capitalRecuperado != null ? metadata.capitalRecuperado : computedCapital
   const interesRec =
     metadata.interesRecuperado != null ? metadata.interesRecuperado : computedInteres
-  const saldoAnterior =
-    metadata.saldoAnterior != null ? metadata.saldoAnterior : (computedSaldoAnterior ?? 0)
-  const saldoNuevo = metadata.saldoNuevo != null ? metadata.saldoNuevo : (computedSaldoNuevo ?? 0)
   const cuotasAfectadas =
     metadata.cuotasAfectadas != null ? metadata.cuotasAfectadas : computedCuotasAfectadas
-  const quedoPagado =
-    metadata.prestamoQuedaPagado != null ? metadata.prestamoQuedaPagado : computedQuedoPagado
+  const quedoPagado = !reversion && metadata.prestamoQuedaPagado === true
   const metodoPago = pago?.metodoPago ?? metadata.metodoPago ?? 'EFECTIVO'
   const esTransferencia = metodoPago === 'TRANSFERENCIA'
   const numeroPago = pago?.numeroPago ?? metadata.numeroPago ?? '—'
@@ -241,10 +315,21 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
     : (metadata.cliente ?? '—')
   const clienteDni = pago?.cliente?.dni ?? metadata.clienteDni ?? '—'
   const cobrador = pago?.cobrador ? `${pago.cobrador.nombres} ${pago.cobrador.apellidos}` : '—'
+  // Quien lo digito de verdad (oficina, coordinador, supervisor o el propio
+  // cobrador). `cobrador` solo dice a quien se le abona el recaudo.
+  const registradoPor = pago?.registradoPor
+    ? `${pago.registradoPor.nombres} ${pago.registradoPor.apellidos}`
+    : null
+  const registradoPorDistinto =
+    registradoPor !== null && registradoPor !== cobrador
   const fechaPago = pago?.fechaPago ? formatFechaHumanaBogota(pago.fechaPago) : '—'
   const origenGestion = String(pago?.origenGestion ?? metadata.origenGestion ?? '').toUpperCase()
   const fechaOperativaRuta = pago?.fechaOperativaRuta ?? metadata.fechaOperativaRuta ?? null
   const esRegularizado = origenGestion === 'CIERRE_PENDIENTE'
+  // Pago recibido en la sede: `cobradorId` es el cobrador de la RUTA (así lo
+  // exige el recaudo y la meta), pero quien lo digitó fue oficina. Sin esta
+  // marca el modal insinuaba que lo había cobrado el cobrador en la calle.
+  const esPagoOficina = origenGestion === 'OFICINA'
   const notaRegularizacion = pago?.notas ?? metadata.notaAdministrativa ?? metadata.notas ?? ''
 
   const fechaOperativaLabel = fechaOperativaRuta
@@ -279,6 +364,9 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
       >
         {/* Panel — mismo estilo border-radius que el resto del sistema */}
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={tituloId}
           className="bg-white shadow-2xl w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-100 h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-[2.5rem] sm:max-w-lg"
           onClick={(e) => e.stopPropagation()}
         >
@@ -299,7 +387,7 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
                 )}
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight leading-tight">
+                <h3 id={tituloId} className="text-sm font-black text-slate-900 uppercase tracking-tight leading-tight">
                   Detalle del Pago
                 </h3>
                 <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1 mt-0.5">
@@ -311,6 +399,7 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
             <Tooltip texto="Cerrar">
               <button
                 onClick={handleClose}
+                disabled={guardando}
                 className="shrink-0 p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400"
                 aria-label="Cerrar"
               >
@@ -351,7 +440,7 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
             <div className="bg-slate-50 rounded-2xl border border-slate-100 p-5">
               <div className="flex items-start justify-between mb-1">
                 <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                  Monto Pagado
+                  {reversion ? 'Monto original' : 'Monto pagado'}
                 </label>
                 <MetodoBadge metodo={metodoPago} />
               </div>
@@ -370,6 +459,19 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
                 </div>
               )}
             </div>
+
+            {reversion && (
+              <div role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                <p className="font-semibold">Pago revertido</p>
+                <p className="mt-1">{formatFechaHumanaBogota(reversion.revertidoEn)}</p>
+                {pago?.revertidoPor && (
+                  <p className="mt-1 font-semibold">
+                    Revertido por: {pago.revertidoPor.nombres} {pago.revertidoPor.apellidos}
+                  </p>
+                )}
+                {reversion.motivo && <p className="mt-1 break-words">{reversion.motivo}</p>}
+              </div>
+            )}
 
             {esRegularizado && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
@@ -417,8 +519,7 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
                 </div>
               </div>
 
-              {/* Saldo anterior → nuevo */}
-              <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              {mostrarSaldosDelPago ? <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
                 <p className="text-[9px] text-slate-400 font-black uppercase mb-2">
                   Saldo del Préstamo
                 </p>
@@ -426,7 +527,7 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
                   <div className="text-center">
                     <p className="text-[9px] text-slate-400 font-bold mb-0.5">Anterior</p>
                     <p className="text-base font-black text-slate-600">
-                      {formatCurrency(saldoAnterior)}
+                      {formatCurrency(metadata.saldoAnterior!)}
                     </p>
                   </div>
                   <ArrowRight
@@ -437,17 +538,22 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
                     <p
                       className={`text-base font-black ${quedoPagado ? 'text-emerald-600' : 'text-slate-900'}`}
                     >
-                      {formatCurrency(saldoNuevo)}
+                      {formatCurrency(metadata.saldoNuevo!)}
                     </p>
                   </div>
                 </div>
-              </div>
+              </div> : saldoActual != null && Number.isFinite(saldoActual) && (
+                <div className="bg-slate-50 rounded-lg p-3">
+                  <p className="text-xs font-semibold text-slate-600">Saldo actual del crédito</p>
+                  <p className="mt-1 text-base font-bold text-slate-900">{formatCurrency(saldoActual)}</p>
+                </div>
+              )}
 
               {cuotasAfectadas > 0 && (
                 <div className="flex items-center gap-2 mt-3 px-3 py-2 bg-slate-50 rounded-xl border border-slate-100">
                   <Info className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                   <p className="text-[11px] text-slate-600 font-medium">
-                    Aplicado a <strong>{cuotasAfectadas}</strong> cuota
+                    {reversion ? 'Aplicación original: ' : 'Aplicado a '}<strong>{cuotasAfectadas}</strong> cuota
                     {cuotasAfectadas > 1 ? 's' : ''}
                   </p>
                 </div>
@@ -455,7 +561,7 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
             </div>
 
             {/* ── 3. Ganancia / Utilidad ──────────────────────────────────────── */}
-            {interesRec > 0 && (
+            {!reversion && interesRec > 0 && (
               <div className="bg-gradient-to-br from-emerald-50 to-green-50 rounded-2xl border border-emerald-100 p-5">
                 <div className="flex items-center gap-2 mb-3 pb-2 border-b border-emerald-100">
                   <TrendingUp className="h-4 w-4 text-emerald-600" />
@@ -498,7 +604,13 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
               <DataFila label="N° Préstamo" value={numeroPrestamo} />
               <DataFila
                 label="Tipo de crédito"
-                value={<TipoCreditoIndicador tipo={tipoCredito} />}
+                value={
+                  tipoCredito ? (
+                    <TipoCreditoIndicador tipo={tipoCredito} />
+                  ) : (
+                    '—'
+                  )
+                }
               />
               <DataFila label="Método" value={<MetodoBadge metodo={metodoPago} />} />
               {esTransferencia && (pago?.numeroReferencia || metadata.numeroReferencia) && (
@@ -519,7 +631,11 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
               {esRegularizado && (
                 <DataFila label="Jornada regularizada" value={fechaOperativaLabel} />
               )}
-              <DataFila label="Cobrador" value={cobrador} />
+              {esPagoOficina && <DataFila label="Registrado en" value="Oficina" bold />}
+              <DataFila label={esPagoOficina ? 'Cobrador de ruta' : 'Cobrador'} value={cobrador} />
+              {registradoPorDistinto && (
+                <DataFila label="Registrado por" value={registradoPor} bold />
+              )}
             </div>
 
             {/* ── 5. Cliente ──────────────────────────────────────────────────── */}
@@ -728,15 +844,93 @@ export default function PagoDetalleModal({ isOpen, onClose, metadata }: PagoDeta
                 )}
               </div>
             )}
+            {mostrarReversion && !reversion && (
+              <form id={formularioId} onSubmit={confirmarReversion} className="space-y-3 rounded-lg bg-rose-50 p-4">
+                <h4 className="font-semibold text-rose-950">Reversar {numeroPago}</h4>
+                <p className="text-sm text-rose-900">Se descontarán {formatCurrency(monto)} de la caja que recibió el pago. El registro original se conserva.</p>
+                <label htmlFor={`${formularioId}-motivo`} className="block text-sm font-semibold text-slate-900">
+                  Motivo de la reversión <span aria-hidden="true">*</span>
+                </label>
+                <textarea id={`${formularioId}-motivo`} ref={campoMotivo} value={motivo} onChange={e => setMotivo(e.target.value)}
+                  required maxLength={500} rows={3} disabled={guardando}
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 font-normal" />
+                {errorReversion && <p role="alert" className="text-sm text-rose-900">{errorReversion}</p>}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" disabled={guardando} onClick={() => {
+                    setMostrarReversion(false)
+                    setErrorReversion(null)
+                    botonReversion.current?.focus()
+                  }} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">Cancelar</button>
+                  <button type="submit" disabled={guardando || !motivo.trim()}
+                    className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                    {guardando ? 'Reversando…' : 'Confirmar reversión'}
+                  </button>
+                </div>
+              </form>
+            )}
+            {mostrarFecha && !reversion && (
+              <form onSubmit={confirmarFecha} className="space-y-3 rounded-lg bg-blue-50 p-4">
+                <h4 className="font-semibold text-blue-950">Corregir fecha de {numeroPago}</h4>
+                <p className="text-sm text-blue-900">
+                  Solo cambia la fecha de recaudo que usan mora, historial y reportes. No mueve montos, caja ni asientos.
+                </p>
+                <div>
+                  <label htmlFor={`${formularioId}-fecha`} className="block text-sm font-semibold text-slate-900">
+                    Nueva fecha del pago <span aria-hidden="true">*</span>
+                  </label>
+                  <div className="mt-1">
+                    <CampoFecha id={`${formularioId}-fecha`} value={nuevaFecha}
+                      onChange={setNuevaFecha} required disabled={guardando}
+                      max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })} />
+                  </div>
+                </div>
+                <label htmlFor={`${formularioId}-motivo-fecha`} className="block text-sm font-semibold text-slate-900">
+                  Motivo de la corrección <span aria-hidden="true">*</span>
+                </label>
+                <textarea id={`${formularioId}-motivo-fecha`} value={motivoFecha} onChange={e => setMotivoFecha(e.target.value)}
+                  required minLength={10} maxLength={500} rows={3} disabled={guardando}
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 font-normal" />
+                {errorFecha && <p role="alert" className="text-sm text-rose-900">{errorFecha}</p>}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" disabled={guardando} onClick={() => {
+                    setMostrarFecha(false)
+                    setErrorFecha(null)
+                  }} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">Cancelar</button>
+                  <button type="submit" disabled={guardando || !nuevaFecha || motivoFecha.trim().length < 10}
+                    className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                    {guardando ? 'Guardando…' : 'Confirmar fecha'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
 
-          {/* ── Footer — mismo estilo que NotificacionDetalleModal ───────────── */}
-          <div className="p-6 bg-slate-50 border-t border-slate-100 sticky bottom-0 z-10">
+          <div className="flex flex-wrap gap-2 p-4 bg-slate-50 border-t border-slate-100">
+            {onRevertido && pago && !loading && !reversion && detallesAfectados.length > 0 && (
+              <button type="button" ref={botonReversion} aria-expanded={mostrarReversion}
+                aria-controls={mostrarReversion ? formularioId : undefined} disabled={guardando}
+                onClick={() => setMostrarReversion(true)}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-800">
+                <Undo2 className="h-4 w-4" aria-hidden="true" /> Reversar pago
+              </button>
+            )}
+            {puedeCorregirFecha && pago && !loading && !reversion && (
+              <button type="button" disabled={guardando}
+                onClick={() => {
+                  setMostrarFecha(v => !v)
+                  setMostrarReversion(false)
+                  setErrorFecha(null)
+                }}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-800">
+                <Calendar className="h-4 w-4" aria-hidden="true" /> Corregir fecha
+              </button>
+            )}
             <button
               onClick={handleClose}
-              className="w-full py-4 bg-white border border-slate-200 text-slate-600 font-black text-[11px] uppercase tracking-widest rounded-2xl hover:bg-slate-100 transition-all shadow-sm"
+              disabled={guardando}
+              className="min-h-11 flex-1 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
             >
-              Cerrar Detalle
+              Cerrar detalle
             </button>
           </div>
         </div>
