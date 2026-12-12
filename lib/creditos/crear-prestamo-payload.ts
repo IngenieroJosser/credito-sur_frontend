@@ -48,6 +48,8 @@ export type VentaContadoPayload = {
    * la declaraba.
    */
   idempotencyKey?: string
+  /** Fecha efectiva de la venta (AAAA-MM-DD). Vacío = hoy. */
+  fechaEfectiva?: string
 }
 
 export function resolveCurrentUserId() {

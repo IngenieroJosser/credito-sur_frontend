@@ -12,6 +12,7 @@ import { categoriasPorTipo, mensajeEfectoMovimiento } from '@/lib/contable/categ
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { BARRA_DE_ARRASTRE, CUERPO_HOJA_MODAL, FONDO_HOJA_MODAL, PANEL_HOJA_MODAL, PIE_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 import { cn, formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
+import CampoFecha from '@/components/ui/CampoFecha'
 import type { Caja, createTransaccion } from '@/services/contabilidad-service'
 
 export type ModoMovimiento = 'EXTERNO' | 'TRANSFERENCIA'
@@ -36,6 +37,7 @@ export default function RegistrarMovimientoModal({ modoInicial, cajaInicial, caj
     tipo: 'INGRESO' as 'INGRESO' | 'EGRESO', cajaId: cajaInicial, categoria: '', monto: '',
   })
   const [transferencia, setTransferencia] = useState({ origen: '', destino: cajaInicial, monto: '' })
+  const [fechaMovimiento, setFechaMovimiento] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const enCurso = useRef(false)
@@ -74,10 +76,12 @@ export default function RegistrarMovimientoModal({ modoInicial, cajaInicial, caj
     if (enCurso.current || !puedeGuardar) return
     const datos = esTransferencia && origen && destino
       ? { tipo: 'TRANSFERENCIA' as const, cajaId: destino.id, cajaOrigenId: origen.id,
-          tipoReferencia: 'TRANSFERENCIA', descripcion: 'Transferencia entre cajas manual', monto }
+          tipoReferencia: 'TRANSFERENCIA', descripcion: 'Transferencia entre cajas manual', monto,
+          ...(fechaMovimiento ? { fechaEfectiva: fechaMovimiento } : {}) }
       : cajaExterna && categoria
         ? { tipo: externo.tipo, cajaId: cajaExterna.id, tipoReferencia: categoria.code,
-            descripcion: 'Movimiento de Caja', monto }
+            descripcion: 'Movimiento de Caja', monto,
+            ...(fechaMovimiento ? { fechaEfectiva: fechaMovimiento } : {}) }
         : null
     if (!datos) return
     enCurso.current = true
@@ -208,6 +212,16 @@ export default function RegistrarMovimientoModal({ modoInicial, cajaInicial, caj
                 />
                 <span id={`${id}-moneda`} className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-semibold text-slate-600">COP</span>
               </div>
+            </div>
+
+            <div>
+              <FieldLabel htmlFor={`${id}-fecha`}>Fecha del movimiento</FieldLabel>
+              <CampoFecha id={`${id}-fecha`} value={fechaMovimiento}
+                onChange={setFechaMovimiento}
+                max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })}
+                disabled={guardando}
+              />
+              <p className="mt-1 text-xs text-slate-500">Opcional. Si el movimiento ya ocurrió, elige su fecha; si se deja vacío se usa hoy.</p>
             </div>
 
             {esTransferencia && (

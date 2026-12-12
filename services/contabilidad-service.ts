@@ -207,6 +207,8 @@ export interface Gasto {
   descripcion: string
   cobradorId: string
   cobrador: string
+  /** Quien registro el gasto; puede ser oficina/supervisor, no el cobrador. */
+  registradoPor?: { id: string; nombres: string; apellidos: string } | null
   ruta: string
   caja: string
   categoriaId?: string | null
@@ -586,6 +588,7 @@ export async function createTransaccion(data: {
   cajaOrigenId?: string
   accountCode?: string
   idempotencyKey?: string
+  fechaEfectiva?: string
 }): Promise<Transaccion | null> {
   const payload = {
     ...data,
@@ -1046,6 +1049,7 @@ export async function registrarGasto(data: {
   categoriaId?: string
   esPersonal?: boolean
   idempotencyKey?: string
+  fechaEfectiva?: string
 }): Promise<unknown> {
   const idempotencyKey = data.idempotencyKey || generarIdempotencyKey('gasto')
 
@@ -1063,6 +1067,7 @@ export async function registrarGasto(data: {
     fotoRecibo: data.fotoRecibo,
     esPersonal: data.esPersonal,
     idempotencyKey,
+    ...(data.fechaEfectiva ? { fechaEfectiva: data.fechaEfectiva } : {}),
     ...(data.categoriaId ? { categoriaId: data.categoriaId } : {}),
   }
 
