@@ -18,6 +18,7 @@ import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { toast } from 'sonner';
 import { CampoFecha } from '@/components/ui/CampoFecha'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import Cifra from '@/components/ui/Cifra'
 
 /**
  * El saldo de una caja, que llega como numero o como texto con separadores.
@@ -867,7 +868,7 @@ export default function CierreCajaPage() {
               </div>
               <div className="bg-emerald-50 p-5 rounded-3xl border border-emerald-100 shadow-sm">
                 <div className="text-xs font-bold text-emerald-600 uppercase mb-1">Efectivo recibido hoy</div>
-                <div className="text-xl font-bold text-slate-900 tabular-nums">+{formatCurrency(Math.abs(Number(ingresosHoy || 0)))}</div>
+                <div className="flex items-baseline gap-0.5 font-bold text-slate-900"><span>+</span><Cifra valor={Math.abs(Number(ingresosHoy || 0))} tamano="grande" as="span" className="font-bold text-slate-900" /></div>
               </div>
               <div className="bg-rose-50 p-5 rounded-3xl border border-rose-100 shadow-sm">
                 <div className="text-xs font-bold text-rose-600 uppercase mb-1">Efectivo retirado hoy</div>
@@ -1055,7 +1056,7 @@ export default function CierreCajaPage() {
                   <button
                     onClick={() => setStep(2)}
                     disabled={loading || !selectedRutaCaja || !form.efectivoContado || Boolean(arqueoPreview?.arqueoExistente)}
-                    className="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-blue-200"
+                    className="inline-flex items-center gap-2 rounded-2xl bg-accion px-6 py-3 text-sm font-bold text-white hover:bg-accion-fuerte transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-blue-200"
                   >
                     {arqueoPreview?.arqueoExistente ? 'Arqueo ya realizado' : loading ? 'Procesando...' : 'Continuar a Confirmación'}
                   </button>
@@ -1134,7 +1135,7 @@ export default function CierreCajaPage() {
                 <button
                   onClick={handleCierre}
                   disabled={loading}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-8 py-3 text-sm font-bold text-white hover:bg-blue-700 transition-all shadow-sm disabled:opacity-70"
+                  className="inline-flex items-center gap-2 rounded-2xl bg-accion px-8 py-3 text-sm font-bold text-white hover:bg-accion-fuerte transition-all shadow-sm disabled:opacity-70"
                 >
                   {loading ? 'Procesando...' : 'Confirmar Arqueo'}
                 </button>
@@ -1259,7 +1260,7 @@ export default function CierreCajaPage() {
                   type="button" 
                   onClick={() => handleImprimirComprobante()} 
                   disabled={!arqueoResult} 
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm">
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-accion text-white font-semibold hover:bg-accion-fuerte disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm">
                   <Receipt className="h-4 w-4" />
                   Imprimir Comprobante
                 </button>
@@ -1498,7 +1499,7 @@ export default function CierreCajaPage() {
                         onClick={() => handleImprimirComprobante(selectedCierre)}
                         disabled={imprimiendo}
                         aria-busy={imprimiendo}
-                        className="px-4 py-2 bg-blue-600 text-white text-sm font-bold rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2 disabled:opacity-60"
+                        className="px-4 py-2 bg-accion text-white text-sm font-bold rounded-xl hover:bg-accion-fuerte transition-colors flex items-center gap-2 disabled:opacity-60"
                       >
                         {imprimiendo ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -1687,7 +1688,7 @@ export default function CierreCajaPage() {
                       onClick={() => handleImprimirComprobante(selectedCierre)}
                       disabled={imprimiendo}
                       aria-busy={imprimiendo}
-                      className="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white text-sm font-bold rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
+                      className="w-full sm:w-auto px-6 py-2 bg-accion text-white text-sm font-bold rounded-xl hover:bg-accion-fuerte transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
                     >
                       {imprimiendo ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                       {imprimiendo ? 'Preparando…' : 'Imprimir comprobante'}

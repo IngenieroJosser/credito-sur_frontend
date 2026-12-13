@@ -164,7 +164,7 @@ export default function ListaConflictos() {
                       <Tooltip texto="Ver detalles y resolver">
                         <button aria-label="Ver detalles y resolver"
                           onClick={() => setSelectedConflict(c)}
-                          className="p-2 text-slate-400 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors"
+                          className="p-2 text-slate-400 hover:text-accion hover:bg-blue-50 rounded-lg transition-colors"
                         >
                           <Eye className="w-5 h-5" />
                         </button>
@@ -242,7 +242,7 @@ export default function ListaConflictos() {
                   </button>
                   <button
                     onClick={() => handleResolver(selectedConflict.id, "RESOLVER")}
-                    className="px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold shadow-sm transition-colors flex items-center gap-2"
+                    className="px-5 py-2.5 bg-accion hover:bg-accion-fuerte text-white rounded-xl font-bold shadow-sm transition-colors flex items-center gap-2"
                   >
                     Resolver y Aplicar
                   </button>

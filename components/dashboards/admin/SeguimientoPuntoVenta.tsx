@@ -38,6 +38,7 @@ import { Selector } from '@/components/ui/Selector'
 import { CampoFecha } from '@/components/ui/CampoFecha'
 import Tooltip from '@/components/ui/Tooltip'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import Cifra from '@/components/ui/Cifra'
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
@@ -816,7 +817,7 @@ export default function SeguimientoPuntoVenta() {
                   }}
                   className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
                     periodoVentas === p
-                      ? 'bg-orange-500 text-white shadow-sm shadow-orange-500/30'
+                      ? 'bg-primary text-white shadow-sm shadow-primary/30'
                       : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                   }`}
                 >
@@ -1299,37 +1300,29 @@ export default function SeguimientoPuntoVenta() {
                   Desglose Financiero
                 </p>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-blue-50 rounded-2xl p-4 border border-blue-100">
+                  <div className="bg-blue-50 rounded-2xl p-4 border border-blue-100 min-w-0">
                     <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">
                       Monto Total
                     </p>
-                    <p className="text-xl font-black text-blue-900">
-                      {formatCurrency(ventaDetalle.montoTotal)}
-                    </p>
+                    <Cifra valor={Number(ventaDetalle.montoTotal)} tamano="grande" className="font-black text-blue-900" />
                   </div>
-                  <div className="bg-emerald-50 rounded-2xl p-4 border border-emerald-100">
+                  <div className="bg-emerald-50 rounded-2xl p-4 border border-emerald-100 min-w-0">
                     <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1">
                       Cuota Inicial<AyudaContextual ayuda="cuotaInicialDeArticulo" de="la cuota inicial" tamano="pequeno" />
                     </p>
-                    <p className="text-xl font-black text-emerald-800">
-                      {formatCurrency(ventaDetalle.cuotaInicial)}
-                    </p>
+                    <Cifra valor={Number(ventaDetalle.cuotaInicial)} tamano="grande" className="font-black text-emerald-800" />
                   </div>
-                  <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100">
+                  <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100 min-w-0">
                     <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest mb-1">
                       Saldo Pendiente<AyudaContextual ayuda="saldoPendiente" de="el saldo pendiente" tamano="pequeno" />
                     </p>
-                    <p className="text-xl font-black text-amber-900">
-                      {formatCurrency(ventaDetalle.saldoPendiente)}
-                    </p>
+                    <Cifra valor={Number(ventaDetalle.saldoPendiente)} tamano="grande" className="font-black text-amber-900" />
                   </div>
-                  <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                  <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 min-w-0">
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
                       Valor Cuota
                     </p>
-                    <p className="text-xl font-black text-slate-900">
-                      {formatCurrency(ventaDetalle.valorCuota)}
-                    </p>
+                    <Cifra valor={Number(ventaDetalle.valorCuota)} tamano="grande" className="font-black text-slate-900" />
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 mt-2">

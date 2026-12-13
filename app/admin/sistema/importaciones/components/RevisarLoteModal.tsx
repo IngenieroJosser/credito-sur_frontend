@@ -398,7 +398,7 @@ export const RevisarLoteModal: React.FC<Props> = ({
                       <button
                         onClick={() => setConfirmando(true)}
                         disabled={!detalle.sePuede || deshaciendo}
-                        className="flex items-center gap-2 rounded-2xl bg-rose-600 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-lg shadow-rose-600/20 hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex items-center gap-2 rounded-2xl bg-critica px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-lg shadow-critica/20 hover:bg-critica-fuerte disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <RotateCcw className="h-4 w-4" />
                         Deshacer lote
@@ -576,7 +576,7 @@ export const RevisarLoteModal: React.FC<Props> = ({
                       <button
                         onClick={() => setConfirmando(true)}
                         disabled={impacto.creditos === 0 || deshaciendo}
-                        className="flex items-center gap-2 rounded-2xl bg-rose-600 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-lg shadow-rose-600/20 transition-all hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex items-center gap-2 rounded-2xl bg-critica px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-lg shadow-critica/20 transition-all hover:bg-critica-fuerte disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <RotateCcw className="h-4 w-4" />
                         Deshacer {impacto.creditos || ""}
@@ -658,7 +658,7 @@ export const RevisarLoteModal: React.FC<Props> = ({
               <button
                 onClick={deshacer}
                 disabled={deshaciendo}
-                className="flex-1 rounded-2xl bg-rose-600 py-3 text-xs font-bold uppercase tracking-wide text-white hover:bg-rose-700 disabled:opacity-50"
+                className="flex-1 rounded-2xl bg-critica py-3 text-xs font-bold uppercase tracking-wide text-white hover:bg-critica-fuerte disabled:opacity-50"
               >
                 {deshaciendo ? "Deshaciendo…" : "Sí, deshacer"}
               </button>

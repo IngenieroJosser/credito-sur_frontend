@@ -306,7 +306,7 @@ function SeccionComprobantes({ cargando, comprobantes, tieneComprobante, onExpan
                       href={fullUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-5 py-2 rounded-xl bg-slate-900 text-white text-[11px] font-black uppercase tracking-widest hover:bg-slate-800 transition-colors"
+                      className="px-5 py-2 rounded-xl bg-accion text-white text-[11px] font-black uppercase tracking-widest hover:bg-accion-fuerte transition-colors"
                     >
                       Descargar / Ver
                     </a>
@@ -365,7 +365,7 @@ function FormularioReversion({ numeroPago, monto, formularioId, motivo, onMotivo
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" disabled={guardando} onClick={onCancelar} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">Cancelar</button>
         <button type="submit" disabled={guardando || !motivo.trim()}
-          className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          className="rounded-lg bg-critica px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {guardando ? 'Reversando…' : 'Confirmar reversión'}
         </button>
       </div>
@@ -411,7 +411,7 @@ function FormularioFecha({ formularioId, numeroPago, nuevaFecha, onNuevaFecha, m
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" disabled={guardando} onClick={onCancelar} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">Cancelar</button>
         <button type="submit" disabled={guardando || !nuevaFecha || motivoFecha.trim().length < 10}
-          className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          className="rounded-lg bg-accion px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {guardando ? 'Guardando…' : 'Confirmar fecha'}
         </button>
       </div>
@@ -672,16 +672,14 @@ function SeccionMontos({ monto, metodoPago, reversion, revertidoPor, esRegulariz
 
         <div className="grid grid-cols-2 gap-3 mb-3">
           {/* Capital */}
-          <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 min-w-0">
             <p className="text-[9px] text-slate-400 font-black uppercase mb-1">Capital</p>
-            <p className="text-xl font-black text-emerald-600">
-              {formatCurrency(capitalRec)}
-            </p>
+            <Cifra valor={Number(capitalRec)} tamano="grande" className="font-black text-emerald-600" />
           </div>
           {/* Interés */}
-          <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 min-w-0">
             <p className="text-[9px] text-slate-400 font-black uppercase mb-1">Interés</p>
-            <p className="text-xl font-black text-amber-500">{formatCurrency(interesRec)}</p>
+            <Cifra valor={Number(interesRec)} tamano="grande" className="font-black text-amber-500" />
           </div>
         </div>
 

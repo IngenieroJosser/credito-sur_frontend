@@ -135,7 +135,7 @@ export default function SelectCategoria({
             type="button"
             onClick={handleCreate}
             disabled={creating || !newCatName.trim()}
-            className="p-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            className="p-2 bg-accion text-white rounded-lg hover:bg-accion-fuerte disabled:opacity-50 transition-colors"
           >
             {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
           </button>

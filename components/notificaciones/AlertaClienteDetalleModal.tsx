@@ -20,8 +20,10 @@ import {
 import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
 import { formatCurrency, resolveMediaUrl } from '@/lib/utils'
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
-import type { AlertaClienteParaDetalle, SnapshotClienteAlerta } from '@/services/alertas-clientes-service'
+import type { AlertaClienteParaDetalle, SnapshotClienteAlerta } from '@/services/alertas-clientes-service'
+
 import { humanizeEnumLabel } from '@/lib/display-labels'
 
 interface AlertaClienteDetalleModalProps {
@@ -122,10 +124,12 @@ function Stat({
   label,
   value,
   tone = 'slate',
+  importe,
 }: {
   label: string
   value: string
   tone?: 'slate' | 'red' | 'amber' | 'emerald'
+  importe?: number
 }) {
   const tones = {
     slate: 'border-slate-200 bg-slate-50 text-slate-900',
@@ -139,7 +143,11 @@ function Stat({
       <p className="text-[10px] font-black uppercase tracking-widest opacity-60">
         {label}
       </p>
-      <p className="mt-1 truncate text-lg font-black">{value}</p>
+      {importe !== undefined ? (
+        <Cifra valor={importe} tamano="normal" as="p" className="mt-1 font-black" />
+      ) : (
+        <p className="mt-1 truncate text-lg font-black">{value}</p>
+      )}
     </div>
   )
 }
@@ -302,6 +310,7 @@ export default function AlertaClienteDetalleModal({
               <Stat
                 label="Saldo cartera activa"
                 value={money(metricas.saldoPendienteTotal)}
+                importe={Number(metricas.saldoPendienteTotal || 0)}
                 tone="red"
               />
               <Stat

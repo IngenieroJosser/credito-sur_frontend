@@ -101,7 +101,7 @@ export default function ConfirmApproveModal({
             <button
               onClick={handleConfirm}
               disabled={loading}
-              className="px-5 py-2.5 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 text-sm disabled:opacity-50 shadow-lg shadow-emerald-600/20"
+              className="px-5 py-2.5 bg-aprobar text-white font-bold rounded-xl hover:bg-aprobar-fuerte text-sm disabled:opacity-50 shadow-lg shadow-aprobar/20"
             >
               {loading ? 'Procesando...' : 'Confirmar'}
             </button>

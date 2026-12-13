@@ -1,6 +1,7 @@
 'use client'
 
 import { SkeletonDetalle } from '@/components/ui/Skeleton'
+import Cifra from '@/components/ui/Cifra'
 
 import { use, useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -169,7 +170,7 @@ export default function DetalleArticuloPage({ params }: { params: Promise<{ id: 
                 {articulo.precios.map((precio, index) => (
                   <div key={index} className="flex flex-col p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-slate-200 transition-colors">
                     <span className="text-sm font-medium text-slate-500 mb-1">{precio.meses} Meses</span>
-                    <span className="text-xl font-bold text-slate-900">{formatCurrency(precio.precio)}</span>
+                    <Cifra valor={Number(precio.precio)} tamano="grande" as="span" className="font-bold text-slate-900" />
                   </div>
                 ))}
               </div>

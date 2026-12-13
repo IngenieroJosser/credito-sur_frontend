@@ -805,7 +805,7 @@ export default function NotificacionesPage() {
                       setIsLoading(true)
                       setIntentoDeCarga((n) => n + 1)
                     }}
-                    className="px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-colors"
+                    className="px-6 py-2.5 bg-accion text-white rounded-xl font-bold hover:bg-accion-fuerte transition-colors"
                   >
                     Reintentar
                   </button>

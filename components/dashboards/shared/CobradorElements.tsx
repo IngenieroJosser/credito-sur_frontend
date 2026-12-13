@@ -26,7 +26,6 @@ import { resolveCuotaAcumuladaOperativa, resolveCuotaNormalOperativa,
 } from '@/lib/rutas-core'
 import {
   badgeDeRiesgoSegunValor,
-  bordeDeRiesgoSegunValor,
   etiquetaDeRiesgoSegunValor,
   puntoDeRiesgoSegunValor,
 } from '@/lib/display-labels'
@@ -134,18 +133,10 @@ function shouldShowMoraBadge(visita: VisitaRuta): boolean {
   )
 }
 
-/*
- * El borde de la ficha, con la misma mezcla de escalas que las funciones de
- * arriba y el mismo defecto: `LISTA_NEGRA`, `ROJO` y `ALTO_RIESGO` daban los
- * tres el mismo `border-red-600`.
- */
-const borderColor = (
-  nivelRiesgo: string | undefined,
-  isSelected: boolean,
-): string =>
-  isSelected
-    ? 'ring-2 ring-primary shadow-md bg-blue-50/30 border-primary'
-    : bordeDeRiesgoSegunValor(nivelRiesgo)
+// El riesgo ya tiene texto e indicador de color. El borde solo marca la selección.
+const bordeFicha = (seleccionada: boolean) => seleccionada
+  ? 'ring-2 ring-blue-200 border-blue-500'
+  : 'border-slate-200'
 
 function periodoLabel(periodo: string): string {
   switch (periodo) {
@@ -257,8 +248,9 @@ function VisitaCardContent({
         />
 
         {/* Nombre (ocupa todo el espacio disponible) */}
-        <p className="flex-1 min-w-0 text-xs font-black text-slate-900 leading-snug break-words">
+        <p className="flex-1 min-w-0 text-sm font-bold text-slate-900 leading-snug break-words">
           {visita.cliente}
+          {visita.articuloNombre && <span className="ml-2 text-xs font-medium text-slate-600">{visita.articuloNombre}</span>}
         </p>
 
         {/* Botón ver detalles */}
@@ -293,10 +285,8 @@ function VisitaCardContent({
         </Tooltip>
       </div>
 
-      {/* Fila 2: badges | acciones | KPIs (en PC como antes; en móvil apilado) */}
-      <div className="mt-1 flex flex-col gap-2 md:flex-row md:items-center md:gap-1.5">
-        {/* Badges */}
-        <div className="flex items-center gap-1 flex-wrap shrink-0">
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {/* Dot semáforo */}
           <Tooltip texto={(nivelTitle(nivelRiesgoUI)) || ''}><span
             className={`w-2 h-2 rounded-full shrink-0 ${dotColor(nivelRiesgoUI)}`}
@@ -346,38 +336,37 @@ function VisitaCardContent({
           )}
         </div>
 
-        {/* Botones de acción (móvil: fila propia con scroll; PC: centrado como antes) */}
         {actions && (
-          <div className="w-full overflow-x-auto -mx-0.5 px-0.5 md:w-auto md:overflow-visible md:mx-0 md:px-0 md:flex-1 md:flex md:items-center md:justify-center md:gap-1 md:flex-wrap">
-            <div className="flex items-center gap-1 flex-nowrap min-w-0 shrink-0 md:flex-wrap md:justify-center">
+          <div className="order-last min-w-0 grow basis-full lg:basis-auto">
+            <div className="grid grid-cols-2 items-center gap-1.5 [&_button]:justify-center max-sm:[&_button]:w-full sm:flex sm:flex-wrap lg:justify-end">
               {actions}
             </div>
           </div>
         )}
 
         {/* KPIs: cuota · saldo · período */}
-        <div className="flex items-center gap-1.5 shrink-0 md:ml-auto">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-3 py-1.5">
           {saldado ? (
             <span className="text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md uppercase tracking-wide">
               Saldado
             </span>
           ) : (
             <>
-              <div className="text-center">
-                <div className="text-[8px] font-bold text-slate-400 uppercase leading-none mb-0.5">
+              <div className="min-w-0 text-left [overflow-wrap:anywhere]">
+                <div className="text-[10px] font-semibold text-slate-600 uppercase leading-none mb-0.5">
                   Cuota
                 </div>
-                <div className="text-[11px] font-black text-slate-800 tabular-nums">
+                <div className="text-sm font-bold text-slate-800 tabular-nums">
                   {formatMontoCompleto(cuotaUI)}
                 </div>
               </div>
               <div className="w-px h-5 bg-slate-200" />
-              <div className="text-center">
-                <div className="text-[8px] font-bold text-slate-400 uppercase leading-none mb-0.5">
+              <div className="min-w-0 text-left [overflow-wrap:anywhere]">
+                <div className="text-[10px] font-semibold text-slate-600 uppercase leading-none mb-0.5">
                   Saldo
                 </div>
                 <div
-                  className={`text-[11px] font-black tabular-nums ${visita.saldoTotal > 0 ? 'text-slate-700' : 'text-emerald-600'}`}
+                  className={`text-sm font-bold tabular-nums ${visita.saldoTotal > 0 ? 'text-slate-700' : 'text-emerald-600'}`}
                 >
                   {formatMontoCompleto(visita.saldoTotal)}
                 </div>
@@ -385,7 +374,7 @@ function VisitaCardContent({
             </>
           )}
           <div className="w-px h-5 bg-slate-200" />
-          <span className="text-[9px] font-bold bg-primary/5 text-primary border border-primary/10 px-1.5 py-0.5 rounded-md uppercase">
+          <span className="text-xs font-semibold text-slate-600">
             {periodoLabel(visita.periodoRuta)}
           </span>
         </div>
@@ -411,7 +400,7 @@ function VisitaCardContent({
           {visita.direccion && (
             <>
               <MapPin className="w-3 h-3 shrink-0" />
-              <span className="truncate max-w-[55%]">{visita.direccion}</span>
+              <span className="min-w-0 break-words">{visita.direccion}</span>
             </>
           )}
           {visita.telefono && (
@@ -532,13 +521,12 @@ export function StaticVisitaItem({
   actions?: ReactNode
   children?: ReactNode
 }) {
-  const nivelRiesgoUI = resolveNivelRiesgoForVisita(visita)
   return (
     <div
       onClick={() => allowClick && onSelect && onSelect(visita.id)}
-      className={`relative z-10 w-full rounded-xl px-2.5 py-1.5 transition-all bg-white border-2 overflow-hidden ${
+      className={`relative z-10 w-full rounded-xl p-3 transition-all bg-white border overflow-hidden ${
         allowClick ? 'cursor-pointer hover:shadow-md active:scale-[0.99]' : 'cursor-default'
-      } ${borderColor(nivelRiesgoUI, !!isSelected)}`}
+      } ${bordeFicha(!!isSelected)}`}
     >
       <VisitaCardContent
         visita={visita}
@@ -580,13 +568,11 @@ export function SortableItem({
     disabled: !!disableSort,
   })
 
-  const nivelRiesgoUI = resolveNivelRiesgoForVisita(visita)
-
   const style = { transform: CSS.Transform.toString(transform), transition }
 
   const grip = disableSort ? null : (
     <div
-      className="cursor-grab active:cursor-grabbing shrink-0 touch-none"
+      className="grid size-10 place-items-center cursor-grab active:cursor-grabbing shrink-0 touch-none"
       {...attributes}
       {...listeners}
     >
@@ -598,7 +584,7 @@ export function SortableItem({
     <div
       ref={setNodeRef}
       style={style}
-      className={`relative z-10 w-full rounded-xl px-2.5 py-1.5 transition-all bg-white border-2 overflow-hidden ${borderColor(nivelRiesgoUI, !!isSelected)}`}
+      className={`relative z-10 w-full rounded-xl p-3 transition-all bg-white border overflow-hidden ${bordeFicha(!!isSelected)}`}
     >
       <VisitaCardContent
         visita={visita}

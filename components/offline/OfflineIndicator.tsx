@@ -657,7 +657,7 @@ const TONOS = {
             <button
               onClick={handleClear}
               disabled={isClearing || !browserOnline || !backendReachable}
-              className="px-4 py-2 rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 rounded-lg bg-critica text-white hover:bg-critica-fuerte transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isClearing ? 'Limpiando...' : 'Limpiar'}
             </button>

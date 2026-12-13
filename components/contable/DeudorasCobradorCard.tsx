@@ -16,6 +16,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useNotification } from '@/components/providers/NotificationProvider'
 import { Skeleton } from '@/components/ui/Skeleton'
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 import { Selector } from '@/components/ui/Selector'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 
@@ -96,7 +97,7 @@ function AbonoModal({ cobrador, onClose, onConfirm, cajas }: AbonoModalProps) {
         <div className="px-6 py-5 space-y-4">
           <div className="flex items-center justify-between p-3 bg-rose-50 rounded-xl border border-rose-100">
             <span className="text-xs text-rose-600 font-bold">Deuda actual</span>
-            <span className="text-sm font-black text-rose-700">- {formatCurrency(cobrador.totalDeuda)}</span>
+            <Cifra valor={-Number(cobrador.totalDeuda)} tamano="normal" className="font-black text-rose-700" />
           </div>
 
           <div>
@@ -119,7 +120,7 @@ function AbonoModal({ cobrador, onClose, onConfirm, cajas }: AbonoModalProps) {
           {valido && (
             <div className="flex items-center justify-between p-3 bg-emerald-50 rounded-xl border border-emerald-100">
               <span className="text-xs text-emerald-600 font-bold">Deuda restante</span>
-              <span className="text-sm font-black text-emerald-700">{formatCurrency(cobrador.totalDeuda - monto)}</span>
+              <Cifra valor={Number(cobrador.totalDeuda) - Number(monto)} tamano="normal" className="font-black text-emerald-700" />
             </div>
           )}
 
@@ -152,7 +153,7 @@ function AbonoModal({ cobrador, onClose, onConfirm, cajas }: AbonoModalProps) {
           <button
             onClick={handleSubmit}
             disabled={!valido || loading}
-            className="flex-1 py-3 rounded-2xl bg-emerald-600 text-white font-black text-xs uppercase tracking-widest hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-600/20 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="flex-1 py-3 rounded-2xl bg-aprobar text-white font-black text-xs uppercase tracking-widest hover:bg-aprobar-fuerte transition-all shadow-lg shadow-aprobar/20 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {loading ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
             Confirmar
@@ -229,17 +230,17 @@ function DetalleDeudaModal({ cobrador, onClose }: DetalleDeudaModalProps) {
 
         <div className="px-5 sm:px-6 py-5 space-y-4 overflow-y-auto">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-4 rounded-2xl bg-orange-50 border border-orange-100">
+            <div className="p-4 rounded-2xl bg-orange-50 border border-orange-100 min-w-0">
               <p className="text-[10px] text-orange-500 font-black uppercase tracking-widest mb-1">Adelantos</p>
-              <p className="text-lg font-black text-orange-700">{formatCurrency(cobrador.gastosPersonales)}</p>
+              <Cifra valor={Number(cobrador.gastosPersonales)} tamano="normal" className="font-black text-orange-700" />
             </div>
-            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-100">
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-100 min-w-0">
               <p className="text-[10px] text-rose-500 font-black uppercase tracking-widest mb-1">Descuadres</p>
-              <p className="text-lg font-black text-rose-700">{formatCurrency(cobrador.descuadres)}</p>
+              <Cifra valor={Number(cobrador.descuadres)} tamano="normal" className="font-black text-rose-700" />
             </div>
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 min-w-0">
               <p className="text-[10px] text-slate-300 font-black uppercase tracking-widest mb-1">Total a saldar</p>
-              <p className="text-lg font-black text-white">{formatCurrency(cobrador.totalDeuda)}</p>
+              <Cifra valor={Number(cobrador.totalDeuda)} tamano="normal" className="font-black text-white" />
             </div>
           </div>
 
@@ -314,7 +315,7 @@ function DetalleDeudaModal({ cobrador, onClose }: DetalleDeudaModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-3 rounded-2xl bg-slate-900 text-white font-black text-xs uppercase tracking-widest hover:bg-slate-800 transition-all"
+            className="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-black text-xs uppercase tracking-widest hover:bg-slate-200 transition-all"
           >
             Cerrar
           </button>
@@ -582,18 +583,18 @@ export default function DeudorasCobradorCard() {
                     {/* Desglose */}
                     {expandedRow === d.cobradorId && (
                       <div className="grid grid-cols-2 gap-2 px-4 py-3 bg-white border-t border-slate-100">
-                        <div className="p-3 rounded-xl bg-orange-50 border border-orange-100">
+                        <div className="p-3 rounded-xl bg-orange-50 border border-orange-100 min-w-0">
                           <p className="text-[9px] text-orange-500 font-black uppercase tracking-widest mb-1">Adelantos Personales</p>
-                          <p className="text-base font-black text-orange-700">{formatCurrency(d.gastosPersonales)}</p>
+                          <Cifra valor={Number(d.gastosPersonales)} tamano="normal" className="font-black text-orange-700" />
                         </div>
-                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-100">
+                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-100 min-w-0">
                           <p className="text-[9px] text-rose-500 font-black uppercase tracking-widest mb-1">Descuadres de Ruta</p>
-                          <p className="text-base font-black text-rose-700">{formatCurrency(d.descuadres)}</p>
+                          <Cifra valor={Number(d.descuadres)} tamano="normal" className="font-black text-rose-700" />
                         </div>
                         <div className="col-span-2 flex justify-between items-center px-3 py-2.5 bg-slate-50 rounded-xl border border-slate-100">
                           <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total a Saldar</span>
-                          <span className="text-base font-black text-rose-700 flex items-center gap-0.5">
-                            <Minus className="h-3 w-3 stroke-[3]" />{formatCurrency(d.totalDeuda)}
+                          <span className="flex items-center gap-0.5 font-black text-rose-700">
+                            <Minus className="h-3 w-3 stroke-[3]" /><Cifra valor={Number(d.totalDeuda)} tamano="normal" className="font-black text-rose-700" />
                           </span>
                         </div>
 
@@ -634,8 +635,8 @@ export default function DeudorasCobradorCard() {
                     <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
                     <span className="text-[10px] font-black uppercase tracking-widest">Deuda Total del Equipo</span>
                   </div>
-                  <span className="text-base font-black text-rose-700 flex items-center gap-0.5">
-                    <Minus className="h-3.5 w-3.5 stroke-[3]" />{formatCurrency(totalGlobal)}
+                  <span className="flex items-center gap-0.5 font-black text-rose-700">
+                    <Minus className="h-3.5 w-3.5 stroke-[3]" /><Cifra valor={Number(totalGlobal)} tamano="normal" className="font-black text-rose-700" />
                   </span>
                 </div>
               </div>

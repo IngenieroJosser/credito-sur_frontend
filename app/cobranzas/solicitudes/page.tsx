@@ -178,7 +178,7 @@ export default function SolicitudesCobradorPage() {
                 className={cn(
                   'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold border transition-colors',
                   showFilters
-                    ? 'bg-slate-900 text-white border-slate-900'
+                    ? 'bg-primary text-white border-primary'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                 )}
               >

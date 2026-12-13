@@ -33,6 +33,7 @@ import { SkeletonTabla } from '@/components/ui/Skeleton'
 
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 
 type ViewMode = 'list' | 'grid'
 
@@ -164,7 +165,7 @@ function CuentasVencidasContent() {
             return (
               <button key={s} onClick={() => setFiltroSeveridad(s)}
                 className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border transition-all',
-                  isActive ? s === 'TODOS' ? 'bg-slate-900 text-white border-slate-900' : cn(badgeDeSeveridad(s), 'shadow-sm')
+                  isActive ? s === 'TODOS' ? 'bg-primary text-white border-primary' : cn(badgeDeSeveridad(s), 'shadow-sm')
                            : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
                 )}
               >
@@ -211,7 +212,7 @@ function CuentasVencidasContent() {
             <AlertCircleIcon className="h-12 w-12 text-rose-500 mx-auto mb-4" />
             <h3 className="text-lg font-bold text-slate-900 mb-2">Error al cargar datos</h3>
             <p className="text-slate-500 mb-4">{error}</p>
-            <button onClick={fetchCuentasVencidas} className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-bold transition-colors">
+            <button onClick={fetchCuentasVencidas} className="px-4 py-2 bg-accion text-white rounded-xl hover:bg-accion-fuerte text-sm font-bold transition-colors">
               Reintentar
             </button>
           </div>
@@ -298,9 +299,9 @@ function CuentasVencidasContent() {
                         <p className="text-[9px] font-black text-rose-400 uppercase tracking-widest mb-1">Vencido hace</p>
                         <p className="font-black text-rose-700 text-lg">{cuenta.diasVencidos}d</p>
                       </div>
-                      <div className="bg-slate-50 p-3 rounded-xl">
+                      <div className="bg-slate-50 p-3 rounded-xl min-w-0">
                         <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Saldo</p>
-                        <p className="font-black text-slate-900">{formatCurrency(cuenta.saldoPendiente)}</p>
+                        <Cifra valor={Number(cuenta.saldoPendiente)} tamano="normal" className="font-black text-slate-900" />
                       </div>
                     </div>
                     <div className="flex items-center gap-2 text-xs">

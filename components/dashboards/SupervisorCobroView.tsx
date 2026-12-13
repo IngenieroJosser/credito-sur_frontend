@@ -62,6 +62,7 @@ import {
 
 import {
   MapPin,
+  Route as RouteIcon,
   RefreshCw,
   Wallet,
   History,
@@ -149,7 +150,6 @@ import {
   isCuotaNoPagada,
   debeMostrarseEnListaDeRuta,
   prorrogaActivaEnVisita,
-  isVisitaExigibleHoy,
   normalizeDateKey,
   resolveFechaEfectivaCuota,
   shouldExcludeVisitaFromOperationalMeta,
@@ -2243,10 +2243,10 @@ const handleRegistrarPago = useCallback(async (
 
                   <button
                     onClick={() => setShowRutaProvisional(true)}
-                    className="px-4 py-2 bg-blue-100 text-primary border border-blue-200 hover:bg-blue-200 rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors"
+                    className="flex min-h-11 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-800 hover:bg-blue-100"
                   >
-                    <Search className="h-4 w-4" />
-                    <span className="hidden md:inline">Ruta Provisional</span>
+                  <RouteIcon className="h-4 w-4" aria-hidden />
+                  <span>Ruta provisional</span>
                   </button>
 
                   <button 
@@ -2591,19 +2591,20 @@ Qué visitas se ven
 
                               type="button"
 
-                              onClick={() => toggleGrupo(key)}
+                              aria-expanded={!estaColapsado}
+                            onClick={() => toggleGrupo(key)}
 
                               className="w-full flex items-center gap-4 group"
 
                             >
 
-                              <div className="h-px flex-1 bg-slate-200" />
 
-                              <span className="flex items-center gap-2 text-[11px] font-black text-primary uppercase tracking-[0.25em] bg-blue-50/50 px-4 py-1.5 rounded-full border border-blue-100 shadow-sm whitespace-nowrap select-none group-hover:bg-blue-100/60 transition-colors">
+
+                              <span className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm font-bold text-slate-800 group-hover:bg-blue-50">
 
                                 {titulo}{' '}
 
-                                <span className="ml-1 bg-blue-600 text-white text-[9px] px-2 py-0.5 rounded-full">
+                                <span className="rounded-md bg-white px-2 py-0.5 text-xs font-semibold tabular-nums text-blue-800">
 
                                   {visitas.length}
 
@@ -2668,7 +2669,7 @@ Qué visitas se ven
 
                                           disabled={!rutaOperable}
 
-                                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg transition-all active:scale-95 text-[11px] font-bold ${!rutaOperable ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg transition-all active:scale-95 text-[11px] font-bold ${!rutaOperable ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed' : 'bg-accion text-white hover:bg-accion-fuerte'}`}
 
                                         >
 
@@ -2697,7 +2698,7 @@ Qué visitas se ven
 
                                           disabled={!rutaOperable}
 
-                                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg transition-all active:scale-95 text-[11px] font-bold ${!rutaOperable ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
+                                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg transition-all active:scale-95 text-[11px] font-bold ${!rutaOperable ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed' : 'border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'}`}
 
                                         >
 
@@ -2946,18 +2947,13 @@ Qué visitas se ven
 
           <RutaProvisionalModal
 
-            visitas={visitasCobrador.filter((v) => {
-              const pending = ['pendiente', 'en_mora'].includes(String(v?.estado || '').toLowerCase())
-              if (!pending) return false
-              const hoyBogota = hoyBogotaKey
-              return isVisitaExigibleHoy(v, hoyBogota)
-            })}
+            visitas={visitasBase}
 
             initialOrder={visitasOrden}
 
             onClose={() => setShowRutaProvisional(false)}
 
-            getEstadoClasses={estadoVisitaClasses}
+            hoy={hoyBogotaKey}
 
           />
 

@@ -618,7 +618,7 @@ export default function DetalleCajaPage({ params }: { params: Promise<{ id: stri
                 <button
                   type="button"
                   onClick={() => setShowEditarCajaModal(false)}
-                  className="px-6 py-3 rounded-xl bg-amber-600 text-white text-sm font-bold hover:bg-amber-700"
+                  className="px-6 py-3 rounded-xl bg-accion text-white text-sm font-bold hover:bg-accion-fuerte"
                 >
                   Guardar
                 </button>
@@ -651,7 +651,7 @@ export default function DetalleCajaPage({ params }: { params: Promise<{ id: stri
                     onClick={() => setMovimientoForm((p) => ({ ...p, tipo: 'INGRESO', categoria: '' }))}
                     className={
                       movimientoForm.tipo === 'INGRESO'
-                        ? 'flex items-center justify-center gap-2 py-3 rounded-xl border text-sm font-bold bg-blue-600 text-white border-blue-600'
+                        ? 'flex items-center justify-center gap-2 py-3 rounded-xl border text-sm font-bold bg-accion text-white border-accion'
                         : 'flex items-center justify-center gap-2 py-3 rounded-xl border text-sm font-bold bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                     }
                   >
@@ -688,7 +688,7 @@ export default function DetalleCajaPage({ params }: { params: Promise<{ id: stri
                                <button
                                   type="button" 
                                   onClick={handleCrearCategoria}
-                                  className="shrink-0 p-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors"
+                                  className="shrink-0 p-3 bg-accion text-white rounded-xl hover:bg-accion-fuerte transition-colors"
                                  aria-label="Confirmar"
                                >
                                   <CheckCircle2 className="h-5 w-5" />
@@ -795,7 +795,7 @@ export default function DetalleCajaPage({ params }: { params: Promise<{ id: stri
                     !movimientoForm.categoria
                   }
                   onClick={handleRegistrarMovimiento}
-                  className="px-6 py-3 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="px-6 py-3 rounded-xl bg-accion text-white text-sm font-bold hover:bg-accion-fuerte disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Guardar
                 </button>

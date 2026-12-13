@@ -1,2 +1,7 @@
 app/admin/notificaciones/page.tsx -text
 app/supervisor/cuentas-vencidas/page.tsx -text
+app/admin/reportes/financieros/page.tsx -text
+components/cobranza/DetalleMoraModal.tsx -text
+components/dashboards/shared/PagoRegularizadoNotifModal.tsx -text
+components/notificaciones/AlertaClienteDetalleModal.tsx -text
+components/reportes/DetalleReporteFinancieroModal.tsx -text

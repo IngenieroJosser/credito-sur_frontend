@@ -313,7 +313,7 @@ export default function ProrrogaDetalleModal({
                 type="button"
                 onClick={() => onApprove?.(data.id)}
                 disabled={isProcessing}
-                className="min-h-11 px-6 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                className="min-h-11 px-6 bg-aprobar text-white rounded-xl text-xs font-bold hover:bg-aprobar-fuerte transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {isProcessing
                   ? <><Loader2 className="h-4 w-4 animate-spin" /> Procesando…</>

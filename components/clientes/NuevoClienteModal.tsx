@@ -848,7 +848,7 @@ export default function NuevoClienteModal({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary py-3 font-bold text-white shadow-lg shadow-primary/25 transition-all hover:bg-primary-dark active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50"
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accion py-3 font-bold text-white shadow-lg shadow-accion/25 transition-all hover:bg-accion-fuerte active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accion focus-visible:ring-offset-2 disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <>

@@ -1,4 +1,5 @@
 import type { Pago, PrestamoParcial } from '@/types/domain'
+import { resolverTipoCreditoDeEntidad } from '@/lib/creditos/tipo-credito'
 import type { DailyVisitsResponse } from '@/services/rutas-service'
 import type { CuotaOperativa, VisitaRuta } from '@/lib/types/cobranza'
 import type { Cuota } from '@/services/prestamos-service'
@@ -85,6 +86,7 @@ export async function buildRutaHoyOperativa({
     // El `|| {}` mete un objeto vacio en la union y el compilador deja de
     // ver los campos. Se anota lo que estas variables contienen.
     const prestamo: PrestamoParcial = o.prestamo || {}
+    const tipoPrestamo = resolverTipoCreditoDeEntidad(prestamo)
 
     const clienteNombre =
       o.clienteNombre ||
@@ -263,6 +265,7 @@ export async function buildRutaHoyOperativa({
 
       cobradorId: ruta?.cobradorId || cobradorId,
       periodoRuta: frecuenciaToPeriodoRuta(frecuenciaPago),
+      ...(tipoPrestamo && { tipoPrestamo }),
 
       clienteId: o.clienteId || clienteObj?.id || '',
       prestamoId: o.prestamoId || prestamo?.id || '',

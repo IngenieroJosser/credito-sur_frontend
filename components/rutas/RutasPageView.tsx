@@ -1152,7 +1152,7 @@ export const RutasPageView = ({
                   'inline-flex items-center gap-2 px-6 py-2.5 rounded-xl transition-all duration-200 shadow-sm font-bold text-sm group',
                   esDiaNoLaboral
                     ? 'cursor-not-allowed bg-slate-200 text-slate-500'
-                    : 'bg-blue-600 text-white hover:bg-blue-700',
+                    : 'bg-accion text-white hover:bg-accion-fuerte',
                 )}
               >
                 <Plus className="w-4 h-4" />
@@ -1265,7 +1265,7 @@ export const RutasPageView = ({
                     className={cn(
                       'px-6 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap flex items-center gap-2',
                       estadoFiltro === estado
-                        ? 'bg-slate-900 text-white shadow-lg shadow-slate-900/20'
+                        ? 'bg-primary text-white shadow-lg shadow-primary/20'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200',
                     )}
                   >
@@ -1533,7 +1533,7 @@ export const RutasPageView = ({
                                   handleRecolectarDinero(ruta)
                                 }}
                                 disabled={processingTransfer}
-                                className="p-2 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-600/30"
+                                className="p-2 text-white bg-accion hover:bg-accion-fuerte rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-accion/30"
                               >
                                 <Wallet className="h-4 w-4" />
                               </button>
@@ -1731,7 +1731,7 @@ export const RutasPageView = ({
                                       handleRecolectarDinero(ruta)
                                     }}
                                     disabled={processingTransfer}
-                                    className="p-2 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+                                    className="p-2 text-white bg-accion hover:bg-accion-fuerte rounded-lg transition-colors"
                                   >
                                     <Wallet className="w-4 h-4" />
                                   </button>
@@ -1901,7 +1901,7 @@ export const RutasPageView = ({
                               handleRecolectarDinero(ruta)
                             }}
                             disabled={processingTransfer}
-                            className="p-2 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+                            className="p-2 text-white bg-accion hover:bg-accion-fuerte rounded-lg transition-colors"
                           >
                             <Wallet className="w-4 h-4" />
                           </button>
@@ -2204,7 +2204,7 @@ export const RutasPageView = ({
                       </button>
                       <button
                         type="submit"
-                        className="flex-1 px-4 py-2.5 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 shadow-lg shadow-blue-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="flex-1 px-4 py-2.5 bg-accion text-white font-bold rounded-xl hover:bg-accion-fuerte shadow-lg shadow-accion/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Save className="h-4 w-4" />
                         <span>Guardar</span>
@@ -2425,7 +2425,7 @@ export const RutasPageView = ({
                                       <button
                                         disabled={!rutaDestinoMap[p.id]}
                                         onClick={() => handleMoveLoan(p.id)}
-                                        className="px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded-lg hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                                        className="px-3 py-1.5 bg-accion text-white text-xs font-bold rounded-lg hover:bg-accion-fuerte disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                                       >
                                         Asignar
                                       </button>
@@ -2561,7 +2561,7 @@ export const RutasPageView = ({
                 <button
                   onClick={handleConfirmarRecolectar}
                   disabled={processingTransfer || !montoRecolectar || !cajaRutaIdRecolectar}
-                  className="flex-1 py-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="flex-1 py-3 rounded-xl bg-accion text-white font-bold hover:bg-accion-fuerte transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {processingTransfer ? (
                     'Recolectando...'

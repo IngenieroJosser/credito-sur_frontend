@@ -180,7 +180,7 @@ export default function ProcesarCastigoModal({ cuenta, onClose, onConfirm }: Pro
                 <button 
                   onClick={handleConfirm}
                   disabled={!motivo}
-                  className="flex-2 px-8 py-4 bg-slate-900 text-white font-bold rounded-2xl hover:bg-slate-800 shadow-xl shadow-slate-200 transition-all text-xs uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-2 px-8 py-4 bg-critica text-white font-bold rounded-2xl hover:bg-critica-fuerte shadow-xl shadow-critica transition-all text-xs uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     <FileText className="w-4 h-4" />
                     Confirmar Castigo

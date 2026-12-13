@@ -71,7 +71,7 @@ export function SimularAbonoHistorico({ expedienteId }: { expedienteId: string }
               className="min-h-10 w-full min-w-0 rounded-md border border-slate-300 px-3" />
           </div>
           <button type="submit" disabled={!valido || ocupado}
-            className="min-h-10 rounded-md bg-teal-800 px-4 text-sm font-semibold text-white disabled:opacity-50">
+            className="min-h-10 rounded-md bg-accion px-4 text-sm font-semibold text-white disabled:opacity-50">
             Proyectar abono
           </button>
           {credito && <p className="text-sm text-slate-600 sm:col-span-3">Saldo de prueba: {formatCurrency(credito.saldoPendiente)}</p>}

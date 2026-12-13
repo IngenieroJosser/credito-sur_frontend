@@ -77,6 +77,7 @@ import {
 import { DECISIONES_CUENTA_VENCIDA } from '@/lib/display-labels'
 import { Selector } from '@/components/ui/Selector'
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 
 // Configuración de categorías con meta visual
 // `icon` es un componente de lucide-react, no `any`: `LucideIcon` es el tipo que la propia
@@ -1079,7 +1080,7 @@ export default function RevisionesPage() {
             {resumen.monto !== null && (
               <div className="text-right flex flex-col items-end justify-center">
                 {resumen.labelMonto && <span className="text-[9px] font-bold text-slate-400 tracking-wider uppercase mb-0.5">{resumen.labelMonto}</span>}
-                <div className="font-black text-slate-900 leading-none">{formatCurrency(resumen.monto)}</div>
+                <Cifra valor={Number(resumen.monto)} tamano="grande" className="font-black text-slate-900" />
                 
                 {resumen.montoSecundario ? (
                   <div className="mt-1.5 flex flex-col items-end">
@@ -1104,7 +1105,7 @@ export default function RevisionesPage() {
             {!isReviewMode ? (
               isGastoProvisional(item) ? (
                 <div className="flex-1 grid grid-cols-3 gap-1.5">
-                  <button onClick={() => handleAprobarGastoProvisional(item)} disabled={isProcessing} className="py-2 bg-emerald-600 text-white rounded-lg text-[9px] font-bold hover:bg-emerald-700 transition-colors flex flex-col items-center justify-center gap-0.5">
+                  <button onClick={() => handleAprobarGastoProvisional(item)} disabled={isProcessing} className="py-2 bg-aprobar text-white rounded-lg text-[9px] font-bold hover:bg-aprobar-fuerte transition-colors flex flex-col items-center justify-center gap-0.5">
                     {isProcessing ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
                     <span className="leading-tight">Aprobar</span>
                   </button>
@@ -1118,13 +1119,13 @@ export default function RevisionesPage() {
                   </button>
                 </div>
               ) : isGastoProvisionalLegacy(item) ? (
-                <button onClick={() => handleAnularSolicitudLegacy(item)} disabled={isProcessing} className="flex-1 py-2.5 bg-slate-600 text-white rounded-xl text-xs font-bold hover:bg-slate-700 transition-colors flex items-center justify-center gap-2">
+                <button onClick={() => handleAnularSolicitudLegacy(item)} disabled={isProcessing} className="flex-1 py-2.5 bg-critica text-white rounded-xl text-xs font-bold hover:bg-critica-fuerte transition-colors flex items-center justify-center gap-2">
                   {isProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
                   Anular solicitud
                 </button>
               ) : (
                 <>
-                  <button onClick={() => handleAprobar(item)} disabled={isProcessing} className="flex-1 py-2.5 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2">
+                  <button onClick={() => handleAprobar(item)} disabled={isProcessing} className="flex-1 py-2.5 bg-aprobar text-white rounded-xl text-xs font-bold hover:bg-aprobar-fuerte transition-colors flex items-center justify-center gap-2">
                     {isProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                     Aprobar
                   </button>
@@ -1136,9 +1137,9 @@ export default function RevisionesPage() {
               )
             ) : (
               <>
-                <button onClick={() => setConfirmModal({ isOpen: true, type: 'CONFIRMAR', item })} disabled={isProcessing} className="flex-1 py-2.5 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-700 transition-colors">Eliminar</button>
+                <button onClick={() => setConfirmModal({ isOpen: true, type: 'CONFIRMAR', item })} disabled={isProcessing} className="flex-1 py-2.5 bg-critica text-white rounded-xl text-xs font-bold hover:bg-critica-fuerte transition-colors">Eliminar</button>
                 {puedeRestaurarse && (
-                  <button onClick={() => setConfirmModal({ isOpen: true, type: 'REVERTIR', item })} disabled={isProcessing} className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition-colors">Restaurar</button>
+                  <button onClick={() => setConfirmModal({ isOpen: true, type: 'REVERTIR', item })} disabled={isProcessing} className="flex-1 py-2.5 bg-aprobar text-white rounded-xl text-xs font-bold hover:bg-aprobar-fuerte transition-colors">Restaurar</button>
                 )}
               </>
             )}
@@ -1243,7 +1244,7 @@ export default function RevisionesPage() {
                 setMotivoResolucionAlerta('')
               }}
               disabled={isResolving}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-aprobar py-2.5 text-xs font-bold text-white transition-colors hover:bg-aprobar-fuerte disabled:opacity-60"
             >
               {isResolving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
               Resolver alerta
@@ -1268,7 +1269,7 @@ export default function RevisionesPage() {
             onClick={() => setActiveTab(t.id)} 
             className={`px-5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-all ${
               activeTab === t.id 
-                ? 'bg-slate-900 text-white border-slate-900 shadow-md' 
+                ? 'bg-primary text-white border-primary shadow-md'
                 : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
             }`}
           >
@@ -1447,7 +1448,7 @@ export default function RevisionesPage() {
               <button
                 onClick={handleResolverAlertaCliente}
                 disabled={resolvingAlertaId === resolveAlertaCliente.id}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-aprobar py-3 text-sm font-bold text-white transition hover:bg-aprobar-fuerte disabled:opacity-60"
               >
                 {resolvingAlertaId === resolveAlertaCliente.id ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1501,11 +1502,11 @@ export default function RevisionesPage() {
                   }}
                   disabled={!!processingId}
                   className={`py-3 rounded-xl font-bold text-white ${
-                    confirmModal.type === 'APPROVE' || confirmModal.type === 'APPROVE_GASTO_PROVISIONAL' ? 'bg-emerald-600' :
-                    confirmModal.type === 'CREAR_DEUDA' ? 'bg-amber-600' :
-                    confirmModal.type === 'REINTEGRAR' ? 'bg-blue-600' :
-                    confirmModal.type === 'ANULAR_LEGACY' ? 'bg-slate-600' :
-                    confirmModal.type === 'CONFIRMAR' ? 'bg-slate-900' : 'bg-blue-600'
+                    confirmModal.type === 'APPROVE' || confirmModal.type === 'APPROVE_GASTO_PROVISIONAL' ? 'bg-aprobar' :
+                    confirmModal.type === 'CREAR_DEUDA' ? 'bg-precaucion' :
+                    confirmModal.type === 'REINTEGRAR' ? 'bg-accion' :
+                    confirmModal.type === 'ANULAR_LEGACY' ? 'bg-critica' :
+                    confirmModal.type === 'CONFIRMAR' ? 'bg-critica' : 'bg-accion'
                   }`}
                 >
                   {processingId ? 'Procesando...' : 'Confirmar'}

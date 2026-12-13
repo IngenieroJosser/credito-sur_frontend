@@ -3,6 +3,7 @@
 import Buscador from '@/components/ui/Buscador'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Paginador from '@/components/ui/Paginador'
+import { useFiltrosDeCredito } from '@/hooks/use-filtros-de-credito'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { logger } from '@/lib/logger'
 import { usePathname, useRouter } from 'next/navigation'
@@ -53,6 +54,7 @@ import type { PrestamoDelListado } from '@/types/domain'
 import { idDelPrestamoCreado } from '@/lib/creditos/prestamo-creado'
 
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
 import BarraDeFiltros from '@/components/filtros/BarraDeFiltros'
@@ -114,13 +116,14 @@ const ListadoPrestamosElegante = () => {
   const [prestamosPorPagina] = useState(8)
   const [cargando, setCargando] = useState(true)
   const [mounted, setMounted] = useState(false)
+  useFiltrosDeCredito(mounted, filtros, paginaActual, setFiltros, setPaginaActual)
   const [idPrestamoAEditar, setIdPrestamoAEditar] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [showCrearCreditoModal, setShowCrearCreditoModal] = useState(false)
   const [totalPrestamos, setTotalPrestamos] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [dataSource, setDataSource] = useState<'online' | 'offline'>('online')
-  const [prestamoAEliminar, setPrestamoAEliminar] = useState<string | null>(null)
+  const [prestamoAEliminar, setPrestamoAEliminar] = useState<{ id: string; nombre: string } | null>(null)
   const [idPrestamoDetalle, setIdPrestamoDetalle] = useState<string | null>(null)
   const { socket } = useNotificaciones()
 
@@ -273,7 +276,7 @@ const ListadoPrestamosElegante = () => {
       if (!userStr) return
       const user = JSON.parse(userStr)
 
-      await loansService.deleteLoan(prestamoAEliminar, user.id)
+      await loansService.deleteLoan(prestamoAEliminar.id, user.id)
       showNotification(
         'success',
         'El préstamo ha sido archivado exitosamente',
@@ -462,7 +465,7 @@ const ListadoPrestamosElegante = () => {
           <p className="text-sm text-slate-600 mb-6">{error}</p>
           <button
             onClick={handleRefresh}
-            className="px-6 py-2 bg-primary text-white font-bold rounded-xl hover:bg-primary-dark transition-colors flex items-center gap-2 mx-auto"
+            className="px-6 py-2 bg-accion text-white font-bold rounded-xl hover:bg-accion-fuerte transition-colors flex items-center gap-2 mx-auto"
           >
             <RefreshCw className="h-4 w-4" />
             Reintentar
@@ -599,44 +602,28 @@ const ListadoPrestamosElegante = () => {
                 <p className="text-xs font-bold text-primary uppercase tracking-wider mb-2">
                   Capital original
                 </p>
-                <Tooltip texto={(formatCurrency(estadisticas.montoPrestado)) || ''}><p
-                  className="text-lg font-bold text-slate-900 tracking-tight truncate"
-                >
-                  {formatCurrency(estadisticas.montoPrestado)}
-                </p></Tooltip>
+                <Cifra valor={Number(estadisticas.montoPrestado)} tamano="normal" as="p" className="font-bold text-slate-900 tracking-tight" />
               </div>
 
               <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
                 <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-2">
                   Interés pactado
                 </p>
-                <Tooltip texto={(formatCurrency(estadisticas.interesTotal)) || ''}><p
-                  className="text-lg font-bold text-slate-900 tracking-tight truncate"
-                >
-                  {formatCurrency(estadisticas.interesTotal)}
-                </p></Tooltip>
+                <Cifra valor={Number(estadisticas.interesTotal)} tamano="normal" as="p" className="font-bold text-slate-900 tracking-tight" />
               </div>
 
               <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
                   Obligación original
                 </p>
-                <Tooltip texto={(formatCurrency(estadisticas.montoTotal)) || ''}><p
-                  className="text-lg font-bold text-slate-900 tracking-tight truncate"
-                >
-                  {formatCurrency(estadisticas.montoTotal)}
-                </p></Tooltip>
+                <Cifra valor={Number(estadisticas.montoTotal)} tamano="normal" as="p" className="font-bold text-slate-900 tracking-tight" />
               </div>
 
               <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
                 <p className="text-xs font-bold text-amber-600 uppercase tracking-wider mb-2">
                   Saldo Pendiente<AyudaContextual ayuda="saldoPendiente" de="el saldo pendiente" tamano="pequeno" />
                 </p>
-                <Tooltip texto={(formatCurrency(estadisticas.montoPendiente)) || ''}><p
-                  className="text-lg font-bold text-slate-900 tracking-tight truncate"
-                >
-                  {formatCurrency(estadisticas.montoPendiente)}
-                </p></Tooltip>
+                <Cifra valor={Number(estadisticas.montoPendiente)} tamano="normal" as="p" className="font-bold text-slate-900 tracking-tight" />
               </div>
             </div>
           )}
@@ -895,7 +882,7 @@ const ListadoPrestamosElegante = () => {
                               prestamo.estado !== 'PENDIENTE_APROBACION' ? (
                                 <Tooltip texto="Archivar crédito">
                                   <button aria-label="Archivar crédito"
-                                    onClick={() => setPrestamoAEliminar(prestamo.id)}
+                                    onClick={() => setPrestamoAEliminar({ id: prestamo.id, nombre: String(prestamo.cliente || prestamo.clienteNombre || 'este cliente') })}
                                     className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
                                   >
                                     <Trash2 className="h-4 w-4" />
@@ -1091,7 +1078,7 @@ const ListadoPrestamosElegante = () => {
                       prestamo.estado !== 'PENDIENTE_APROBACION' ? (
                         <Tooltip texto="Archivar crédito">
                           <button aria-label="Archivar crédito"
-                            onClick={() => setPrestamoAEliminar(prestamo.id)}
+                            onClick={() => setPrestamoAEliminar({ id: prestamo.id, nombre: String(prestamo.cliente || prestamo.clienteNombre || 'este cliente') })}
                             className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -1227,7 +1214,7 @@ const ListadoPrestamosElegante = () => {
         onClose={() => setPrestamoAEliminar(null)}
         onConfirm={handleEliminarPrestamo}
         title="Archivar Préstamo"
-        message="¿Está seguro de que desea archivar este préstamo? El préstamo será archivado y podrá ser restaurado desde la sección de Archivados."
+        message={`¿Está seguro de que desea archivar el crédito de ${prestamoAEliminar?.nombre}? El préstamo será archivado y podrá ser restaurado desde la sección de Archivados.`}
         confirmText="Archivar"
         cancelText="Cancelar"
         variant="warning"

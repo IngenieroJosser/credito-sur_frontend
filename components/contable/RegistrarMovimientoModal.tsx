@@ -264,7 +264,7 @@ export default function RegistrarMovimientoModal({ modoInicial, cajaInicial, caj
               Cancelar
             </button>
             <button type="submit" disabled={!puedeGuardar || guardando}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-45">
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accion px-4 text-sm font-semibold text-white hover:bg-accion-fuerte disabled:cursor-not-allowed disabled:opacity-45">
               {guardando && <Loader2 size={16} aria-hidden="true" className="animate-spin" />}
               {guardando ? 'Guardando…' : accion}
             </button>

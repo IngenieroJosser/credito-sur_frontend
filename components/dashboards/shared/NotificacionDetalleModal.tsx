@@ -145,7 +145,7 @@ const MetricMoney = ({
 }) => (
   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
     <p className="text-[10px] font-black uppercase text-slate-500">{label}</p>
-    <p className="mt-1 text-lg font-black text-slate-900">{formatCurrency(Number(value || 0))}</p>
+    <Cifra valor={Number(value || 0)} tamano="grande" as="p" className="mt-1 font-black text-slate-900" />
   </div>
 )
 
@@ -1199,8 +1199,8 @@ export default function NotificacionDetalleModal({
             onClick={() => setIsEditingMode(!isEditingMode)}
             className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
               isEditingMode
-                ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/30'
-                : 'bg-blue-600 text-white shadow-lg shadow-blue-500/30 hover:bg-blue-700'
+                ? 'bg-precaucion text-white shadow-lg shadow-precaucion/30'
+                : 'bg-accion text-white shadow-lg shadow-blue-500/30 hover:bg-accion-fuerte'
             }`}
           >
             {isEditingMode ? 'Bloquear Cambios' : 'Editar Condiciones'}
@@ -2227,7 +2227,7 @@ export default function NotificacionDetalleModal({
                   <button
                     onClick={() => setShowRejectModal(true)}
                     disabled={isProcessing}
-                    className="flex-1 py-4 bg-slate-600 text-white font-black text-[11px] uppercase tracking-widest rounded-2xl hover:bg-slate-700 shadow-xl shadow-slate-600/20 transition-all border border-slate-500 disabled:opacity-50"
+                    className="flex-1 py-4 bg-critica text-white font-black text-[11px] uppercase tracking-widest rounded-2xl hover:bg-critica-fuerte shadow-xl shadow-critica/20 transition-all border border-slate-500 disabled:opacity-50"
                   >
                     {isProcessing ? 'Procesando...' : 'Anular Solicitud'}
                   </button>
@@ -2251,7 +2251,7 @@ export default function NotificacionDetalleModal({
                     <button
                       onClick={() => approveNow()}
                       disabled={isProcessing}
-                      className="flex-1 py-4 bg-emerald-600 text-white font-black text-[11px] uppercase tracking-widest rounded-2xl hover:bg-emerald-700 shadow-xl shadow-emerald-600/20 transition-all border border-emerald-500 disabled:opacity-50"
+                      className="flex-1 py-4 bg-aprobar text-white font-black text-[11px] uppercase tracking-widest rounded-2xl hover:bg-aprobar-fuerte shadow-xl shadow-aprobar/20 transition-all border border-emerald-500 disabled:opacity-50"
                     >
                       {isProcessing ? 'Procesando...' : 'Aprobar como Gasto Operativo'}
                     </button>
@@ -2268,7 +2268,7 @@ export default function NotificacionDetalleModal({
                     <button
                       onClick={() => approveNow()}
                       disabled={isProcessing}
-                      className="flex-1 py-4 bg-emerald-600 text-white font-black text-[11px] uppercase tracking-widest rounded-2xl hover:bg-emerald-700 shadow-xl shadow-emerald-600/20 transition-all border border-emerald-500 disabled:opacity-50"
+                      className="flex-1 py-4 bg-aprobar text-white font-black text-[11px] uppercase tracking-widest rounded-2xl hover:bg-aprobar-fuerte shadow-xl shadow-aprobar/20 transition-all border border-emerald-500 disabled:opacity-50"
                     >
                       {isProcessing ? 'Procesando...' : 'Aprobar Ahora'}
                     </button>

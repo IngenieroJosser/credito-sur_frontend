@@ -17,7 +17,7 @@ import {
   ArrowUpRight, 
   Target
 } from 'lucide-react'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, cn } from '@/lib/utils'
 import { ExportButton } from '@/components/ui/ExportButton'
 import { TransactionalHighDetailChart } from '@/components/ui/TransactionalHighDetailChart'
 import { getFinancialTargets } from '@/services/reportes-service'
@@ -32,11 +32,13 @@ import {
   toBogotaDateTimeOffsetIso,
 } from '@/lib/rutas-core'
 import { Skeleton, SkeletonTabla } from '@/components/ui/Skeleton'
-import { logger } from '@/lib/logger'
+import { logger } from '@/lib/logger'
+
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { listaDeRespuesta } from '@/lib/lista-de-respuesta'
 
 import Cifra from '@/components/ui/Cifra'
+import AyudaContextual from '@/components/ui/AyudaContextual'
 // Interfaces
 interface FinancialSummary {
   entradasCaja: number;
@@ -535,6 +537,49 @@ const ReportesFinancierosPage = () => {
   if (!resultado) return null
   const { summary, monthlyData, trendIngresos, trendCobros, trendEgresos, metaMargen } = resultado.datos
   const actualizando = loading && huboCarga
+  const selectorPeriodo = (grafica = false) => {
+    const activo = grafica && periodo === 'DIARIO' ? 'SEMANAL' : periodo
+    const opciones = FINANCIAL_PERIOD_OPTIONS.filter(p => !grafica || p.value !== 'DIARIO')
+    return (
+      <div role="group" aria-label="Período del reporte" className="flex max-w-full flex-wrap rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        {opciones.map(p => (
+          <button
+            key={p.value}
+            type="button"
+            aria-pressed={activo === p.value}
+            onClick={() => setPeriodo(p.value)}
+            className={`px-3 py-2 text-xs font-bold rounded-lg transition-colors ${
+              activo === p.value ? 'bg-primary text-white' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'
+            }`}
+          >
+            {grafica && p.value === 'SEMANAL' ? '7 días' : p.label}
+          </button>
+        ))}
+      </div>
+    )
+  }
+  /*
+   * Las gráficas no tienen período propio: dibujan la serie del reporte, que
+   * el selector del encabezado ya cambia. Poner aquí otro grupo de botones
+   * hacía creer que cada gráfica se movía sola —y recargaba el reporte
+   * entero—. En su lugar se muestra una etiqueta con el rango real que se
+   * está dibujando: DIARIO y SEMANAL comparten la serie de los últimos 7
+   * días, así que las dos dicen «7 días» y no hay sorpresa.
+   */
+  const etiquetaPeriodoGrafica = () => {
+    const texto = periodo === 'MENSUAL' ? 'Este mes' : periodo === 'ANUAL' ? 'Este año' : 'Últimos 7 días'
+    return (
+      <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-bold text-slate-600">
+        {texto}
+      </span>
+    )
+  }
+
+  const serie = monthlyData.map(d => ({
+    label: d.yearMonth ? d.mes + ' ' + d.yearMonth.slice(0, 4) : d.mes,
+    date: d.fecha,
+    ingresos: d.ingresos, egresos: d.egresos, cobros: d.cobros,
+  }))
 
   return (
     <div className="min-h-screen bg-slate-50 relative">
@@ -559,21 +604,7 @@ const ReportesFinancierosPage = () => {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <div className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-              {FINANCIAL_PERIOD_OPTIONS.map((p) => (
-                <button
-                  key={p.value}
-                  onClick={() => setPeriodo(p.value)}
-                  className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
-                    periodo === p.value
-                      ? 'bg-blue-600 text-white shadow-md' 
-                      : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+            {selectorPeriodo()}
             <ExportButton 
               label="Exportar " 
               onExportExcel={loading || error ? undefined : handleExportExcel}
@@ -587,14 +618,16 @@ const ReportesFinancierosPage = () => {
         <div className={actualizando || error ? 'space-y-8 opacity-60' : 'space-y-8'}
           aria-busy={actualizando} inert={actualizando || !!error}>
         {/* KPI Cards - Estilo Ultra Clean */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-6">
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
-            <div className="mb-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-4">
+          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-5 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
+            <div>
               <div className="flex items-center gap-2 mb-2">
                 <div className="shrink-0 p-1.5 bg-emerald-50 border border-emerald-100 rounded-lg">
                   <TrendingUp className="h-4 w-4 text-emerald-600" />
                 </div>
                 <p className="min-w-0 text-xs font-bold text-slate-500 uppercase tracking-wider leading-tight">Flujo Neto de Caja</p>
+                <AyudaContextual tamano="pequeno" de="el flujo neto de caja"
+                  texto="Entradas menos salidas y reversos de caja del período." />
               </div>
               <Cifra
                 valor={summary.entradasCaja}
@@ -602,16 +635,17 @@ const ReportesFinancierosPage = () => {
                 className={`font-bold mt-2 ${summary.entradasCaja < 0 ? 'text-rose-600' : 'text-slate-900'}`}
               />
             </div>
-            <p className="text-xs font-semibold text-slate-400">Entradas menos salidas/reversos de caja del periodo</p>
           </div>
 
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
-            <div className="mb-4">
+          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-5 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
+            <div>
               <div className="flex items-center gap-2 mb-2">
                 <div className="shrink-0 p-1.5 bg-teal-50 border border-teal-100 rounded-lg">
                   <DollarSign className="h-4 w-4 text-teal-600" />
                 </div>
                 <p className="min-w-0 text-xs font-bold text-slate-500 uppercase tracking-wider leading-tight">Ingresos de Cartera</p>
+                <AyudaContextual tamano="pequeno" de="los ingresos de cartera"
+                  texto="Interés y mora de la cartera; no incluye artículos, cuota inicial ni otros ingresos externos." />
               </div>
               <Cifra
                 valor={summary.ingresos}
@@ -620,21 +654,22 @@ const ReportesFinancierosPage = () => {
               />
             </div>
             {trendIngresos !== null && (
-              <div className={`flex items-center text-xs font-bold w-fit max-w-full px-2 py-1 rounded-full border ${trendIngresos >= 0 ? 'text-emerald-600 bg-emerald-50 border-emerald-100' : 'text-rose-600 bg-rose-50 border-rose-100'}`}>
+              <div className={`mt-3 flex items-center text-xs font-bold w-fit max-w-full px-2 py-1 rounded-full border ${trendIngresos >= 0 ? 'text-emerald-600 bg-emerald-50 border-emerald-100' : 'text-rose-600 bg-rose-50 border-rose-100'}`}>
                 <ArrowUpRight className="h-3 w-3 mr-1 shrink-0" />
                 <span>{trendIngresos >= 0 ? `+${trendIngresos}%` : `${trendIngresos}%`} vs periodo anterior</span>
               </div>
             )}
-            <p className="mt-2 text-xs font-semibold text-slate-400">Interés y mora; no incluye artículos, cuota inicial ni otros ingresos externos</p>
           </div>
 
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
-            <div className="mb-4">
+          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-5 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
+            <div>
               <div className="flex items-center gap-2 mb-2">
                 <div className="shrink-0 p-1.5 bg-blue-50 border border-blue-100 rounded-lg">
                   <DollarSign className="h-4 w-4 text-blue-600" />
                 </div>
                 <p className="min-w-0 text-xs font-bold text-slate-500 uppercase tracking-wider leading-tight">Cobros de Cuotas</p>
+                <AyudaContextual tamano="pequeno" de="los cobros de cuotas"
+                  texto="Total de pagos de cuotas registrados en el período." />
               </div>
               <Cifra
                 valor={summary.cobros}
@@ -643,20 +678,22 @@ const ReportesFinancierosPage = () => {
               />
             </div>
             {trendCobros !== null && (
-              <div className={`flex items-center text-xs font-bold w-fit max-w-full px-2 py-1 rounded-full border ${trendCobros >= 0 ? 'text-emerald-600 bg-emerald-50 border-emerald-100' : 'text-rose-600 bg-rose-50 border-rose-100'}`}>
+              <div className={`mt-3 flex items-center text-xs font-bold w-fit max-w-full px-2 py-1 rounded-full border ${trendCobros >= 0 ? 'text-emerald-600 bg-emerald-50 border-emerald-100' : 'text-rose-600 bg-rose-50 border-rose-100'}`}>
                 <ArrowUpRight className="h-3 w-3 mr-1 shrink-0" />
                 <span>{trendCobros >= 0 ? `+${trendCobros}%` : `${trendCobros}%`} vs periodo anterior</span>
               </div>
             )}
           </div>
 
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
+          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-5 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
             <div className="mb-4">
               <div className="flex items-center gap-2 mb-2">
                 <div className="shrink-0 p-1.5 bg-rose-50 border border-rose-100 rounded-lg">
                   <TrendingDown className="h-4 w-4 text-rose-600" />
                 </div>
                 <p className="min-w-0 text-xs font-bold text-slate-500 uppercase tracking-wider leading-tight">Gastos Operativos</p>
+                <AyudaContextual tamano="pequeno" de="los gastos operativos"
+                  texto="Egresos y salidas de caja registradas en el período." />
               </div>
               <Cifra
                 valor={summary.egresos}
@@ -672,13 +709,15 @@ const ReportesFinancierosPage = () => {
             )}
           </div>
 
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
+          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-5 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
             <div className="mb-4">
               <div className="flex items-center gap-2 mb-2">
                 <div className="shrink-0 p-1.5 bg-blue-50 border border-blue-100 rounded-lg">
                   <DollarSign className="h-4 w-4 text-blue-600" />
                 </div>
                 <p className="min-w-0 text-xs font-bold text-slate-500 uppercase tracking-wider leading-tight">Utilidad Operativa</p>
+                <AyudaContextual tamano="pequeno" de="la utilidad operativa"
+                  texto="Interés + mora + margen de artículos menos gastos operativos." />
               </div>
               <Cifra
                 valor={summary.utilidadOperativa}
@@ -686,16 +725,17 @@ const ReportesFinancierosPage = () => {
                 className={`font-bold mt-2 ${summary.utilidadOperativa < 0 ? 'text-rose-600' : 'text-slate-900'}`}
               />
             </div>
-            <p className="text-xs font-semibold text-slate-400">Interés + mora + margen de artículos menos gastos</p>
           </div>
 
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
+          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-5 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
             <div className="mb-4">
               <div className="flex items-center gap-2 mb-2">
                 <div className="shrink-0 p-1.5 bg-amber-50 border border-amber-100 rounded-lg">
                   <PieChart className="h-4 w-4 text-amber-600" />
                 </div>
                 <p className="min-w-0 text-xs font-bold text-slate-500 uppercase tracking-wider leading-tight">Provisión de Cartera</p>
+                <AyudaContextual tamano="pequeno" de="la provisión de cartera"
+                  texto="Reserva contable para préstamos en mora o incumplimiento." />
               </div>
               <Cifra
                 valor={summary.provisionCartera}
@@ -703,16 +743,17 @@ const ReportesFinancierosPage = () => {
                 className="font-bold text-slate-900 mt-2"
               />
             </div>
-            <p className="text-xs font-semibold text-slate-400">Reserva para préstamos en mora/incumplimiento</p>
           </div>
 
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
+          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-5 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
             <div className="mb-4">
               <div className="flex items-center gap-2 mb-2">
                 <div className="shrink-0 p-1.5 bg-purple-50 border border-purple-100 rounded-lg">
                   <DollarSign className="h-4 w-4 text-purple-600" />
                 </div>
                 <p className="min-w-0 text-xs font-bold text-slate-500 uppercase tracking-wider leading-tight">Utilidad Neta Estimada</p>
+                <AyudaContextual tamano="pequeno" de="la utilidad neta estimada"
+                  texto="Utilidad operativa menos la provisión de cartera." />
               </div>
               <Cifra
                 valor={summary.utilidadNeta}
@@ -729,13 +770,15 @@ const ReportesFinancierosPage = () => {
             </div>
           </div>
 
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
+          <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-5 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
             <div className="mb-4">
               <div className="flex items-center gap-2 mb-2">
                 <div className="shrink-0 p-1.5 bg-purple-50 border border-purple-100 rounded-lg">
                   <PieChart className="h-4 w-4 text-purple-600" />
                 </div>
                 <p className="min-w-0 text-xs font-bold text-slate-500 uppercase tracking-wider leading-tight">Margen Promedio</p>
+                <AyudaContextual tamano="pequeno" de="el margen promedio"
+                  texto="Utilidad operativa como porcentaje de los ingresos devengados del período." />
               </div>
               <h3 className="whitespace-nowrap text-[clamp(1.35rem,2.6vw,1.5rem)] font-bold text-slate-900 mt-2 leading-tight">{summary.margen.toFixed(1)}%</h3>
             </div>
@@ -750,88 +793,46 @@ const ReportesFinancierosPage = () => {
 
         <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
           <div className="flex flex-col gap-1 mb-5">
-            <h3 className="text-base font-bold text-slate-900">Desglose de Utilidad</h3>
-            <p className="text-xs text-slate-400 font-medium">Resultado contable del periodo: intereses, mora y margen de artículos menos gastos operativos y provisión de cartera.</p>
+            <h3 className="flex items-center gap-1 text-base font-bold text-slate-900">
+              Desglose de Utilidad
+              <AyudaContextual tamano="pequeno" de="el desglose de utilidad"
+                texto="Resultado contable del período: intereses, mora y margen de artículos menos gastos operativos y provisión de cartera." />
+            </h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Interés</p>
-              <p className="mt-2 text-lg font-black text-slate-900">{formatCurrency(summary.interes)}</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Mora</p>
-              <p className="mt-2 text-lg font-black text-slate-900">{formatCurrency(summary.mora)}</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Margen Artículos Devengado</p>
-              <p className="mt-2 text-lg font-black text-slate-900">{formatCurrency(summary.margenArticulos)}</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Otros Ingresos Externos</p>
-              <p className="mt-2 text-lg font-black text-slate-900">{formatCurrency(summary.otrosIngresos)}</p>
-            </div>
-            <div className="rounded-xl border border-rose-100 bg-rose-50/60 p-4">
-              <p className="text-[10px] font-black uppercase tracking-wider text-rose-600">Gastos Operativos</p>
-              <p className="mt-2 text-lg font-black text-rose-700">{formatCurrency(summary.gastosOperativos)}</p>
-            </div>
-            <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-4">
-              <p className="text-[10px] font-black uppercase tracking-wider text-amber-600">Provisión de Cartera</p>
-              <p className="mt-2 text-lg font-black text-amber-700">{formatCurrency(summary.provisionCartera)}</p>
-            </div>
+            {([
+              ['Interés', summary.interes, 'text-slate-900', 'border-slate-200 bg-slate-50/60'],
+              ['Mora', summary.mora, 'text-slate-900', 'border-slate-200 bg-slate-50/60'],
+              ['Margen Artículos Devengado', summary.margenArticulos, 'text-slate-900', 'border-slate-200 bg-slate-50/60'],
+              ['Otros Ingresos Externos', summary.otrosIngresos, 'text-slate-900', 'border-slate-200 bg-slate-50/60'],
+              ['Gastos Operativos', summary.gastosOperativos, 'text-rose-700', 'border-rose-100 bg-rose-50/60'],
+              ['Provisión de Cartera', summary.provisionCartera, 'text-amber-700', 'border-amber-100 bg-amber-50/60'],
+            ] as const).map(([rotulo, valor, color, caja]) => (
+              <div key={rotulo} className={cn('min-w-0 rounded-xl border p-4', caja)}>
+                <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">{rotulo}</p>
+                <Cifra valor={valor} tamano="normal" className={cn('mt-2 font-black', color)} />
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* Charts Section */}
-        <div className="grid grid-cols-1 gap-8">
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-4 md:p-8">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6 md:mb-8">
-              <div className="min-w-0">
-                <h3 className="text-base md:text-lg font-bold text-slate-900">Tendencia de Cobros</h3>
-                <p className="text-xs md:text-sm text-slate-400 font-medium">Cobranza contable registrada en ledger como PAGO</p>
+        <div className="grid min-w-0 grid-cols-1 gap-6">
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg font-bold text-slate-900">Tendencia de cobros</h3>
+                {etiquetaPeriodoGrafica()}
               </div>
-              <div className="flex items-center gap-2 text-xs font-bold">
-                <div className="w-3 h-3 rounded-full bg-blue-600"></div>
-                <span className="text-slate-600">Cobros</span>
+            <TransactionalHighDetailChart data={serie.map(d => ({ label: d.label, value: d.cobros, date: d.date }))} />
+          </section>
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg font-bold text-slate-900">Evolución financiera</h3>
+                {etiquetaPeriodoGrafica()}
               </div>
-            </div>
-
-            <TransactionalHighDetailChart
-              data={monthlyData.map(d => ({
-                label: d.mes,
-                value: d.cobros,
-                date: d.fecha,
-              }))}
-            />
-          </div>
-
-          {/* Main Chart: Monthly Trends */}
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-4 md:p-8">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6 md:mb-8">
-              <div className="min-w-0">
-                <h3 className="text-base md:text-lg font-bold text-slate-900">Evolución Financiera</h3>
-                <p className="text-xs md:text-sm text-slate-400 font-medium">Comportamiento por periodo seleccionado de ingresos de cartera y gastos operativos</p>
-              </div>
-              <div className="flex items-center gap-3 md:gap-4 text-xs font-bold">
-                <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full bg-blue-600"></div>
-                  <span className="text-slate-600">Ingresos operativos</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full bg-rose-500"></div>
-                  <span className="text-slate-600">Egresos</span>
-                </div>
-              </div>
-            </div>
-            
-            <TransactionalHighDetailChart 
-              type="double"
-              data={monthlyData.map(d => ({
-                label: d.mes,
-                value: d.ingresos,
-                secondaryValue: d.egresos
-              }))}
-            />
-          </div>
+            <TransactionalHighDetailChart type="double" data={serie.map(d => ({
+              label: d.label, date: d.date, value: d.ingresos, secondaryValue: d.egresos,
+            }))} />
+          </section>
         </div>
         </div>
 

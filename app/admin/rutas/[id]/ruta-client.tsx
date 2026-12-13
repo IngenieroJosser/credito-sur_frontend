@@ -24,6 +24,7 @@ import {
   User,
   History,
   ChevronDown,
+  Route as RouteIcon,
 } from 'lucide-react'
 
 import { isUuid } from '@/lib/utils'
@@ -72,6 +73,7 @@ import { useAuth } from '@/hooks/useAuth'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 
 import CrearCreditoModal from '@/components/dashboards/shared/CrearCreditoModal'
+import RutaProvisionalModal from '@/components/dashboards/shared/RutaProvisionalModal'
 import { buildCrearPrestamoPayload } from '@/lib/creditos/crear-prestamo-payload'
 
 import {
@@ -287,6 +289,7 @@ const RutaClientLoaded = ({
   const [enrichNonce, setEnrichNonce] = useState(0)
 
   const [visitaAusente, setVisitaAusente] = useState<VisitaRuta | null>(null)
+  const [showRutaProvisional, setShowRutaProvisional] = useState(false)
   const [contextoRegularizacion, setContextoRegularizacion] =
     useState<ContextoRegularizacion | null>(null)
   const contextoRegularizacionRef = useRef<ContextoRegularizacion | null>(null)
@@ -773,7 +776,7 @@ const RutaClientLoaded = ({
           handleAbrirPago(visita)
         }}
         disabled={visita.pendienteAprobacion || !rutaOperable}
-        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg transition-all font-bold text-[11px] shadow-sm ${visita.pendienteAprobacion || !rutaOperable ? 'bg-slate-50 text-slate-300 border border-slate-100 opacity-50 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700 active:scale-95'}`}
+        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg transition-all font-bold text-[11px] shadow-sm ${visita.pendienteAprobacion || !rutaOperable ? 'bg-slate-50 text-slate-300 border border-slate-100 opacity-50 cursor-not-allowed' : 'bg-accion text-white hover:bg-accion-fuerte active:scale-95'}`}
       >
         <DollarSign className="h-3.5 w-3.5" />
         Pago
@@ -791,8 +794,7 @@ const RutaClientLoaded = ({
           handleAbrirAbono(visita)
         }}
         disabled={visita.pendienteAprobacion || !rutaOperable}
-        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg transition-all font-bold text-[11px] shadow-sm ${visita.pendienteAprobacion || !rutaOperable ? 'bg-slate-50 text-slate-300 border border-slate-100 opacity-50 cursor-not-allowed' : 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95'}`}
-        style={{ backgroundColor: !rutaOperable && !rutaCompletada ? '#f97316' : undefined }}
+        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg transition-all font-bold text-[11px] shadow-sm ${visita.pendienteAprobacion || !rutaOperable ? 'bg-slate-50 text-slate-300 border border-slate-100 opacity-50 cursor-not-allowed' : 'bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 active:scale-95'}`}
       >
         <Wallet className="h-3.5 w-3.5" />
         Abono
@@ -1570,7 +1572,16 @@ Qué visitas se ven
 
             <>
               <div className="flex flex-col gap-6 animate-in fade-in duration-300">
-                <div className="flex items-center justify-end"></div>
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowRutaProvisional(true)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-800 hover:bg-blue-100"
+                  >
+                    <RouteIcon className="h-4 w-4" aria-hidden />
+                    Ruta provisional
+                  </button>
+                </div>
 
                 {/* Leyenda de Riesgos Simplificada */}
 
@@ -1611,10 +1622,10 @@ Qué visitas se ven
 
               <div className="space-y-10">
                 {Object.entries({
-                  MES: 'Mensual',
-                  QUINCENA: 'Quincenal',
-                  SEMANA: 'Semanal',
-                  DIA: 'Diario',
+                  MES: 'Ruta mensual',
+                  QUINCENA: 'Ruta quincenal',
+                  SEMANA: 'Ruta semanal',
+                  DIA: 'Ruta del día',
                 }).map(([key, label]) => {
                   const visitas = visitasAgrupadas[key as keyof typeof visitasAgrupadas]
 
@@ -1629,16 +1640,19 @@ Qué visitas se ven
                       <button
                         type="button"
 
+                        aria-expanded={!estaColapsado}
                         onClick={() => toggleGrupo(key)}
 
                         className="w-full flex items-center gap-4 group"
                       >
                         <div className="h-px flex-1 bg-slate-200" />
 
-                        <span className="flex items-center gap-2 text-[11px] font-black text-primary uppercase tracking-[0.25em] bg-blue-50/50 px-4 py-1.5 rounded-full border border-blue-100 shadow-sm whitespace-nowrap select-none group-hover:bg-blue-100/60 transition-colors">
+                        <span className="flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-900 group-hover:bg-blue-100">
                           {label}
+                          <span className="rounded-md bg-white px-2 py-0.5 text-xs font-semibold tabular-nums text-blue-800">{visitas.length}</span>
 
                           <ChevronDown
+                            aria-hidden="true"
                             className={`h-3 w-3 transition-transform duration-200 ${estaColapsado ? '' : 'rotate-180'}`}
                           />
                         </span>
@@ -2184,6 +2198,15 @@ Qué visitas se ven
       />
 
       {/* Modal de selección de caja principal removido en detalle de ruta */}
+
+      {showRutaProvisional && (
+        <RutaProvisionalModal
+          visitas={visitasCobrador}
+          initialOrder={visitasCobrador.map((v) => v.id)}
+          onClose={() => setShowRutaProvisional(false)}
+          hoy={hoyBogotaKey}
+        />
+      )}
 
       {showCrearCreditoModal && (
         <CrearCreditoModal

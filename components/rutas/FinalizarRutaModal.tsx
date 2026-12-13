@@ -240,7 +240,7 @@ export function FinalizarRutaModal({
                 setEnviando(true)
                 onConfirm()
               }}
-              className={`flex-1 rounded-xl py-3 text-sm font-bold text-white shadow-xl transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${doubleConfirm ? 'bg-red-600 shadow-red-600/20 hover:bg-red-700' : 'bg-slate-900 shadow-slate-900/20 hover:bg-slate-800'}`}
+              className={`flex-1 rounded-xl py-3 text-sm font-bold text-white shadow-xl transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${doubleConfirm ? 'bg-precaucion shadow-precaucion/20 hover:bg-precaucion-fuerte' : 'bg-accion shadow-accion/20 hover:bg-accion-fuerte'}`}
             >
               {enviando ? 'Finalizando…' : doubleConfirm ? 'Sí, finalizar' : 'Confirmar'}
             </button>

@@ -45,6 +45,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { logger } from '@/lib/logger'
 import { CampoFecha } from '@/components/ui/CampoFecha'
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 
 interface VentaReciente {
@@ -863,15 +864,15 @@ export default function PuntoDeVentaFloatingActions() {
               <div className="rounded-xl bg-slate-50 border border-slate-100 p-4 grid grid-cols-2 gap-3">
                 <div>
                   <p className="text-[10px] uppercase font-black text-slate-400">Monto</p>
-                  <p className="font-black text-slate-900">
-                    {formatCurrency(showVentaDetalle.monto)}
-                  </p>
+                  <Cifra valor={Number(showVentaDetalle.monto)} tamano="normal" as="p" className="font-black text-slate-900" />
                 </div>
                 <div>
                   <p className="text-[10px] uppercase font-black text-slate-400">{showVentaDetalle.tipo === 'CONTADO' ? 'Método de pago' : 'Saldo'}</p>
-                  <p className="font-black text-slate-900">
-                    {showVentaDetalle.tipo === 'CONTADO' ? etiquetaMetodoVenta(showVentaDetalle.metodoPago) : formatCurrency(showVentaDetalle.saldoPendiente)}
-                  </p>
+                  {showVentaDetalle.tipo === 'CONTADO' ? (
+                    <p className="font-black text-slate-900">{etiquetaMetodoVenta(showVentaDetalle.metodoPago)}</p>
+                  ) : (
+                    <Cifra valor={Number(showVentaDetalle.saldoPendiente)} tamano="normal" as="p" className="font-black text-slate-900" />
+                  )}
                 </div>
                 {showVentaDetalle.tipo === 'CREDITO' && <div>
                   <p className="text-[10px] uppercase font-black text-slate-400">Cuotas</p>

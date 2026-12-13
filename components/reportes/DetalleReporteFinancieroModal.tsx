@@ -8,7 +8,9 @@ import { getTodosLosMovimientosLedger } from '@/services/contabilidad-service'
 import { buildBogotaOffsetIsoFromKey, getBogotaDateKey } from '@/lib/rutas-core'
 import Paginador from '@/components/ui/Paginador'
 import Tooltip from '@/components/ui/Tooltip'
-import { useModalDialog } from '@/hooks/use-modal-dialog'
+import Cifra from '@/components/ui/Cifra'
+import { useModalDialog } from '@/hooks/use-modal-dialog'
+
 
 interface DetalleReporteFinancieroModalProps {
   id: string
@@ -292,9 +294,7 @@ export default function DetalleReporteFinancieroModal({ id, onClose }: DetalleRe
             <div className="bg-white p-4 rounded-xl border border-slate-200 mb-4 shadow-sm">
               <div className="flex justify-between items-center">
                 <span className="text-sm font-bold text-slate-500 uppercase">Utilidad Operativa</span>
-                <span className={`text-xl font-black ${utilidadOperativa >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                  {formatCurrency(utilidadOperativa)}
-                </span>
+                <Cifra valor={Number(utilidadOperativa)} tamano="enorme" as="span" className={`font-black ${utilidadOperativa >= 0 ? 'text-emerald-600' : 'text-rose-600'}`} />
               </div>
               <p className="text-xs text-slate-400 mt-1">Fórmula: Ingresos operativos - Gastos operativos - Costos</p>
             </div>
@@ -302,9 +302,7 @@ export default function DetalleReporteFinancieroModal({ id, onClose }: DetalleRe
             <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 shadow-md">
               <div className="flex justify-between items-center">
                 <span className="text-sm font-bold text-slate-300 uppercase">Utilidad Neta</span>
-                <span className={`text-xl font-black ${utilidadNeta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {formatCurrency(utilidadNeta)}
-                </span>
+                <Cifra valor={Number(utilidadNeta)} tamano="enorme" as="span" className={`font-black ${utilidadNeta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`} />
               </div>
             </div>
           </section>

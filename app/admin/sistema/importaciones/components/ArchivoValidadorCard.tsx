@@ -192,7 +192,7 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
           type="button"
           onClick={handleValidateClick}
           disabled={!selectedFile || loading}
-          className="w-full py-2.5 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-all shadow-lg shadow-slate-900/20 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full py-2.5 bg-accion text-white rounded-xl font-bold text-sm hover:bg-accion-fuerte transition-all shadow-lg shadow-accion/20 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
              <div className="w-4 h-4 rounded-full border-2 border-slate-300 border-t-white animate-spin"></div>

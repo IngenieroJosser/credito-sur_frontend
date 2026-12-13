@@ -371,7 +371,7 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 px-4 py-3 bg-rose-600 text-white font-bold rounded-2xl hover:bg-rose-700 shadow-lg shadow-rose-600/20 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-widest disabled:opacity-50"
+                className="flex-1 px-4 py-3 bg-accion text-white font-bold rounded-2xl hover:bg-accion-fuerte shadow-lg shadow-accion/20 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-widest disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

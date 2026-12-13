@@ -533,7 +533,7 @@ export default function EstadoCuentaModal({ visita, onClose }: EstadoCuentaModal
                   <button
                     type="button"
                     onClick={onClose}
-                    className="w-full rounded-2xl bg-primary px-4 py-4 text-xs font-black text-white hover:bg-primary-dark transition-all uppercase tracking-widest shadow-xl shadow-blue-900/10"
+                    className="w-full rounded-2xl bg-slate-100 px-4 py-4 text-xs font-black text-slate-700 hover:bg-slate-200 transition-all uppercase tracking-widest "
                   >
                     Cerrar Estado de Cuenta
                   </button>

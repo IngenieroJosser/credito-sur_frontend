@@ -1,6 +1,7 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState } from 'react'
+
 import {
   booleano,
   numero,
@@ -222,13 +223,13 @@ export default function PagoRegularizadoNotifModal({
                 Impacto financiero
               </p>
               <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3">
+                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 min-w-0">
                   <p className="text-[9px] font-black uppercase tracking-widest text-emerald-600">Capital</p>
-                  <p className="mt-1 text-lg font-black text-emerald-700">{formatCurrency(capital)}</p>
+                  <Cifra valor={Number(capital)} tamano="normal" as="p" className="mt-1 font-black text-emerald-700" />
                 </div>
-                <div className="rounded-xl border border-amber-100 bg-amber-50 p-3">
+                <div className="rounded-xl border border-amber-100 bg-amber-50 p-3 min-w-0">
                   <p className="text-[9px] font-black uppercase tracking-widest text-amber-600">Interés</p>
-                  <p className="mt-1 text-lg font-black text-amber-700">{formatCurrency(interes)}</p>
+                  <Cifra valor={Number(interes)} tamano="normal" as="p" className="mt-1 font-black text-amber-700" />
                 </div>
                 <div className="rounded-xl border border-blue-100 bg-blue-50 p-3">
                   <p className="text-[9px] font-black uppercase tracking-widest text-blue-600">Cuotas afectadas</p>
@@ -243,12 +244,12 @@ export default function PagoRegularizadoNotifModal({
                 <div className="mt-2 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold text-slate-400">Anterior</p>
-                    <p className="text-base font-black text-slate-700">{formatCurrency(saldoAnterior)}</p>
+                    <Cifra valor={Number(saldoAnterior)} tamano="normal" as="p" className="font-black text-slate-700" />
                   </div>
                   <ArrowRight className="h-5 w-5 text-slate-300" />
                   <div className="text-right">
                     <p className="text-[10px] font-bold text-slate-400">Nuevo</p>
-                    <p className="text-base font-black text-slate-900">{formatCurrency(saldoNuevo)}</p>
+                    <Cifra valor={Number(saldoNuevo)} tamano="normal" as="p" className="font-black text-slate-900" />
                   </div>
                 </div>
               </div>
@@ -279,7 +280,7 @@ export default function PagoRegularizadoNotifModal({
             {texto(meta.pagoId) && (
               <button
                 onClick={() => setShowPagoDetalle(true)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-3.5 text-[11px] font-black uppercase tracking-widest text-white shadow-lg shadow-slate-900/15 transition-colors hover:bg-slate-800"
+                className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-accion px-4 py-3.5 text-[11px] font-black uppercase tracking-widest text-white shadow-lg shadow-accion/15 transition-colors hover:bg-accion-fuerte"
               >
                 <FileText className="h-4 w-4" />
                 Ver detalle del pago

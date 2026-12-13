@@ -393,7 +393,7 @@ const SyncStatusPage = () => {
             <button 
               onClick={handleSyncNow}
               disabled={isSyncing || !isOnline}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 border border-blue-500 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-all font-bold text-sm shadow-sm active:scale-95"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-accion border border-blue-500 text-white rounded-xl hover:bg-accion-fuerte disabled:opacity-50 transition-all font-bold text-sm shadow-sm active:scale-95"
             >
               <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
               {isSyncing ? 'Sincronizando...' : 'Sincronizar'}

@@ -7,7 +7,7 @@
  * Regenerar: `node e2e/generar-inventario.mjs`
  */
 
-/** Las 112 pantallas sin parametros en la URL. */
+/** Las 111 pantallas sin parametros en la URL. */
 export const PANTALLAS_ESTATICAS = [
   '/.',
   '/admin',
@@ -30,7 +30,6 @@ export const PANTALLAS_ESTATICAS = [
   '/admin/notificaciones',
   '/admin/operaciones/punto-de-venta',
   '/admin/pagos/historial',
-  '/admin/pagos/registro',
   '/admin/perfil',
   '/admin/prestamos',
   '/admin/prestamos/nuevo',

@@ -68,6 +68,7 @@ import { SkeletonTabla } from '@/components/ui/Skeleton'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { DECISIONES_CUENTA_VENCIDA } from '@/lib/display-labels'
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 
 type ViewMode = 'list' | 'grid'
 
@@ -427,7 +428,7 @@ function CuentasVencidasContent() {
                   'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border transition-all',
                   isActive
                     ? s === 'TODOS'
-                      ? 'bg-slate-900 text-white border-slate-900'
+                      ? 'bg-primary text-white border-primary'
                       : cn(badgeDeSeveridad(s), 'shadow-sm')
                     : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300',
                 )}
@@ -499,7 +500,7 @@ function CuentasVencidasContent() {
             <p className="text-slate-500 mb-4">{error}</p>
             <button
               onClick={fetchCuentasVencidas}
-              className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-bold transition-colors"
+              className="px-4 py-2 bg-accion text-white rounded-xl hover:bg-accion-fuerte text-sm font-bold transition-colors"
             >
               Reintentar
             </button>
@@ -583,7 +584,7 @@ function CuentasVencidasContent() {
                               className={cn(
                                 'inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black transition-all shadow-sm hover:shadow-md',
                                 esContador
-                                  ? 'bg-slate-900 text-white hover:bg-slate-800'
+                                  ? 'bg-accion text-white hover:bg-accion-fuerte'
                                   : 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 hover:border-rose-300',
                               )}
                             >
@@ -650,13 +651,11 @@ function CuentasVencidasContent() {
                           </p>
                           <p className="font-black text-rose-700 text-lg">{cuenta.diasVencidos}d</p>
                         </div>
-                        <div className="bg-slate-50 p-3 rounded-xl">
+                        <div className="bg-slate-50 p-3 rounded-xl min-w-0">
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">
                             Saldo
                           </p>
-                          <p className="font-black text-slate-900">
-                            {formatCurrency(cuenta.saldoPendiente)}
-                          </p>
+                          <Cifra valor={Number(cuenta.saldoPendiente)} tamano="normal" className="font-black text-slate-900" />
                         </div>
                       </div>
 
@@ -685,7 +684,7 @@ function CuentasVencidasContent() {
                           className={cn(
                             'w-full py-2.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 shadow-sm',
                             esContador
-                              ? 'bg-slate-900 text-white hover:bg-slate-800'
+                              ? 'bg-accion text-white hover:bg-accion-fuerte'
                               : 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-600 hover:text-white hover:border-rose-600',
                           )}
                         >

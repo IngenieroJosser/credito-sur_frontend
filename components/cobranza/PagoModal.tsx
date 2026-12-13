@@ -451,7 +451,7 @@ export default function PagoModal({ visita, tipo, onClose, onConfirm, montoCuota
                 (metodoPago === MetodoPago.TRANSFERENCIA &&
                   (!comprobanteTransferencia || !numeroReferencia.trim()))
               }
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3.5 font-bold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 sm:py-4"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-accion py-3.5 font-bold text-white shadow-lg shadow-accion/20 transition-all hover:bg-accion-fuerte active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 sm:py-4"
             >
               {isSubmitting ? (
                 <Loader2 className="h-5 w-5 animate-spin" />

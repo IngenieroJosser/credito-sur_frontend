@@ -342,7 +342,7 @@ export default function EditarArticuloPage({ params }: { params: Promise<{ id: s
                       <button
                         type="button"
                         onClick={addPrecioCuota}
-                        className="px-6 py-2.5 bg-orange-500 text-white rounded-xl hover:bg-orange-600 transition-colors font-bold flex items-center justify-center shadow-lg shadow-orange-500/20"
+                        className="px-6 py-2.5 bg-accion text-white rounded-xl hover:bg-accion-fuerte transition-colors font-bold flex items-center justify-center shadow-lg shadow-accion/20"
                       >
                         <Plus className="h-4 w-4 mr-2" />
                         Agregar Precio
@@ -480,7 +480,7 @@ export default function EditarArticuloPage({ params }: { params: Promise<{ id: s
             <button
               onClick={handleSave}
               disabled={loading}
-              className="flex items-center px-8 py-2.5 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20 disabled:opacity-50"
+              className="flex items-center px-8 py-2.5 text-sm font-bold text-white bg-accion rounded-xl hover:bg-accion-fuerte transition-all shadow-lg shadow-accion/20 disabled:opacity-50"
             >
               <Save className="h-4 w-4 mr-2" />
               {loading ? 'Guardando...' : 'Guardar Cambios'}

@@ -306,7 +306,7 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
                 type="button"
                 onClick={() => void confirmar()}
                 disabled={procesando || (!cargaOperativa && evidencia.trim().length < 5)}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-teal-800 px-4 text-sm font-bold text-white disabled:opacity-50"
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-aprobar px-4 text-sm font-bold text-white disabled:opacity-50"
               >
                 {!procesando && <FileCheck2 size={16} aria-hidden="true" />}
                 {procesando ? `Confirmando…` : 'Confirmar carga'}
@@ -396,7 +396,7 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
                   type="button"
                   disabled={procesando || !seleccionExpediente}
                   onClick={() => void abrirExpedienteTecnico(seleccionExpediente)}
-                  className="min-h-10 rounded-md bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-50"
+                  className="min-h-10 rounded-md bg-accion px-3 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   Abrir expediente
                 </button>

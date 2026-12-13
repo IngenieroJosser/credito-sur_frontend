@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Selector } from '@/components/ui/Selector'
+import Cifra from '@/components/ui/Cifra'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { PIE_HOJA_MODAL } from '@/lib/ui/hoja-modal'
@@ -36,7 +37,7 @@ const MONTO_MINIMO_ABONO_COP = 1000
 const CAMPO =
   'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:bg-slate-50 disabled:text-slate-400'
 const BOTON_PRINCIPAL =
-  'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white transition-colors hover:bg-primary-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none'
+  'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accion px-5 text-sm font-bold text-white transition-colors hover:bg-accion-fuerte focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none'
 const BOTON_SECUNDARIO =
   'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-50 sm:flex-none'
 
@@ -333,7 +334,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             <div className="overflow-hidden rounded-xl border border-slate-200">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 bg-slate-50 px-4 py-3">
                 <span className="text-sm font-semibold text-slate-600">Saldo pendiente</span>
-                <span className="text-xl font-black tabular-nums text-primary">{formatCurrency(credito.montoPendiente)}</span>
+                <Cifra valor={Number(credito.montoPendiente)} tamano="grande" as="span" className="font-black text-primary" />
               </div>
               <dl className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 <DatoDeResumen etiqueta="Ruta" valor={credito.rutaNombre || '—'} />

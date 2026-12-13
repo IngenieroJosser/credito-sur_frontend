@@ -140,7 +140,7 @@ export default function ConfirmRejectModal({
             <button
               onClick={handleConfirm}
               disabled={!canReject}
-              className="px-5 py-2.5 bg-rose-600 text-white font-bold rounded-xl hover:bg-rose-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-rose-600 shadow-lg shadow-rose-600/20"
+              className="px-5 py-2.5 bg-critica text-white font-bold rounded-xl hover:bg-critica-fuerte text-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-critica shadow-lg shadow-critica/20"
             >
               {loading ? 'Procesando...' : 'Rechazar solicitud'}
             </button>

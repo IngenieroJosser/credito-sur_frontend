@@ -663,7 +663,7 @@ const AuditoriaSistemaPage = () => {
             <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end">
               <button
                 onClick={() => setSelectedLog(null)}
-                className="px-6 py-2 rounded-xl bg-orange-500 text-white font-bold hover:bg-orange-600 transition-all shadow-lg shadow-orange-500/20"
+                className="px-6 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 transition-all "
               >
                 Cerrar
               </button>

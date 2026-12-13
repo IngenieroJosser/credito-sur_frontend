@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Plus,
   UserPlus,
+  ChevronRight,
 } from 'lucide-react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { TimeFilter, TimeFilterPeriod } from '@/components/ui/TimeFilter';
@@ -64,6 +65,7 @@ interface DashboardData {
     efficiency: number;
     trend: 'up' | 'down';
   }>;
+  periodoTablero?: TimeFilterPeriod;
   chartData: Array<{
     label: string;
     value: number;
@@ -226,7 +228,7 @@ export function DashboardClient({
               <button
                 type="button"
                 onClick={() => setShowCrearCreditoModal(true)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white shadow-sm transition-all hover:brightness-110 active:scale-95"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-accion px-4 text-sm font-bold text-white shadow-sm transition-all hover:brightness-110 active:scale-95"
               >
                 <Plus className="h-4 w-4" />
                 <span className="hidden sm:inline">Crédito</span>
@@ -308,28 +310,32 @@ export function DashboardClient({
 
         <div className="space-y-8">
           
-            {/* Gráfico Principal: Tendencia de Cobros */}
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
-              <div className="flex items-center justify-between mb-6">
-                <div className="min-w-0">
-                  <h3 className="text-lg font-bold text-slate-800">Tendencia de Cobros</h3>
-                  <p className="text-slate-500 text-sm">Período seleccionado</p>
-                </div>
-              </div>
-              
-              <TransactionalHighDetailChart 
-                data={data.chartData}
-              />
+            {/* Gráfico Principal: Tendencia de Cobros.
+                El selector de período vive solo en el encabezado: repetirlo
+                aquí mostraba dos controles que cambian lo mismo. */}
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+              <h3 className="mb-3 text-lg font-bold text-slate-900">Tendencia de cobros</h3>
+              <TransactionalHighDetailChart data={data.chartData} periodoTablero={data.periodoTablero} />
             </div>
 
-            {/* Listado: Últimos Creditos Aprobados */}
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-lg font-bold text-slate-800">Últimos Creditos Aprobados</h3>
-                <Link href="/prestamos" className="text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline">
+            {/* Listado: Últimos Creditos Aprobados — colapsable para que el
+                usuario decida si quiere ver la actividad reciente o solo las
+                cifras; abierto por defecto para no esconder información. */}
+            <details open className="group bg-white rounded-2xl border border-slate-100 shadow-sm">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 [&::-webkit-details-marker]:hidden">
+                <h3 className="flex items-center gap-2 text-lg font-bold text-slate-800">
+                  <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-blue-700 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+                  Últimos Créditos Aprobados
+                </h3>
+                <Link
+                  href="/prestamos"
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline hidden group-open:inline"
+                >
                   Ver todos
                 </Link>
-              </div>
+              </summary>
+              <div className="border-t border-slate-100 px-6 pb-6 pt-4">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
                   <thead className="text-xs text-slate-500 uppercase bg-slate-50/50">
@@ -369,7 +375,8 @@ export function DashboardClient({
                   </tbody>
                 </table>
               </div>
-            </div>
+              </div>
+            </details>
 
         </div>
 

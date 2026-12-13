@@ -474,7 +474,7 @@ export default function ArchivadosPage() {
               </p>
               <button 
                 onClick={() => {setSearchTerm(''); setTipoFiltro('todos')}}
-                className="mt-8 px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold shadow-lg shadow-slate-900/20 hover:bg-slate-800 hover:scale-105 transition-all"
+                className="mt-8 px-6 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold hover:bg-slate-200 hover:scale-105 transition-all"
               >
                 Limpiar filtros
               </button>
@@ -527,7 +527,7 @@ export default function ArchivadosPage() {
                   onClick={handleRestore}
                   disabled={selectedItem.tipo === 'prestamo' && motivoRestauracion.trim().length < 10}
                   textoCargando="Restaurando…"
-                  className="flex-1 px-4 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-lg shadow-emerald-600/20 transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-1 px-4 py-2.5 text-sm font-bold text-white bg-aprobar hover:bg-aprobar-fuerte rounded-xl shadow-lg shadow-aprobar/20 transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Restaurar
                 </BotonAccion>
@@ -566,7 +566,7 @@ export default function ArchivadosPage() {
                 <BotonAccion
                   onClick={handleEliminarDefinitivo}
                   textoCargando="Eliminando…"
-                  className="flex-1 px-4 py-2.5 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-lg shadow-rose-600/20 transition-all transform active:scale-95"
+                  className="flex-1 px-4 py-2.5 text-sm font-bold text-white bg-critica hover:bg-critica-fuerte rounded-xl shadow-lg shadow-critica/20 transition-all transform active:scale-95"
                 >
                   Eliminar
                 </BotonAccion>

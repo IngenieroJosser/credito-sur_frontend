@@ -1287,7 +1287,7 @@ export default function ArticulosContent() {
                       type="button"
                       onClick={addPrecioCuota}
                       disabled={parseCOPInputToNumber(nuevaCuota.precio) <= 0}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-500 text-white text-sm font-bold hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-orange-500"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accion text-white text-sm font-bold hover:bg-accion-fuerte disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accion"
                     >
                       <Plus className="h-4 w-4" />
                       Agregar
@@ -1385,7 +1385,7 @@ export default function ArticulosContent() {
                 type="button"
                 onClick={handleGuardar}
                 disabled={guardandoArticulo}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-accion text-white text-sm font-bold hover:bg-accion-fuerte disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {guardandoArticulo && <Loader2 className="h-4 w-4 animate-spin" />}
                 {guardandoArticulo ? 'Guardando...' : 'Guardar'}
@@ -1432,7 +1432,7 @@ export default function ArticulosContent() {
                 type="button"
                 onClick={confirmarEliminar}
                 textoCargando="Archivando…"
-                className="px-6 py-2.5 rounded-xl bg-rose-500 text-white text-sm font-bold hover:bg-rose-600 active:bg-rose-700 transition-all duration-200 shadow-sm shadow-rose-200"
+                className="px-6 py-2.5 rounded-xl bg-critica text-white text-sm font-bold hover:bg-critica-fuerte active:bg-critica-fuerte transition-all duration-200 shadow-sm shadow-critica"
               >
                 Sí, archivar
               </BotonAccion>
@@ -1575,7 +1575,7 @@ export default function ArticulosContent() {
                   setShowDetalleModal(false)
                   setArticuloSeleccionado(null)
                 }}
-                className={`px-5 py-3 rounded-xl text-sm font-bold ${esReadOnly ? 'bg-slate-900 text-white active:scale-95' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'} transition-all`}
+                className={`px-5 py-3 rounded-xl text-sm font-bold ${esReadOnly ? 'bg-slate-100 text-slate-700 active:scale-95' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-200'} transition-all`}
               >
                 {esReadOnly ? 'Cerrar Consulta' : 'Cerrar'}
               </button>

@@ -96,7 +96,7 @@ const ReportesCoordinador = () => {
           <p className="text-slate-600 mb-6">{error}</p>
           <button
             onClick={recargar}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="px-6 py-2 bg-accion text-white rounded-lg hover:bg-accion-fuerte transition-colors"
           >
             Reintentar
           </button>

@@ -233,7 +233,7 @@ export default function ReprogramarModal({ visita, onClose, onConfirm }: Reprogr
                 type="button"
                 onClick={handleGuardar}
                 disabled={!canSubmit}
-                className="flex-1 bg-orange-500 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-orange-500/20 hover:bg-orange-600 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed text-sm"
+                className="flex-1 bg-accion text-white font-bold py-3.5 rounded-xl shadow-lg shadow-accion/20 hover:bg-accion-fuerte active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed text-sm"
               >
                 {isSubmitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

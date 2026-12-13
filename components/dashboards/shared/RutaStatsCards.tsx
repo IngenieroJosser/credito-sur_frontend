@@ -6,6 +6,7 @@ import { formatCurrency } from '@/lib/utils'
 import { RolUsuario } from '@/types/enums'
 import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
+import AyudaContextual from '@/components/ui/AyudaContextual'
 import {
   anchoDeBarraDeEficiencia,
   eficienciaDeLaJornada,
@@ -124,6 +125,7 @@ export function RutaStatsCards({ rutaStats, periodo = 'HOY', userRol }: RutaStat
             </p>
             <div className="flex items-baseline gap-2 mt-2 min-w-0 flex-wrap">
               <Cifra
+                classNameCaja="w-full"
                 valor={recaudo}
                 tamano="grande"
                 className="font-bold text-slate-900 break-words min-w-0"
@@ -197,6 +199,7 @@ export function RutaStatsCards({ rutaStats, periodo = 'HOY', userRol }: RutaStat
             </p>
             <div className="flex items-baseline gap-2 mt-2 min-w-0 flex-wrap">
               <Cifra
+                classNameCaja="w-full"
                 valor={rutaStats.gastos}
                 tamano="grande"
                 className="font-bold text-slate-900 break-words min-w-0"
@@ -220,10 +223,11 @@ export function RutaStatsCards({ rutaStats, periodo = 'HOY', userRol }: RutaStat
         <div className="flex justify-between items-start mb-4 gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              {baseLabel}
+              {baseLabel} {!esSupervisor && <AyudaContextual ayuda="baseDeLaRuta" de="la base de efectivo" tamano="pequeno" />}
             </p>
             <div className="flex items-baseline gap-2 mt-2 min-w-0 flex-wrap">
               <Cifra
+                classNameCaja="w-full"
                 valor={rutaStats.base}
                 tamano="grande"
                 className="font-bold text-slate-900 break-words min-w-0"

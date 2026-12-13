@@ -33,7 +33,7 @@ export default function NuevoCreditoSupervisorUnificadoPage() {
               href="/supervisor/creditos/nuevo?tipo=efectivo"
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${
                 isEfectivo
-                  ? 'bg-slate-900 text-white'
+                  ? 'bg-primary text-white'
                   : 'text-slate-600 hover:bg-slate-50'
               }`}
             >
@@ -44,7 +44,7 @@ export default function NuevoCreditoSupervisorUnificadoPage() {
               href="/supervisor/creditos/nuevo?tipo=articulos"
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${
                 !isEfectivo
-                  ? 'bg-slate-900 text-white'
+                  ? 'bg-primary text-white'
                   : 'text-slate-600 hover:bg-slate-50'
               }`}
             >

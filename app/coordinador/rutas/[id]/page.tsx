@@ -1209,7 +1209,7 @@ const LegacyDetalleRutaPage = () => {
                 await cargarRuta()
                 setIsLoading(false)
               }}
-              className="mt-5 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-slate-800"
+              className="mt-5 rounded-xl bg-accion px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-accion-fuerte"
             >
               Reintentar
             </button>
@@ -1401,7 +1401,7 @@ Qué visitas se ven
 
             className={`flex-1 md:flex-none px-6 py-3 rounded-2xl text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-2 active:scale-95 ${
               showHistory
-                ? 'bg-slate-900 text-white shadow-slate-900/20'
+                ? 'bg-primary text-white shadow-primary/20'
                 : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -1418,7 +1418,7 @@ Qué visitas se ven
 
             className={`flex-1 md:flex-none px-6 py-3 rounded-2xl text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-2 active:scale-95 ${
               !showHistory && !showMisClientes
-                ? 'bg-slate-900 text-white shadow-slate-900/20'
+                ? 'bg-primary text-white shadow-primary/20'
                 : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -1435,7 +1435,7 @@ Qué visitas se ven
 
             className={`flex-1 md:flex-none px-6 py-3 rounded-2xl text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-2 active:scale-95 ${
               showMisClientes
-                ? 'bg-slate-900 text-white shadow-slate-900/20'
+                ? 'bg-primary text-white shadow-primary/20'
                 : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -2480,7 +2480,7 @@ function ClienteDetalleModal({ visita, onClose }: { visita: VisitaRuta; onClose:
               <button
                 onClick={onClose}
 
-                className="w-full rounded-2xl bg-primary py-4 text-sm font-black text-white hover:bg-primary-dark shadow-xl shadow-primary/20 transition-all uppercase tracking-widest active:scale-[0.98]"
+                className="w-full rounded-2xl bg-slate-100 py-4 text-sm font-black text-slate-700 hover:bg-slate-200 transition-all uppercase tracking-widest active:scale-[0.98]"
               >
                 Cerrar Expediente
               </button>

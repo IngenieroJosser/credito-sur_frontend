@@ -49,7 +49,7 @@ export default function RutaKpiSection({ periodo, periodoCargado, onPeriodoChang
                */
               className={`relative px-4 py-2 text-xs font-bold rounded-lg transition-all after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-[''] ${
                 periodo === p
-                  ? 'bg-blue-600 text-white shadow-md'
+                  ? 'bg-primary text-white shadow-md'
                   : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'
               }`}
             >

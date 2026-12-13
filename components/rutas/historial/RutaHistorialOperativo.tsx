@@ -143,7 +143,7 @@ export default function RutaHistorialOperativo({
           onClick={() => setHistoryViewMode('DAYS')}
           className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all border ${
             historyViewMode === 'DAYS'
-              ? 'bg-slate-900 text-white border-slate-900 shadow-lg shadow-slate-900/20'
+              ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20'
               : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300 hover:text-slate-700'
           }`}
         >
@@ -153,7 +153,7 @@ export default function RutaHistorialOperativo({
           onClick={() => setHistoryViewMode('MONTHS')}
           className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all border ${
             historyViewMode === 'MONTHS'
-              ? 'bg-slate-900 text-white border-slate-900 shadow-lg shadow-slate-900/20'
+              ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20'
               : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300 hover:text-slate-700'
           }`}
         >

@@ -332,7 +332,7 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
            <div className="bg-white p-8 rounded-2xl flex flex-col items-center gap-4">
               <BarChart3 className="w-10 h-10 text-red-500" />
               <p className="font-bold text-slate-800">Cliente no encontrado</p>
-              <button onClick={onClose} className="px-4 py-2 bg-slate-900 text-white rounded-xl">Cerrar</button>
+              <button onClick={onClose} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl">Cerrar</button>
            </div>
         </div>
       </Portal>

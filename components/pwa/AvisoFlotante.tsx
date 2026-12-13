@@ -5,7 +5,7 @@ import { X } from 'lucide-react'
 import Tooltip from '@/components/ui/Tooltip'
 
 export const BOTON_AVISO_PRINCIPAL =
-  'inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-primary-dark disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40'
+  'inline-flex items-center gap-1.5 rounded-lg bg-accion px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-accion-fuerte disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40'
 export const BOTON_AVISO_SECUNDARIO =
   'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40'
 

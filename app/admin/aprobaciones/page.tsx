@@ -46,7 +46,7 @@ export default function AprobacionesRedirectPage() {
         <div className="flex flex-col gap-3">
           <button
             onClick={() => router.push('/admin/revisiones')}
-            className="w-full py-4 bg-primary text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-blue-800 transition-all shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 group"
+            className="w-full py-4 bg-accion text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-blue-800 transition-all shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 group"
           >
             Ir a Revisiones
             <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />

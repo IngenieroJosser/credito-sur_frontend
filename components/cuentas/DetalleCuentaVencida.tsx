@@ -129,7 +129,7 @@ export default function DetalleCuentaVencida({
           ) : null}
           <Link
             href={listado}
-            className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-primary px-4 font-bold text-white sm:min-h-0 sm:py-2"
+            className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-accion px-4 font-bold text-white sm:min-h-0 sm:py-2"
           >
             Volver al listado
           </Link>
@@ -180,7 +180,7 @@ export default function DetalleCuentaVencida({
                   <button
                     type="button"
                     onClick={() => setMostrarArchivar(true)}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-medium text-white transition-colors hover:bg-red-700 sm:min-h-0 sm:py-2"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-critica px-4 text-sm font-medium text-white transition-colors hover:bg-critica-fuerte sm:min-h-0 sm:py-2"
                   >
                     <Archive className="h-4 w-4" />
                     Archivar Cuenta
@@ -310,7 +310,7 @@ export default function DetalleCuentaVencida({
           <div className="mt-8">
             <Link
               href={listado}
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white transition-all hover:bg-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:min-h-0 sm:py-3"
+              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-accion px-4 text-sm font-bold text-white transition-all hover:bg-accion-fuerte focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accion focus-visible:ring-offset-2 sm:min-h-0 sm:py-3"
             >
               Registrar la decisión de esta cuenta
             </Link>

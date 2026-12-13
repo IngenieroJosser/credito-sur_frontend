@@ -90,7 +90,7 @@ export default function AusenteModal({ visita, onClose, onConfirm }: AusenteModa
               <button
                 type="submit"
                 disabled={loading || !notas.trim()}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors"
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-critica hover:bg-critica-fuerte disabled:opacity-50 transition-colors"
               >
                 {loading ? 'Guardando...' : 'Confirmar Ausencia'}
               </button>

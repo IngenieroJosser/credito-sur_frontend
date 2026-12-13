@@ -489,7 +489,7 @@ export function DetalleUsuarioModal({
                       className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold text-white transition-colors duration-150 ease-out motion-reduce:transition-none disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ${
                         esActivo
                           ? 'bg-slate-700 hover:bg-slate-800 focus-visible:ring-slate-700'
-                          : 'bg-emerald-600 hover:bg-emerald-700 focus-visible:ring-emerald-600'
+                          : 'bg-aprobar hover:bg-aprobar-fuerte focus-visible:ring-emerald-600'
                       }`}
                     >
                       {guardando ? (

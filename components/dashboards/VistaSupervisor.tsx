@@ -34,11 +34,14 @@ import { toast } from 'sonner'
 import { useAuth } from '@/hooks/useAuth'
 import { buildCrearPrestamoPayload, type CrearCreditoModalData } from '@/lib/creditos/crear-prestamo-payload'
 import { SkeletonDetalle } from '@/components/ui/Skeleton'
+import Cifra from '@/components/ui/Cifra'
 
 
 interface MetricCard {
   title: string
   value: string
+  /** Cuando la cifra es dinero, el importe crudo: `Cifra` lo ajusta a la tarjeta. */
+  monto?: number | null
   subValue?: string
   change: number | null
   icon: ReactNode
@@ -168,6 +171,7 @@ const VistaSupervisor = () => {
       {
         title: 'Capital Prestado',
         value: formatCurrency(metrics.capitalPrestado || 0),
+        monto: metrics.capitalPrestado || 0,
         subValue: `Créditos desembolsados · ${periodLabel}`,
         change: null,
         icon: <CreditCard className="h-4 w-4" />,
@@ -177,6 +181,7 @@ const VistaSupervisor = () => {
       {
         title: 'Recaudo del período',
         value: formatCurrency(metrics.recaudo || 0),
+        monto: metrics.recaudo || 0,
         subValue: `Pagos recibidos · ${periodLabel}`,
         change: null,
         icon: <DollarSign className="h-4 w-4" />,
@@ -221,7 +226,7 @@ const VistaSupervisor = () => {
           <p className="text-sm text-slate-600 mb-6">{error}</p>
           <button
             onClick={loadDashboardData}
-            className="px-6 py-2 bg-primary text-white font-bold rounded-xl hover:bg-primary-dark transition-colors flex items-center gap-2 mx-auto"
+            className="px-6 py-2 bg-accion text-white font-bold rounded-xl hover:bg-accion-fuerte transition-colors flex items-center gap-2 mx-auto"
           >
             <RefreshCw className="h-4 w-4" />
             Reintentar
@@ -307,9 +312,13 @@ const VistaSupervisor = () => {
               </div>
 
               <div className="space-y-2 relative z-10">
-                <Tooltip texto={(metric.value) || ''}><div className="text-3xl font-black text-slate-900 tracking-tight truncate leading-tight">
-                  {metric.value}
-                </div></Tooltip>
+                {metric.monto !== undefined ? (
+                  <Cifra valor={metric.monto} tamano="grande" className="font-black text-slate-900 tracking-tight" />
+                ) : (
+                  <Tooltip texto={(metric.value) || ''}><div className="text-3xl font-black text-slate-900 tracking-tight [overflow-wrap:anywhere] leading-tight">
+                    {metric.value}
+                  </div></Tooltip>
+                )}
                 {metric.subValue && (
                   <div className="text-[11px] font-bold text-slate-500/80 uppercase tracking-wide flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
@@ -323,21 +332,12 @@ const VistaSupervisor = () => {
         </div>
 
         <div className="mb-8">
-          <div className="bg-white border border-gray-100 rounded-xl p-6 shadow-sm">
-            <div className="flex items-center justify-between mb-8">
-              <div className="min-w-0">
-                <h2 className="text-xl font-bold text-slate-900 tracking-tight">Tendencia de Cobros</h2>
-                <p className="text-sm text-slate-500 font-medium">Período seleccionado</p>
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg font-bold text-slate-900">Tendencia de cobros</h3>
+                <TimeFilter activePeriod={timeFilter} onPeriodChange={setTimeFilter} />
               </div>
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2 group">
-                  <div className="w-2.5 h-2.5 rounded-full bg-blue-600"></div>
-                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Real</span>
-                </div>
-              </div>
-            </div>
-
-            <TransactionalHighDetailChart data={dashboardData?.trend || []} />
+            <TransactionalHighDetailChart data={dashboardData?.trend || []} periodoTablero={periodoCargado} />
           </div>
         </div>
         </ContenidoPorPeriodo>

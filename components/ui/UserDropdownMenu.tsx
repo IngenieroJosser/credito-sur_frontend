@@ -378,7 +378,7 @@ export default function UserDropdownMenu({ user, onLogout }: UserDropdownMenuPro
                   type="button"
                   onClick={handleLogout}
                   disabled={isLoggingOut}
-                  className="flex-1 rounded-xl bg-red-600 px-3 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60"
+                  className="flex-1 rounded-xl bg-critica px-3 py-3 text-sm font-bold text-white hover:bg-critica-fuerte disabled:opacity-60"
                 >
                   {isLoggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
                 </button>
