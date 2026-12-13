@@ -82,6 +82,12 @@ export default function Buscador({ valor, cambiar, etiqueta, opciones, buscando,
         {lista.map((texto, i) => (
           <li key={texto} id={id + '-' + i} role="option" aria-selected={i === activo}
             onMouseDown={e => e.preventDefault()} onClick={() => elegir(texto)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                elegir(texto)
+              }
+            }}
             className="cursor-pointer break-words px-3 py-2 text-sm text-slate-700 hover:bg-sky-50 aria-selected:bg-sky-50">
             {resaltar(texto, valor)}
           </li>
