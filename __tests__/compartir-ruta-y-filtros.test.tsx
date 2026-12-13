@@ -1,11 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import CompartirRuta from '@/components/dashboards/shared/CompartirRuta'
 import { leerFiltrosDeCredito } from '@/hooks/use-filtros-de-credito'
 
 describe('Ruta provisional', () => {
   const texto = '*Ruta provisional*\n1. Ana\n2. Luis'
   const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  const share = Object.getOwnPropertyDescriptor(navigator, 'share')
   afterEach(() => {
+    if (share) Object.defineProperty(navigator, 'share', share)
+    else Reflect.deleteProperty(navigator, 'share')
     if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
     else Reflect.deleteProperty(navigator, 'clipboard')
   })
@@ -18,6 +21,23 @@ describe('Ruta provisional', () => {
     expect(await screen.findByText('Copiada')).toBeTruthy()
     expect(writeText).toHaveBeenCalledWith(texto)
     rerender(<CompartirRuta texto="Otra ruta" />)
+    expect(screen.queryByText('Copiada')).toBeNull()
+  })
+
+  it('bloquea el segundo toque y no anuncia una copia si se reordenó durante el envío', async () => {
+    let completar!: () => void
+    const writeText = jest.fn(() => new Promise<void>(resolve => { completar = resolve }))
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    Object.defineProperty(navigator, 'share', { configurable: true, value: jest.fn() })
+    const { rerender } = render(<CompartirRuta texto={texto} />)
+    const copiar = screen.getByRole('button', { name: 'Copiar ruta' })
+    fireEvent.click(copiar)
+    fireEvent.click(copiar)
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Compartir' })).toHaveProperty('disabled', true)
+    rerender(<CompartirRuta texto="Otro orden" />)
+    completar()
+    await waitFor(() => expect(copiar).toHaveProperty('disabled', false))
     expect(screen.queryByText('Copiada')).toBeNull()
   })
 

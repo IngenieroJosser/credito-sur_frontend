@@ -2,6 +2,7 @@
 import {
   nivelMoraBadgeClasses,
   nivelMoraLabel,
+  GRUPOS_DE_RUTA,
 } from '@/lib/display-labels'
 import { formatFechaBogota } from '@/lib/format-date'
 import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
@@ -1677,15 +1678,7 @@ Qué visitas se ven
             </div>
 
             <div className="space-y-10">
-              {Object.entries({
-                MES: 'Mensual',
-
-                QUINCENA: 'Quincenal',
-
-                SEMANA: 'Semanal',
-
-                DIA: 'Diario',
-              }).map(([key, label]) => {
+              {Object.entries(GRUPOS_DE_RUTA).map(([key, label]) => {
                 const visitas = visitasAgrupadas[key as keyof typeof visitasAgrupadas]
 
                 if (visitas.length === 0) return null

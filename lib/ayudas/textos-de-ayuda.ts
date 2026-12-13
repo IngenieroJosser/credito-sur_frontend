@@ -115,7 +115,7 @@ export const TEXTOS_DE_AYUDA = {
     'Registrar que el cobrador entregó en caja el dinero que recaudó en la ' +
     'calle. Hasta que se recolecta, ese dinero está con él y no en la caja.',
   rutaProvisional:
-    'Ordena los créditos pendientes de hoy para compartirlos por WhatsApp. El orden solo dura mientras tengas abierta esta ventana. No cambia la ruta de nadie. Comparte los datos solo con personal autorizado.',
+    'Ordena y comparte los créditos pendientes de hoy solo con personal autorizado. El orden dura hasta cerrar esta ventana y no cambia la ruta de nadie.',
   metaDeCobros:
     'Suma de las cuotas objetivo pendientes al cierre de cada jornada, una por crédito. Los domingos no hay meta, pero los cobros registrados sí cuentan.',
   cambioDePeriodo:

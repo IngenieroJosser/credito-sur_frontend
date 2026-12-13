@@ -160,6 +160,7 @@ import {
   estadoVisitaClasses,
   prioridadColor,
   riesgoOperativoLabel,
+  GRUPOS_DE_RUTA,
 } from '@/lib/display-labels'
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
@@ -1621,12 +1622,7 @@ Qué visitas se ven
               {/* LISTA DE VISITAS AGRUPADA POR FRECUENCIA — Colapsables */}
 
               <div className="space-y-10">
-                {Object.entries({
-                  MES: 'Ruta mensual',
-                  QUINCENA: 'Ruta quincenal',
-                  SEMANA: 'Ruta semanal',
-                  DIA: 'Ruta del día',
-                }).map(([key, label]) => {
+                {Object.entries(GRUPOS_DE_RUTA).map(([key, label]) => {
                   const visitas = visitasAgrupadas[key as keyof typeof visitasAgrupadas]
 
                   if (visitas.length === 0) return null

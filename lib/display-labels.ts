@@ -1,3 +1,10 @@
+export const GRUPOS_DE_RUTA = {
+  MES: 'Ruta mensual',
+  QUINCENA: 'Ruta quincenal',
+  SEMANA: 'Ruta semanal',
+  DIA: 'Ruta del día',
+} as const
+
 export const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Administrador',
   ADMINISTRADOR: 'Administrador',
