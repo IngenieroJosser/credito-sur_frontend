@@ -5,7 +5,8 @@ import {
 } from '@/lib/display-labels'
 import { formatFechaBogota } from '@/lib/format-date'
 
-import { mensajeDeError } from '@/lib/mensaje-de-error';
+import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras';
 import React, { useState, useMemo, useEffect } from 'react';
 import { logger } from '@/lib/logger'
 import {
@@ -251,10 +252,10 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
   const clienteSeleccionado = clientes?.find(c => String(c.id) === String(form.clienteId));
 
   const clientesFiltrados = (clientes || []).filter(cliente => {
-    const nombreCompleto = `${cliente.nombres || ''} ${cliente.apellidos || ''}`.toLowerCase();
-    const cumpleBusqueda = 
-      nombreCompleto.includes(busquedaCliente.toLowerCase()) || 
-      (cliente.dni || '').includes(busquedaCliente);
+    const cumpleBusqueda = coincideConBusqueda(
+      [cliente.nombres, cliente.apellidos, cliente.dni],
+      busquedaCliente,
+    );
     
     const cumpleFiltro = filtroRiesgo === 'TODOS' || cliente.nivelRiesgo === filtroRiesgo;
     return cumpleBusqueda && cumpleFiltro;

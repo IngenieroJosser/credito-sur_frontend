@@ -154,6 +154,17 @@ export interface PagosResponse {
     limite: number;
     totalPaginas: number;
   };
+  /**
+   * Totales del conjunto FILTRADO completo (no solo de la página), para
+   * los KPIs del historial. `null` en la pestaña de revertidos.
+   */
+  totales?: {
+    cantidad: number;
+    montoTotal: number;
+    montoEfectivo: number;
+    montoTransferencia: number;
+    promedio: number;
+  } | null;
 }
 
 export interface CrearPagoDto {
@@ -219,7 +230,17 @@ export const pagosService = {
      * `fechaPago` y el de cierre pendiente por su `fechaOperativaRuta`.
      */
     fechaOperativa?: string;
+    /**
+     * Rango de días Bogotá (YYYY-MM-DD) para el historial: el pago normal
+     * cuenta por `fechaPago` y el de cierre pendiente por su
+     * `fechaOperativaRuta`. Se combina con los demás filtros en el servidor.
+     */
+    fechaInicio?: string;
+    fechaFin?: string;
+    metodoPago?: string;
     soloRevertidos?: boolean;
+    /** Búsqueda multi-palabra en el servidor (recibo, referencia, crédito, cliente, cobrador). */
+    search?: string;
     page?: number;
     limit?: number;
   }): Promise<PagosResponse> {
@@ -238,7 +259,11 @@ export const pagosService = {
       if (filtros?.cobradorId) params.set('cobradorId', filtros.cobradorId);
       if (filtros?.fechaOperativa)
         params.set('fechaOperativa', filtros.fechaOperativa);
+      if (filtros?.fechaInicio) params.set('fechaInicio', filtros.fechaInicio);
+      if (filtros?.fechaFin) params.set('fechaFin', filtros.fechaFin);
+      if (filtros?.metodoPago) params.set('metodoPago', filtros.metodoPago);
       if (filtros?.soloRevertidos) params.set('soloRevertidos', 'true');
+      if (filtros?.search?.trim()) params.set('search', filtros.search.trim());
       params.set('page', String(page));
       params.set('limit', String(backendPageSize));
       return apiRequest<PagosResponse>('GET', `/payments?${params.toString()}`);
@@ -276,6 +301,9 @@ export const pagosService = {
         limite: requestedLimit,
         totalPaginas: Math.ceil(total / requestedLimit),
       },
+      // Los totales describen el conjunto filtrado completo: valen igual
+      // sin importar en cuántas páginas del backend se haya repartido.
+      totales: first.totales ?? null,
     };
   },
 

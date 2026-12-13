@@ -1,7 +1,8 @@
 "use client";
 import { formatFechaBogota } from '@/lib/format-date'
 
-import { mensajeDeError } from '@/lib/mensaje-de-error';
+import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras';
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -100,14 +101,13 @@ export const RevisarLoteModal: React.FC<Props> = ({
   );
 
   const visibles = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
     const todos = detalle?.creditos ?? [];
-    if (!q) return todos;
+    if (!busqueda.trim()) return todos;
     return todos.filter((c) =>
-      [c.cliente, c.cedula, c.numeroPrestamo, c.articulo ?? ""]
-        .join(" ")
-        .toLowerCase()
-        .includes(q),
+      coincideConBusqueda(
+        [c.cliente, c.cedula, c.numeroPrestamo, c.articulo ?? ""],
+        busqueda,
+      ),
     );
   }, [detalle, busqueda]);
 

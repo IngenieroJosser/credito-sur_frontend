@@ -67,13 +67,13 @@ export default function BarraDeFiltros({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-col gap-2">{children}</div>
-
       {buscador && (
         <div className="relative w-full max-w-xl 2xl:w-80 2xl:max-w-none">
           {buscador}
         </div>
       )}
+
+      <div className="flex min-w-0 flex-col gap-2">{children}</div>
     </div>
   )
 }

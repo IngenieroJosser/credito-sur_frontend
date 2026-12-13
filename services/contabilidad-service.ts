@@ -247,6 +247,30 @@ interface PaginatedResponse<T> {
     limit: number
     totalPages: number
   }
+  /** Suma del conjunto filtrado completo (no solo de la página). */
+  totales?: { montoTotal: number }
+}
+
+/** Un bloque de la pestaña «Gastos»: un cobrador con sus totales y sus gastos recientes. */
+export interface GrupoGastosCobrador {
+  cobradorId: string
+  cobrador: string
+  ruta: string
+  total: number
+  count: number
+  gastos: Gasto[]
+}
+
+export interface GastosPorCobradorResponse {
+  data: GrupoGastosCobrador[]
+  meta: {
+    total: number
+    page: number
+    limit: number
+    totalPages: number
+  }
+  /** Totales de TODOS los gastos filtrados, no solo de la página de grupos. */
+  totales: { montoTotal: number; registros: number }
 }
 
 // =====================
@@ -673,6 +697,10 @@ export async function getGastos(filtros?: {
   estado?: string
   page?: number
   limit?: number
+  /** Rango de días Bogotá (YYYY-MM-DD). */
+  fechaInicio?: string
+  fechaFin?: string
+  search?: string
 }): Promise<PaginatedResponse<Gasto>> {
   try {
     const params = new URLSearchParams()
@@ -680,6 +708,9 @@ export async function getGastos(filtros?: {
     if (filtros?.estado) params.append('estado', filtros.estado)
     if (filtros?.page) params.append('page', filtros.page.toString())
     if (filtros?.limit) params.append('limit', filtros.limit.toString())
+    if (filtros?.fechaInicio) params.append('fechaInicio', filtros.fechaInicio)
+    if (filtros?.fechaFin) params.append('fechaFin', filtros.fechaFin)
+    if (filtros?.search?.trim()) params.append('search', filtros.search.trim())
 
     const queryString = params.toString()
     const url = `/accounting/gastos${queryString ? `?${queryString}` : ''}`
@@ -688,6 +719,45 @@ export async function getGastos(filtros?: {
   } catch (error) {
     console.error('Error fetching gastos:', error)
     return { data: [], meta: { total: 0, page: 1, limit: 50, totalPages: 0 } }
+  }
+}
+
+/**
+ * Gastos agrupados por cobrador, paginados en el servidor por GRUPOS.
+ * La pestaña «Gastos» del historial necesita el agrupamiento completo del
+ * conjunto filtrado; pedir los gastos sueltos y agrupar en el navegador
+ * obligaba a bajar miles de registros.
+ */
+export async function getGastosPorCobrador(filtros?: {
+  rutaId?: string
+  estado?: string
+  page?: number
+  limit?: number
+  fechaInicio?: string
+  fechaFin?: string
+  search?: string
+}): Promise<GastosPorCobradorResponse> {
+  try {
+    const params = new URLSearchParams()
+    if (filtros?.rutaId) params.append('rutaId', filtros.rutaId)
+    if (filtros?.estado) params.append('estado', filtros.estado)
+    if (filtros?.page) params.append('page', filtros.page.toString())
+    if (filtros?.limit) params.append('limit', filtros.limit.toString())
+    if (filtros?.fechaInicio) params.append('fechaInicio', filtros.fechaInicio)
+    if (filtros?.fechaFin) params.append('fechaFin', filtros.fechaFin)
+    if (filtros?.search?.trim()) params.append('search', filtros.search.trim())
+
+    const queryString = params.toString()
+    const url = `/accounting/gastos/por-cobrador${queryString ? `?${queryString}` : ''}`
+
+    return await apiRequest<GastosPorCobradorResponse>('GET', url)
+  } catch (error) {
+    console.error('Error fetching gastos por cobrador:', error)
+    return {
+      data: [],
+      meta: { total: 0, page: 1, limit: 10, totalPages: 0 },
+      totales: { montoTotal: 0, registros: 0 },
+    }
   }
 }
 

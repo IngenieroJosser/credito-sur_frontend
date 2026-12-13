@@ -76,20 +76,27 @@ body {
 }
 .buscador-3d .icon {
   position: absolute;
-  left: 14px;
+  left: 12px;
   top: 50%;
   transform: translateY(-50%);
   color: #94a3b8;
 }
+/*
+ * Misma caja que los buscadores Tailwind (`py-2.5 pl-10 text-sm`):
+ * ~42 px de alto, icono a 12 px y texto a 40 px. Antes eran 12/44/600
+ * (~48 px) y cada pantalla medía distinto.
+ */
 .buscador-3d-input {
   width: 100%;
-  padding: 12px 16px;
-  padding-left: 44px;
+  padding: 10px 16px;
+  padding-left: 40px;
   border: none;
   outline: none;
   background: transparent;
   color: #0f172a;
-  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
   border-radius: 1rem;
 }
 .buscador-3d-input::placeholder {

@@ -3,6 +3,7 @@ import BarraDeFiltros from '@/components/filtros/BarraDeFiltros'
 import { formatFechaBogota } from '@/lib/format-date'
 
 import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import { Archive, Search, Filter, RefreshCw, RotateCcw, Trash2, Eye, MapPin } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
@@ -217,8 +218,7 @@ export default function ArchivadosPage() {
   const [paginaArchivados, setPaginaArchivados] = useState(1)
 
   const filteredItems = items.filter(item => {
-    const matchesSearch = item.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         item.motivo.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesSearch = coincideConBusqueda([item.nombre, item.motivo], searchTerm)
     const matchesType = tipoFiltro === 'todos' || item.tipo === tipoFiltro
     const matchesRuta =
       rutaFiltro === 'todas' ||

@@ -6,6 +6,7 @@ import {
 import { formatFechaBogota } from '@/lib/format-date'
 import { eficienciaDeLaJornada, redondearUnDecimal } from '@/lib/eficiencia-de-recaudo'
 import { datosParaRegistro, mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 
 import { clienteComoObjeto } from '@/types/obligacion-jornada'
 import { buildCrearPrestamoPayload } from '@/lib/creditos/crear-prestamo-payload'
@@ -1097,8 +1098,7 @@ const LegacyDetalleRutaPage = () => {
   const { visitasAgrupadas, totalMostradas } = useMemo(() => {
     let filtradas = visitasCobrador.filter(
       (v) =>
-        v.cliente.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        v.direccion.toLowerCase().includes(searchQuery.toLowerCase()),
+        coincideConBusqueda([v.cliente, v.direccion], searchQuery),
     )
 
     /*

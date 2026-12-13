@@ -62,9 +62,12 @@ test('historiales de resultado y movimientos de caja conservan su clasificación
           { accountCode: '1.3.1', accountName: 'Capital', debitAmount: 0, creditAmount: 100000 },
           { accountCode: '3.1', accountName: 'Intereses', debitAmount: 0, creditAmount: 18750 },
         ],
-      } : prefijo === '4.' ? {
+      } : url.searchParams.get('vistaEgreso') === 'GASTOS' ? {
         ...base, id: 'gasto', tipo: 'GASTO', descripcion: 'Gasto de prueba', accountCode: '4.1',
-        lineas: [{ accountCode: '4.1', accountName: 'Gastos', debitAmount: 12000, creditAmount: 0 }],
+        lineas: [
+          { accountCode: '4.1', accountType: 'GASTOS', accountName: 'Gastos', debitAmount: 12000, creditAmount: 0 },
+          { accountCode: '1.1.1', accountType: 'ACTIVOS', accountName: 'Caja de Oficina', cajaId: 'caja', debitAmount: 0, creditAmount: 12000 },
+        ],
       } : {
         ...base, id: 'inventario', tipo: 'AJUSTE', descripcion: 'Entrada de inventario por importación — 100084: 3 und a $87266',
         accountCode: '1.5', accountName: 'Inventario', lineas: [],

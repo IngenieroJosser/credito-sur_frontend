@@ -1,8 +1,9 @@
 'use client'
 
+import Buscador from '@/components/ui/Buscador'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Paginador from '@/components/ui/Paginador'
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { logger } from '@/lib/logger'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -123,6 +124,14 @@ const ListadoPrestamosElegante = () => {
   const [idPrestamoDetalle, setIdPrestamoDetalle] = useState<string | null>(null)
   const { socket } = useNotificaciones()
 
+  /*
+   * Numero de la ultima peticion de creditos en vuelo: una respuesta
+   * vieja (busqueda anterior, pagina anterior o refresco del socket) no
+   * puede pisar la de la consulta mas reciente. Mismo criterio que en
+   * creditos-articulos y en ClientesFeature.
+   */
+  const peticionRef = useRef(0)
+
   // Estado local para búsqueda debounced
   const [searchValue, setSearchValue] = useState(filtros.busqueda)
 
@@ -139,6 +148,7 @@ const ListadoPrestamosElegante = () => {
   }, [searchValue, filtros.busqueda])
 
   const loadPrestamos = useCallback(async () => {
+    const peticion = ++peticionRef.current
     try {
       if (!refreshing) setCargando(true)
       setError(null)
@@ -157,6 +167,8 @@ const ListadoPrestamosElegante = () => {
       }
 
       const response = await loansService.getLoans(filters)
+      // Una respuesta vieja no pisa la de una busqueda mas reciente.
+      if (peticion !== peticionRef.current) return
       const nextPrestamos = Array.isArray(response?.prestamos) ? response.prestamos : []
       setPrestamos(nextPrestamos)
       const stats = response.estadisticas
@@ -182,9 +194,13 @@ const ListadoPrestamosElegante = () => {
       offlineStore
         .saveMany('prestamos', nextPrestamos.map(mapearPrestamoDescargado))
     } catch (err) {
+      if (peticion !== peticionRef.current) return
       // Fallback offline
       try {
         const offData = await offlineStore.getAll<PrestamoDelListado>('prestamos')
+        // La lectura del cache tambien es await: revalidar por si una
+        // peticion mas nueva empezo mientras tanto.
+        if (peticion !== peticionRef.current) return
         if (offData.length > 0) {
           // Paginar manualmente los datos offline: el backend ya no pagina en este path.
           // Sin esto se muestran todos los registros del store de una vez, superando
@@ -204,8 +220,10 @@ const ListadoPrestamosElegante = () => {
       setPrestamos([])
       setTotalPrestamos(0)
     } finally {
-      setCargando(false)
-      setRefreshing(false)
+      if (peticion === peticionRef.current) {
+        setCargando(false)
+        setRefreshing(false)
+      }
     }
   }, [filtros, paginaActual, prestamosPorPagina, refreshing])
 
@@ -625,23 +643,17 @@ const ListadoPrestamosElegante = () => {
 
           {/*
             * La misma `BarraDeFiltros` que clientes: el buscador va en su
-            * propio sitio (abajo en pantallas angostas, a la derecha desde
-            * 2xl) y cada grupo de filtros en su línea. Aquí el buscador iba
-            * a la izquierda y los filtros a la derecha, y las dos pantallas
-            * se veían distintas.
+            * propio sitio (abajo en pantallas angostas, a la izquierda
+            * desde 2xl) y cada grupo de filtros en su línea.
             */}
           <BarraDeFiltros
             buscador={
-              <>
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Buscar por cliente, ID o producto..."
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm font-medium text-primary transition-all placeholder:text-slate-400"
-                  defaultValue={searchValue}
-                  onChange={(e) => setSearchValue(e.target.value)}
-                />
-              </>
+              <Buscador
+                etiqueta="Buscar por cliente, ID o producto..."
+                valor={searchValue} cambiar={setSearchValue}
+                buscando={cargando || refreshing}
+                opciones={prestamos.flatMap(p => [p.cliente || p.clienteNombre, p.numeroPrestamo, p.producto])}
+              />
             }
           >
             {/*

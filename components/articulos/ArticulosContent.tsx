@@ -1,6 +1,8 @@
 'use client'
+import Buscador from '@/components/ui/Buscador'
 import { SkeletonTablero } from '@/components/ui/Skeleton'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 
 import Paginador from '@/components/ui/Paginador'
 import {
@@ -35,7 +37,6 @@ import {
 import { useState, useEffect, useMemo } from 'react'
 import {
   Package,
-  Search,
   Plus,
   Download,
   Trash2,
@@ -243,15 +244,9 @@ export default function ArticulosContent() {
 
   const [nuevaCuota, setNuevaCuota] = useState({ meses: PLAZOS_ARTICULO_MESES[0], precio: '' })
 
-  const articulosFiltrados = articulos.filter((a) => {
-    const q = busqueda.toLowerCase()
-    const matchBusqueda =
-      a.nombre.toLowerCase().includes(q) ||
-      a.codigo.toLowerCase().includes(q) ||
-      a.categoria.toLowerCase().includes(q)
-
-    return matchBusqueda
-  })
+  const articulosFiltrados = articulos.filter((a) =>
+    coincideConBusqueda([a.nombre, a.codigo, a.categoria], busqueda),
+  )
 
   const articulosOrdenados = useMemo(() => {
     const lista = [...articulosFiltrados]
@@ -664,13 +659,11 @@ export default function ArticulosContent() {
           <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] animate-in fade-in slide-in-from-bottom-4 duration-500 delay-200">
             <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
               <div className="w-full md:w-96 buscador-3d">
-                <Search className="icon h-4 w-4" />
-                <input
-                  type="text"
-                  placeholder="Buscar por nombre, código o categoría..."
-                  className="buscador-3d-input"
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
+                <Buscador relieve
+                  etiqueta="Buscar por nombre, código o categoría..."
+                  valor={busqueda} cambiar={setBusqueda}
+                  buscando={loading}
+                  opciones={articulos.flatMap(a => [a.nombre, a.codigo, a.categoria])}
                 />
                 {priorizarStockBajo && (
                   <button

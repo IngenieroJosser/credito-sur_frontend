@@ -4,6 +4,7 @@ import { Selector } from '@/components/ui/Selector';
 import CampoFecha from '@/components/ui/CampoFecha';
 import { formatCurrency } from '@/lib/utils';
 import { FRECUENCIAS, type CasoHistorico, type DecisionesHistoricas, type Interpretacion, type MetodoVerificacion, type RevisionHistoricaResultado } from '@/types/importaciones-historicas';
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 
 const input = 'mt-1 block w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm';
 const boton = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold disabled:opacity-50';
@@ -175,7 +176,7 @@ export function RevisionHistorica({ resultado, decisiones, cambiar, guardar, ocu
   const [fechaCorte, setFechaCorte] = useState('');
   const [ceros, setCeros] = useState(false);
   const [frecuencias, setFrecuencias] = useState<string[]>([]);
-  const filtrados = resultado.casos.filter(c => [c.referencia, c.hoja, String(c.fila)].some(s => s.toLowerCase().includes(filtro.trim().toLowerCase())));
+  const filtrados = resultado.casos.filter(c => coincideConBusqueda([c.referencia, c.hoja, String(c.fila)], filtro));
   const ultima = Math.max(0, Math.ceil(filtrados.length / 5) - 1);
   const actual = Math.min(pagina, ultima);
   const agregarReglas = () => {

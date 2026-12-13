@@ -44,6 +44,8 @@ export interface Cliente {
   cedula?: string | null;
   /** Alias de cedula — usado en gran parte del frontend */
   dni?: string | null;
+  /** Código del cliente que genera el backend (C-0001). */
+  codigo?: string | null;
   nivelRiesgo: NivelRiesgo;
   estado: string;
   foto?: string | null;

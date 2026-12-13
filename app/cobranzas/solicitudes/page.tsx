@@ -18,6 +18,7 @@ import { aprobacionesService, type Aprobacion } from '@/services/aprobaciones-se
 import { SkeletonTabla } from '@/components/ui/Skeleton'
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
 import Cifra from '@/components/ui/Cifra'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 interface SolicitudDinero {
   id: string
   fecha: string
@@ -89,10 +90,7 @@ export default function SolicitudesCobradorPage() {
       .filter((s) => {
         if (!normalized) return true
         // Búsqueda inteligente por ID o contenido
-        return (
-          s.descripcion.toLowerCase().includes(normalized) ||
-          s.id.toLowerCase().includes(normalized)
-        )
+        return coincideConBusqueda([s.descripcion, s.id], busqueda)
       })
       .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()) // Más recientes primero
   }, [busqueda, estadoFiltro, solicitudesBase])

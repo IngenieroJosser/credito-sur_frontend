@@ -1,4 +1,5 @@
 'use client'
+import Buscador from '@/components/ui/Buscador'
 import BarraDeFiltros from '@/components/filtros/BarraDeFiltros'
 import {
   badgeDeRiesgoSegunValor,
@@ -6,6 +7,7 @@ import {
   riesgoClienteBadgeClasses,
 } from '@/lib/display-labels'
 import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 
 import Paginador from '@/components/ui/Paginador'
 import PanelDeError from '@/components/ui/PanelDeError'
@@ -27,7 +29,6 @@ import { usePermission } from '@/hooks/usePermission'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { usePageFocusRefresh } from '@/hooks/usePageFocusRefresh'
 import {
-  Search,
   Filter,
   UserPlus,
   Users,
@@ -280,7 +281,18 @@ export default function ClientesFeature({
    * en el backend (filtran por diasMora de cada fila) y siguen aplicándose
    * en local sobre lo que el backend devolvió.
    */
+  /*
+   * Numero de la ultima peticion de clientes en vuelo.
+   *
+   * El debounce de 300 ms reduce los cruces pero no los elimina: una
+   * recarga por tiempo real puede quedar detras de una busqueda lenta, y
+   * su respuesta vieja pisaria la nueva. Solo la ultima manda, igual que
+   * en creditos-articulos y en el historial de pagos.
+   */
+  const peticionRef = useRef(0)
+
   const refetch = useCallback(async (filtrosRemotos?: { search?: string; ruta?: string | null; nivelRiesgo?: string; bandaMora?: string; frecuencia?: string }) => {
+    const peticion = ++peticionRef.current
     // Solo se muestra el esqueleto si no hay nada en pantalla; en un refresco de
     // fondo con datos ya visibles haria parpadear la tabla.
     setClientes((actuales) => {
@@ -295,6 +307,8 @@ export default function ClientesFeature({
         bandaMora: filtrosRemotos?.bandaMora || undefined,
         frecuencia: filtrosRemotos?.frecuencia || undefined,
       })
+      // Una respuesta vieja no pisa la de una busqueda mas reciente.
+      if (peticion !== peticionRef.current) return
       // Una respuesta vacia es una respuesta valida: puede que de verdad no haya
       // clientes. Antes se exigia length > 0 y al borrarlos todos se caia al
       // cache, mostrando "datos guardados localmente" con la conexion intacta y
@@ -342,14 +356,19 @@ export default function ClientesFeature({
         return
       }
       const cached = await offlineStore.getAll<ClienteAdmin>('clientes')
+      if (peticion !== peticionRef.current) return
       if (cached.length > 0) {
         setClientes(cached)
         setDataSource('offline')
         aplicarStatsGuardadas(cached.length)
       }
     } catch (error) {
+      if (peticion !== peticionRef.current) return
       try {
         const cached = await offlineStore.getAll<ClienteAdmin>('clientes')
+        // La lectura del cache tambien es await: revalidar por si una
+        // peticion mas nueva empezo mientras tanto.
+        if (peticion !== peticionRef.current) return
         if (cached.length > 0) {
           setClientes(cached)
           setDataSource('offline')
@@ -365,7 +384,7 @@ export default function ClientesFeature({
         )
       }
     } finally {
-      setCargando(false)
+      if (peticion === peticionRef.current) setCargando(false)
     }
   }, [])
 
@@ -685,12 +704,18 @@ export default function ClientesFeature({
    * puede cambiar por debajo del memo que la consume.
    */
   const filteredClientes = useMemo(() => clientes.filter((cliente) => {
-    const matchesSearch =
-      `${cliente.nombres || ''} ${cliente.apellidos || ''}`
-        .toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      (cliente.dni || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (cliente.correo && cliente.correo.toLowerCase().includes(searchTerm.toLowerCase()))
+    // El `search` ya viajó al backend (multi-palabra); este filtro cubre la
+    // copia local/offline y aplica la misma regla: cada palabra en un campo.
+    /*
+     * Los campos replican los de `Cliente.busquedaNorm` en el backend
+     * (código, documento, nombres, apellidos, teléfono, correo): si el
+     * servidor encontró al cliente por teléfono o código, el filtro local
+     * no puede descartarlo.
+     */
+    const matchesSearch = coincideConBusqueda(
+      [cliente.nombres, cliente.apellidos, cliente.dni, cliente.codigo, cliente.telefono, cliente.correo],
+      searchTerm,
+    )
     const estadoFiltro = normalizeEstadoFilter(filterRiesgo)
     const matchesRiesgo = estadoFiltro === 'all' || getEstadoCuentaFiltro(cliente) === estadoFiltro
     const matchesRuta = !filterRuta || filterRuta === '' || cliente.rutaId === filterRuta
@@ -917,19 +942,12 @@ export default function ClientesFeature({
         */}
         <BarraDeFiltros
           buscador={
-            <>
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Buscar cliente, cédula o teléfono..."
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value)
-                  setCurrentPage(1)
-                }}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm font-medium text-primary transition-all placeholder:text-slate-400"
-              />
-            </>
+            <Buscador
+              etiqueta="Buscar cliente, cédula o teléfono..."
+              valor={searchTerm} cambiar={texto => { setSearchTerm(texto); setCurrentPage(1) }}
+              buscando={cargando}
+              opciones={clientes.flatMap(c => [c.nombres + " " + c.apellidos, c.dni, c.telefono])}
+            />
           }
         >
           <GrupoDeFiltros

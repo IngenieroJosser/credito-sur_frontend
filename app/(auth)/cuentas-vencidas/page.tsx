@@ -1,4 +1,5 @@
 'use client'
+import Buscador from '@/components/ui/Buscador'
 import { formatFechaBogota } from '@/lib/format-date'
 import {
   ETIQUETAS_DE_SEVERIDAD,
@@ -31,7 +32,6 @@ import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { usePageFocusRefresh } from '@/hooks/usePageFocusRefresh'
 import {
   Archive,
-  Search,
   Clock,
   LayoutGrid,
   List,
@@ -447,23 +447,21 @@ function CuentasVencidasContent() {
         </div>
 
         {/* ── Filtros ── */}
-        <div className="flex flex-col md:flex-row gap-3 items-center">
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+          <div className="relative w-full min-w-0 md:flex-1">
+            <Buscador
+              etiqueta="Buscar por cliente o número de préstamo..."
+              valor={busqueda} cambiar={setBusqueda}
+              buscando={loading}
+              opciones={cuentas.flatMap(c => [c.cliente.nombre, c.numeroPrestamo, c.cliente.documento])}
+            />
+          </div>
           <div className="bg-slate-50 p-2 rounded-xl border border-slate-200 w-full md:w-auto">
             <FiltroRuta
               onRutaChange={(r) => setFiltroRuta(r)}
               selectedRutaId={filtroRuta}
               showAllOption
               hideLabel
-            />
-          </div>
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Buscar por cliente o número de préstamo..."
-              className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm font-medium bg-white shadow-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400 outline-none"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
             />
           </div>
           <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">

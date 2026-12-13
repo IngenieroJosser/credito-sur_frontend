@@ -1,12 +1,12 @@
 'use client'
+import Buscador from '@/components/ui/Buscador'
 import { formatFechaBogota, formatHoraBogota } from '@/lib/format-date'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { numero, objeto, texto } from '@/lib/valores-de-api'
 import { usePageFocusRefresh } from '@/hooks/usePageFocusRefresh'
 import {
-  Search,
   Filter,
   User,
   Wallet,
@@ -24,9 +24,13 @@ import { Portal } from '@/components/dashboards/shared/CobradorElements'
 import { ExportButton } from '@/components/ui/ExportButton'
 import { pagosService } from '@/services/pagos-service'
 import { exportService } from '@/services/export-service'
-import { getGastos, type Gasto } from '@/services/contabilidad-service'
+import {
+  getGastosPorCobrador,
+  type Gasto,
+  type GrupoGastosCobrador,
+} from '@/services/contabilidad-service'
 import { getOfflineDb } from '@/lib/offline/offlineDb'
-import { toBogotaDateTimeOffsetIso } from '@/lib/rutas-core'
+import { toBogotaDateTimeOffsetIso, getBogotaDateKey } from '@/lib/rutas-core'
 import { toast } from 'sonner'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { TimeFilter, TimeFilterPeriod } from '@/components/ui/TimeFilter'
@@ -63,22 +67,54 @@ interface Pago {
 }
 
 /*
- * Cuanto se le pide al servidor de una vez.
- *
- * Eran 500 pagos y 500 gastos, y esta pantalla pagina EN LOCAL de veinte en
- * veinte: con 2.000 pagos en el historial se veian 500, el paginador decia
- * «25 paginas» y no habia manera de llegar al pago 501. Un techo silencioso,
- * y en la pantalla donde se audita el dinero.
- *
- * Los dos endpoints mandan el total del conjunto —`paginacion.total` y
- * `meta.total`— y los dos se tiraban a la basura. Ahora se guardan y el
- * resumen del paginador DICE cuando lo que se ve es un tope.
- *
- * Lo correcto a futuro es paginar en el servidor: hay filtros que esta
- * pantalla calcula en local (busqueda, cobrador, metodo), asi que antes hay
- * que subirlos al backend.
+ * La paginación es del SERVIDOR: búsqueda, período y ruta filtran en la
+ * base de datos antes de cortar la página, y los totales (count, suma,
+ * efectivo/transferencia) se calculan sobre el conjunto filtrado completo.
+ * Ya no se descargan miles de registros al navegador para paginar en local.
  */
-const LIMITE_DE_LA_PETICION = 2000
+const ITEMS_POR_PAGINA = 20
+const GRUPOS_POR_PAGINA = 10
+
+/*
+ * De `PagoParcial` (lo que devuelve la API) al `Pago` de vista de esta
+ * pantalla.
+ */
+const mapearPago = (p: PagoParcial): Pago => {
+  const montoTotal = Number(p?.montoTotal ?? 0)
+
+  // El desglose sale de `detalles`, una fila por cuota cubierta, porque
+  // un mismo pago puede repartirse entre varias. El modelo Pago solo
+  // guarda `montoTotal`: no tiene capital ni interes propios.
+  const detalles = Array.isArray(p?.detalles) ? p.detalles : []
+  const capital = detalles.reduce((acc: number, d) => acc + Number(d?.montoCapital || 0), 0)
+  const interes = detalles.reduce((acc: number, d) => acc + Number(d?.montoInteres || 0), 0)
+  const mora = detalles.reduce((acc: number, d) => acc + Number(d?.montoInteresMora || 0), 0)
+
+  const monto = montoTotal > 0 ? montoTotal : capital + interes + mora
+
+  return {
+    pagoId: p.id || '',
+    id: p.numeroPago || p.id || '',
+    fecha: p.fechaPago || p.creadoEn || '',
+    cliente: p.cliente ? `${p.cliente.nombres} ${p.cliente.apellidos}` : (p.clienteId || ''),
+    cobrador: p.cobrador ? `${p.cobrador.nombres} ${p.cobrador.apellidos}` : (p.cobradorId || ''),
+    // Quien digito el pago; distinto del cobrador cuando lo registro
+    // oficina/coordinador/supervisor en nombre de la ruta.
+    registradoPor: p.registradoPor
+      ? `${p.registradoPor.nombres} ${p.registradoPor.apellidos}`
+      : '',
+    rutaId: p.rutaId || p.ruta?.id || undefined,
+    ruta: p.ruta?.nombre || '',
+    monto,
+    capital,
+    interes,
+    mora,
+    metodo: p.metodoPago || 'Efectivo',
+    estado: (p.estado || 'completado').toLowerCase() as EstadoPago,
+    fechaOperativaRuta: p.fechaOperativaRuta || null,
+    origenGestion: p.origenGestion || null,
+  }
+}
 
 const formatFechaPago = (fechaRaw: string) => {
   const d = new Date(fechaRaw)
@@ -93,19 +129,20 @@ const getCategoriaGasto = (gasto: Gasto | null | undefined) => {
   return categoria || 'Sin categoría registrada'
 }
 
-type GrupoGastosCobrador = { cobradorId: string; cobrador: string; ruta: string; total: number; count: number; gastos: Gasto[] }
-
-function SeccionGastos({ totalGastos, grupos, totalRegistros, totalServidor, cargando, onVerGasto }: Readonly<{
+function SeccionGastos({ totalGastos, totalCobradores, totalRegistros, grupos, cargando, pagina, totalPaginas, onCambiarPagina, onVerGasto }: Readonly<{
   totalGastos: number
-  grupos: GrupoGastosCobrador[]
+  totalCobradores: number
   totalRegistros: number
-  totalServidor: number | null
+  grupos: GrupoGastosCobrador[]
   cargando: boolean
+  pagina: number
+  totalPaginas: number
+  onCambiarPagina: (pagina: number) => void
   onVerGasto: (gasto: Gasto) => void
 }>) {
   return (
     <>
-      {/* KPI Gastos */}
+      {/* KPI Gastos: todas las cifras son del conjunto filtrado completo */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Total Gastos</p>
@@ -113,27 +150,16 @@ function SeccionGastos({ totalGastos, grupos, totalRegistros, totalServidor, car
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Cobradores</p>
-          <p className="text-xl font-black text-slate-900">{grupos.length}</p>
+          <p className="text-xl font-black text-slate-900">{totalCobradores}</p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4 col-span-2 md:col-span-1">
           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Registros</p>
           <p className="text-xl font-black text-slate-900">{totalRegistros}</p>
-          {/*
-            * Si el servidor tiene mas gastos de los que se pidieron, este
-            * contador —y el «Total Gastos» de al lado— hablan solo de lo
-            * cargado. Decirlo es la diferencia entre una cifra incompleta
-            * y una cifra falsa.
-            */}
-          {(totalServidor ?? 0) > LIMITE_DE_LA_PETICION && (
-            <p className="text-[10px] font-bold text-amber-600 mt-0.5">
-              de {totalServidor} · acote por ruta para ver el resto
-            </p>
-          )}
         </div>
       </div>
 
       {/* Lista de cobradores con gastos */}
-      {cargando && (
+      {cargando && grupos.length === 0 && (
         <div className="space-y-2" aria-busy="true">
           <span className="sr-only">Cargando…</span>
           {Array.from({ length: 4 }).map((_, i) => (
@@ -149,7 +175,7 @@ function SeccionGastos({ totalGastos, grupos, totalRegistros, totalServidor, car
           <p className="text-sm font-bold text-slate-400">No hay gastos registrados</p>
         </div>
       )}
-      {!cargando && grupos.length > 0 && (
+      {grupos.length > 0 && (
         <div className="space-y-3">
           {grupos.map((c) => (
             <div
@@ -203,9 +229,9 @@ function SeccionGastos({ totalGastos, grupos, totalRegistros, totalServidor, car
                     <span className="text-xs font-black text-rose-600 shrink-0 ml-2">{formatCurrency(g.monto)}</span>
                   </div>
                 ))}
-                {c.gastos.length > 5 && (
+                {c.count > Math.min(c.gastos.length, 5) && (
                   <p className="text-[10px] text-slate-400 font-bold text-center py-1">
-                    +{c.gastos.length - 5} más...
+                    +{c.count - Math.min(c.gastos.length, 5)} más...
                   </p>
                 )}
               </div>
@@ -213,8 +239,36 @@ function SeccionGastos({ totalGastos, grupos, totalRegistros, totalServidor, car
           ))}
         </div>
       )}
+
+      {grupos.length > 0 && (
+        <PaginadorCompartido
+          pagina={pagina}
+          totalPaginas={totalPaginas}
+          onCambiar={onCambiarPagina}
+          resumen={`Mostrando ${grupos.length} de ${totalCobradores} cobradores`}
+          className="px-1"
+        />
+      )}
     </>
   )
+}
+
+/*
+ * El período se traduce a claves de día Bogotá (YYYY-MM-DD) sin tocar la
+ * zona horaria del navegador: se parte de la clave de "hoy" en Bogotá y se
+ * retrocede en UTC, que no tiene horario de verano ni cambios.
+ */
+const clavesDelPeriodo = (period: TimeFilterPeriod): { fechaInicio: string; fechaFin: string } => {
+  const fin = getBogotaDateKey(new Date())
+  const [anio, mes, dia] = fin.split('-').map(Number)
+  const atras = (dias: number) => {
+    const d = new Date(Date.UTC(anio, mes - 1, dia - dias))
+    return d.toISOString().slice(0, 10)
+  }
+  if (period === 'week') return { fechaInicio: atras(6), fechaFin: fin }
+  if (period === 'month') return { fechaInicio: `${anio}-${String(mes).padStart(2, '0')}-01`, fechaFin: fin }
+  if (period === 'year') return { fechaInicio: `${anio}-01-01`, fechaFin: fin }
+  return { fechaInicio: fin, fechaFin: fin }
 }
 
 const HistorialPagosPage = () => {
@@ -232,26 +286,54 @@ const HistorialPagosPage = () => {
   }
 
   const [busqueda, setBusqueda] = useState('')
+  /*
+   * La búsqueda viaja al servidor con debounce: el historial completo
+   * vive en la base de datos y el servidor busca en campos que la fila
+   * ni siquiera muestra (referencia, n° de préstamo, producto). Mientras
+   * el debounce no alcanza al texto, `busquedaServidor` sigue siendo el
+   * término anterior y la tabla no mezcla dos búsquedas.
+   */
+  const [busquedaServidor, setBusquedaServidor] = useState('')
+  const busquedaPeticionRef = useRef(0)
   const [paginaActual, setPaginaActual] = useState(1)
-  const [totalPagosServidor, setTotalPagosServidor] = useState<number | null>(null)
-  const [totalGastosServidor, setTotalGastosServidor] = useState<number | null>(null)
+  const [paginaGastos, setPaginaGastos] = useState(1)
 
   const [isLoading, setIsLoading] = useState(true)
+  const [consultandoPagos, setConsultandoPagos] = useState(false)
   const [pagos, setPagos] = useState<Pago[]>([])
+  const [totalPagos, setTotalPagos] = useState(0)
+  const [totalPaginasPagos, setTotalPaginasPagos] = useState(1)
   const [showDetallePago, setShowDetallePago] = useState(false)
   const [detallePagoId, setDetallePagoId] = useState<string | null>(null)
 
   // Pestañas y gastos
   const [tabGuardada, setTabGuardada] = useState<'pagos' | 'gastos' | 'revertidos'>('pagos')
   const tab = tabGuardada === 'revertidos' && !puedeReversar ? 'pagos' : tabGuardada
-  const [gastos, setGastos] = useState<Gasto[]>([])
+  const [gruposGastos, setGruposGastos] = useState<GrupoGastosCobrador[]>([])
+  const [totalCobradores, setTotalCobradores] = useState(0)
+  const [totalPaginasGastos, setTotalPaginasGastos] = useState(1)
+  const [totalesGastos, setTotalesGastos] = useState({ montoTotal: 0, registros: 0 })
   const [isLoadingGastos, setIsLoadingGastos] = useState(true)
   const [gastoDetalle, setGastoDetalle] = useState<Gasto | null>(null)
   const [filtroRutaId, setFiltroRutaId] = useState<string | null>(null)
 
+  const { fechaInicio, fechaFin } = clavesDelPeriodo(period)
+
+  const filtrosComunes = {
+    rutaId: filtroRutaId || undefined,
+    fechaInicio,
+    fechaFin,
+    search: busquedaServidor || undefined,
+  }
+
   const handleExportExcel = async () => {
     try {
-      await exportService.exportPayments('excel')
+      await exportService.exportPayments('excel', {
+        startDate: fechaInicio,
+        endDate: fechaFin,
+        rutaId: filtroRutaId || undefined,
+        search: busqueda.trim() || undefined,
+      })
       toast.success('Historial de pagos Excel descargado')
     } catch (error) {
       toast.error(mensajeDeError(error, 'Error al exportar historial de pagos'))
@@ -260,7 +342,12 @@ const HistorialPagosPage = () => {
 
   const handleExportPDF = async () => {
     try {
-      await exportService.exportPayments('pdf')
+      await exportService.exportPayments('pdf', {
+        startDate: fechaInicio,
+        endDate: fechaFin,
+        rutaId: filtroRutaId || undefined,
+        search: busqueda.trim() || undefined,
+      })
       toast.success('Historial de pagos PDF descargado')
     } catch (error) {
       toast.error(mensajeDeError(error, 'Error al exportar historial de pagos'))
@@ -269,7 +356,14 @@ const HistorialPagosPage = () => {
 
   const handleExportGastosExcel = async () => {
     try {
-      await exportService.downloadFile('accounting/gastos/export', { format: 'excel' }, 'gastos.xlsx')
+      const params: Record<string, string> = {
+        format: 'excel',
+        fechaInicio,
+        fechaFin,
+      }
+      if (filtroRutaId) params.rutaId = filtroRutaId
+      if (busqueda.trim()) params.search = busqueda.trim()
+      await exportService.downloadFile('accounting/gastos/export', params, 'gastos.xlsx')
       toast.success('Gastos Excel descargado')
     } catch (error) { toast.error(mensajeDeError(error, 'Error al exportar gastos'))
     }
@@ -277,78 +371,70 @@ const HistorialPagosPage = () => {
 
   const handleExportGastosPDF = async () => {
     try {
-      await exportService.downloadFile('accounting/gastos/export', { format: 'pdf' }, 'gastos.pdf')
+      const params: Record<string, string> = {
+        format: 'pdf',
+        fechaInicio,
+        fechaFin,
+      }
+      if (filtroRutaId) params.rutaId = filtroRutaId
+      if (busqueda.trim()) params.search = busqueda.trim()
+      await exportService.downloadFile('accounting/gastos/export', params, 'gastos.pdf')
       toast.success('Gastos PDF descargado')
     } catch (error) { toast.error(mensajeDeError(error, 'Error al exportar gastos PDF'))
     }
   }
 
-  const loadPagos = useCallback(async () => {
-      setIsLoading(true)
-      try {
-        const resp = await pagosService.obtenerPagos({
-          limit: LIMITE_DE_LA_PETICION,
-          rutaId: filtroRutaId || undefined,
-        })
-        // El total del conjunto, que llegaba y se tiraba: es lo unico que
-        // permite decir cuando lo que se ve es un tope y no todo.
-        setTotalPagosServidor(resp?.paginacion?.total ?? null)
-        const data = resp?.pagos || resp || []
-        const mapped: Pago[] = (Array.isArray(data) ? data : []).map((p: PagoParcial) => {
-          const montoTotal = Number(p?.montoTotal ?? 0)
+  // Debounce: el texto viaja al servidor 350 ms después de la última tecla.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setPaginaActual(1)
+      setPaginaGastos(1)
+      setBusquedaServidor(busqueda.trim())
+    }, 350)
+    return () => clearTimeout(t)
+  }, [busqueda])
 
-          // El desglose sale de `detalles`, una fila por cuota cubierta, porque
-          // un mismo pago puede repartirse entre varias. El modelo Pago solo
-          // guarda `montoTotal`: no tiene capital ni interes propios.
-          //
-          // Antes esto empezaba leyendo `p.montoCapital`, `p.montoInteres` y
-          // `p.montoMora`, que el backend no manda nunca, y caia a `detalles`
-          // solo si los tres daban cero. Como siempre daban cero, la rama de
-          // respaldo era la unica que se ejecutaba: las cifras salian bien, pero
-          // leyendo el codigo parecia que el pago traia su propio desglose.
-          const detalles = Array.isArray(p?.detalles) ? p.detalles : []
-          const capital = detalles.reduce((acc: number, d) => acc + Number(d?.montoCapital || 0), 0)
-          const interes = detalles.reduce((acc: number, d) => acc + Number(d?.montoInteres || 0), 0)
-          const mora = detalles.reduce((acc: number, d) => acc + Number(d?.montoInteresMora || 0), 0)
+  /*
+   * Si cambian filtros/búsqueda/período/pestaña, volvemos a la página 1
+   * para evitar páginas vacías o fuera de rango.
+   */
+  useEffect(() => {
+    setPaginaActual(1)
+    setPaginaGastos(1)
+  }, [period, filtroRutaId, tab])
 
-          const monto = montoTotal > 0 ? montoTotal : capital + interes + mora
-
-          return {
-            pagoId: p.id || '',
-            id: p.numeroPago || p.id || '',
-            fecha: p.fechaPago || p.creadoEn || '',
-            cliente: p.cliente ? `${p.cliente.nombres} ${p.cliente.apellidos}` : (p.clienteId || ''),
-            cobrador: p.cobrador ? `${p.cobrador.nombres} ${p.cobrador.apellidos}` : (p.cobradorId || ''),
-            // Quien digito el pago; distinto del cobrador cuando lo registro
-            // oficina/coordinador/supervisor en nombre de la ruta.
-            registradoPor: p.registradoPor
-              ? `${p.registradoPor.nombres} ${p.registradoPor.apellidos}`
-              : '',
-            rutaId: p.rutaId || p.ruta?.id || undefined,
-            // Antes terminaba en `|| p.ruta`: si la ruta llegaba sin `nombre`,
-            // esto metia el OBJETO en una columna de texto y la tabla mostraba
-            // "[object Object]". El backend siempre manda el nombre, asi que no
-            // llego a verse, pero bastaba con que un endpoint lo omitiera.
-            ruta: p.ruta?.nombre || '',
-            monto,
-            capital,
-            interes,
-            mora,
-            metodo: p.metodoPago || 'Efectivo',
-            estado: (p.estado || 'completado').toLowerCase() as EstadoPago,
-            fechaOperativaRuta: p.fechaOperativaRuta || null,
-            origenGestion: p.origenGestion || null,
-          }
-        })
-        setPagos(mapped)
-      } catch (err) {
-        console.error('Error cargando historial de pagos:', err)
+  const loadPagos = useCallback(async (pagina: number) => {
+    const peticion = ++busquedaPeticionRef.current
+    // Solo el esqueleto de la primera carga tapa la pantalla; al cambiar
+    // de página o de filtro los datos anteriores quedan hasta que llega
+    // la respuesta, sin parpadeo.
+    setConsultandoPagos(true)
+    try {
+      const resp = await pagosService.obtenerPagos({
+        page: pagina,
+        limit: ITEMS_POR_PAGINA,
+        ...filtrosComunes,
+      })
+      // Una respuesta vieja nunca pisa a una más reciente (cambios rápidos
+      // de búsqueda, de página o recargas por WebSocket).
+      if (peticion !== busquedaPeticionRef.current) return
+      setTotalPagos(resp?.paginacion?.total ?? 0)
+      // Si el conjunto se redujo (filtro nuevo, pago revertido) la página
+      // actual puede quedar fuera de rango: se corrige a la última válida.
+      const totalPaginas = Math.max(1, resp?.paginacion?.totalPaginas ?? 1)
+      setTotalPaginasPagos(totalPaginas)
+      if (pagina > totalPaginas) setPaginaActual(totalPaginas)
+      const data = resp?.pagos || []
+      setPagos((Array.isArray(data) ? data : []).map(mapearPago))
+    } catch (err) {
+      if (peticion !== busquedaPeticionRef.current) return
+      console.error('Error cargando historial de pagos:', err)
+      // Respaldo sin conexión solo en la vista inicial sin filtros: la
+      // cola offline no se puede paginar en el servidor.
+      if (pagina === 1 && !busquedaServidor && !filtroRutaId) {
         try {
           const db = await getOfflineDb();
           const offQueue = await db.getAll('offline-queue');
-          // `OfflineQueueItem.data` es `unknown` de verdad: en la cola conviven los
-          // cuerpos de todas las operaciones. Se lee con los conversores en vez de por
-          // un `any`.
           const pagosOffline: Pago[] = offQueue
             .filter((q) => q.type === 'pago')
             .map((q) => {
@@ -370,111 +456,74 @@ const HistorialPagosPage = () => {
                 origenGestion: texto(datos.origenGestion) || null,
               }
             });
-          if (pagosOffline.length > 0) setPagos(pagosOffline);
+          if (peticion === busquedaPeticionRef.current && pagosOffline.length > 0) setPagos(pagosOffline);
         } catch { /* ignore */ }
-      } finally {
-        setIsLoading(false)
+      } else {
+        toast.error(mensajeDeError(err, 'Error al cargar el historial de pagos'))
       }
-    }, [filtroRutaId])
+    } finally {
+      if (peticion === busquedaPeticionRef.current) {
+        setIsLoading(false)
+        setConsultandoPagos(false)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busquedaServidor, filtroRutaId, fechaInicio, fechaFin])
 
-  useEffect(() => { loadPagos() }, [loadPagos])
-
-  const loadGastos = useCallback(async () => {
+  const gastosPeticionRef = useRef(0)
+  const loadGastos = useCallback(async (pagina: number) => {
+    const peticion = ++gastosPeticionRef.current
     setIsLoadingGastos(true)
     try {
-      const resp = await getGastos({
-        limit: LIMITE_DE_LA_PETICION,
+      const resp = await getGastosPorCobrador({
+        page: pagina,
+        limit: GRUPOS_POR_PAGINA,
         rutaId: filtroRutaId || undefined,
+        fechaInicio,
+        fechaFin,
+        search: busquedaServidor || undefined,
       })
-      setGastos(resp.data || [])
-      setTotalGastosServidor(resp?.meta?.total ?? null)
+      if (peticion !== gastosPeticionRef.current) return
+      setGruposGastos(resp.data || [])
+      setTotalCobradores(resp?.meta?.total ?? 0)
+      const totalPaginas = Math.max(1, resp?.meta?.totalPages ?? 1)
+      setTotalPaginasGastos(totalPaginas)
+      if (pagina > totalPaginas) setPaginaGastos(totalPaginas)
+      setTotalesGastos(resp?.totales ?? { montoTotal: 0, registros: 0 })
     } catch {
-      setGastos([])
+      if (peticion !== gastosPeticionRef.current) return
+      setGruposGastos([])
+      setTotalCobradores(0)
+      setTotalPaginasGastos(1)
+      setTotalesGastos({ montoTotal: 0, registros: 0 })
     } finally {
-      setIsLoadingGastos(false)
+      if (peticion === gastosPeticionRef.current) setIsLoadingGastos(false)
     }
-  }, [filtroRutaId])
+  }, [busquedaServidor, filtroRutaId, fechaInicio, fechaFin])
 
-  useEffect(() => { loadGastos() }, [loadGastos])
-  useRealtimeData(['gastos_actualizados'], loadGastos)
-
-  // Si cambian filtros/búsqueda, volvemos a la página 1 para evitar páginas vacías
+  // La página de cada pestaña viaja como argumento: los efectos de abajo
+  // la disparan cuando cambia cualquiera de los filtros.
   useEffect(() => {
-    setPaginaActual(1)
-  }, [busqueda, period, filtroRutaId, tab])
+    if (tab === 'pagos') void loadPagos(paginaActual)
+    if (tab === 'gastos') void loadGastos(paginaGastos)
+  }, [tab, loadPagos, loadGastos, paginaActual, paginaGastos])
 
-  // Tiempo real: escucha nuevos pagos registrados
-  useRealtimeData(['pagos_actualizados', 'prestamos_actualizados'], loadPagos)
-  usePageFocusRefresh(loadPagos)
+  // Tiempo real: escucha nuevos pagos y gastos
+  useRealtimeData(['pagos_actualizados', 'prestamos_actualizados'], () => {
+    if (tab === 'pagos') void loadPagos(paginaActual)
+  })
+  useRealtimeData(['gastos_actualizados'], () => {
+    if (tab === 'gastos') void loadGastos(paginaGastos)
+  })
+  usePageFocusRefresh(() => {
+    if (tab === 'pagos') void loadPagos(paginaActual)
+    if (tab === 'gastos') void loadGastos(paginaGastos)
+  })
 
-  const getDateRangeForPeriod = (p: TimeFilterPeriod) => {
-    const ahora = new Date()
-    let inicio = new Date(ahora)
-
-    if (p === 'today') {
-      inicio.setHours(0, 0, 0, 0)
-    } else if (p === 'week') {
-      inicio.setDate(ahora.getDate() - 6)
-      inicio.setHours(0, 0, 0, 0)
-    } else if (p === 'month') {
-      inicio.setMonth(ahora.getMonth(), 1)
-      inicio.setHours(0, 0, 0, 0)
-    } else if (p === 'year') {
-      inicio = new Date(ahora.getFullYear(), 0, 1)
-      inicio.setHours(0, 0, 0, 0)
-    }
-
-    return { start: inicio, end: ahora }
-  }
-
-  const { start, end } = getDateRangeForPeriod(period)
-
-  // Gastos agrupados por cobrador (hooks antes de early return)
-  const gastosPorCobrador = useMemo(() => {
-    const map = new Map<string, { cobradorId: string; cobrador: string; ruta: string; total: number; count: number; gastos: Gasto[] }>()
-    for (const g of gastos) {
-      const key = g.cobradorId
-      const prev = map.get(key) || { cobradorId: g.cobradorId, cobrador: g.cobrador, ruta: g.ruta, total: 0, count: 0, gastos: [] as Gasto[] }
-      prev.total += Number(g.monto || 0)
-      prev.count += 1
-      prev.gastos.push(g)
-      map.set(key, prev)
-    }
-    return Array.from(map.values()).sort((a, b) => b.total - a.total)
-  }, [gastos])
-
-  const gastosFiltrados = useMemo(() => gastos.filter((g) => {
-    if (busqueda && !`${g.cobrador} ${g.ruta} ${g.descripcion} ${g.tipo} ${getCategoriaGasto(g)}`
-      .toLowerCase().includes(busqueda.toLowerCase())) return false
-    if (g.fecha) {
-      const f = new Date(g.fecha)
-      if (!Number.isNaN(f.getTime()) && (f < start || f > end)) return false
-    }
-    return true
-  }), [gastos, busqueda, start, end])
-
-  const gastosPorCobradorFiltrado = useMemo(() => {
-    const ids = new Set(gastosFiltrados.map(g => g.cobradorId))
-    const gastoIds = new Set(gastosFiltrados.map(g => g.id))
-    return gastosPorCobrador.filter(c => ids.has(c.cobradorId)).map(c => ({
-      ...c,
-      gastos: c.gastos.filter(g => gastoIds.has(g.id)),
-      total: c.gastos.filter(g => gastoIds.has(g.id)).reduce((s, g) => s + Number(g.monto || 0), 0),
-      count: c.gastos.filter(g => gastoIds.has(g.id)).length,
-    }))
-  }, [gastosPorCobrador, gastosFiltrados])
-
-  const totalGastos = useMemo(() => gastosFiltrados.reduce((s, g) => s + Number(g.monto || 0), 0), [gastosFiltrados])
-
-  if (isLoading) {
-    // Antes era una animacion a pantalla completa: tapaba la pantalla entera y
-    // al terminar todo aparecia de golpe. El esqueleto mantiene el sitio.
-    return (
-      <div className="p-4 sm:p-6 space-y-4">
-        <Skeleton className="h-8 w-64" />
-        <SkeletonTabla filas={8} columnas={6} />
-      </div>
-    )
+  const openDetallePago = (pagoId: string) => {
+    if (!pagoId) return
+    setDetallePagoId(pagoId)
+    setShowDetallePago(true)
   }
 
   const getEstadoChipClasses = (estado: EstadoPago) => {
@@ -496,61 +545,15 @@ const HistorialPagosPage = () => {
     )
   }
 
-  const pagosFiltrados = pagos.filter((pago) => {
-    if (pago.fecha) {
-      const fechaPago = new Date(pago.fecha)
-      if (!Number.isNaN(fechaPago.getTime())) {
-        if (fechaPago < start || fechaPago > end) return false
-      }
-    }
-
-    if (
-      busqueda &&
-      !`${pago.id} ${pago.cliente} ${pago.cobrador} ${pago.registradoPor || ''} ${pago.ruta} ${pago.fechaOperativaRuta || ''} ${esPagoRegularizado(pago) ? 'regularizado cierre pendiente' : ''}`
-        .toLowerCase()
-        .includes(busqueda.toLowerCase())
-    ) {
-      return false
-    }
-    if (filtroRutaId && pago.rutaId !== filtroRutaId) return false
-    return true
-  })
-
-  const ITEMS_PER_PAGE = 20 // Mostrar más ítems ya que es tabla densa
-  const totalPages = Math.max(1, Math.ceil(pagosFiltrados.length / ITEMS_PER_PAGE))
-
-  /*
-   * El resumen dice la verdad cuando el servidor tiene mas de lo que cabe.
-   * Sin esto, 500 de 2.000 se veia igual que 41 de 41.
-   */
-  const hayTopeDePagos = (totalPagosServidor ?? 0) > LIMITE_DE_LA_PETICION
-
-  const paginaSegura = Math.min(Math.max(1, paginaActual), totalPages)
-  const startIdx = (paginaSegura - 1) * ITEMS_PER_PAGE
-  const endIdx = startIdx + ITEMS_PER_PAGE
-  const pagosPaginados = pagosFiltrados.slice(startIdx, endIdx)
-
-  const resumenDelPaginador = hayTopeDePagos
-    ? `Mostrando ${pagosPaginados.length} · se cargaron ${pagosFiltrados.length} de ${totalPagosServidor} pagos · acote por ruta o fecha para ver el resto`
-    : `Mostrando ${pagosPaginados.length} de ${pagosFiltrados.length}`
-
-  const kpis = (() => {
-    const count = pagosFiltrados.length
-    const total = pagosFiltrados.reduce((acc, p) => acc + Number(p.monto || 0), 0)
-    const efectivo = pagosFiltrados
-      .filter((p) => String(p.metodo || '').toUpperCase() !== 'TRANSFERENCIA')
-      .reduce((acc, p) => acc + Number(p.monto || 0), 0)
-    const transferencia = pagosFiltrados
-      .filter((p) => String(p.metodo || '').toUpperCase() === 'TRANSFERENCIA')
-      .reduce((acc, p) => acc + Number(p.monto || 0), 0)
-    const promedio = count > 0 ? total / count : 0
-    return { count, total, efectivo, transferencia, promedio }
-  })()
-
-  const openDetallePago = (pagoId: string) => {
-    if (!pagoId) return
-    setDetallePagoId(pagoId)
-    setShowDetallePago(true)
+  if (isLoading) {
+    // Antes era una animacion a pantalla completa: tapaba la pantalla entera y
+    // al terminar todo aparecia de golpe. El esqueleto mantiene el sitio.
+    return (
+      <div className="p-4 sm:p-6 space-y-4">
+        <Skeleton className="h-8 w-64" />
+        <SkeletonTabla filas={8} columnas={6} />
+      </div>
+    )
   }
 
   return (
@@ -579,16 +582,16 @@ const HistorialPagosPage = () => {
           {tab !== 'revertidos' && <div className="flex items-start gap-3">
             <TimeFilter activePeriod={period} onPeriodChange={handlePeriodChange} />
             {tab === 'pagos' ? (
-              <ExportButton 
-                label="Exportar" 
-                onExportExcel={handleExportExcel} 
-                onExportPDF={handleExportPDF} 
+              <ExportButton
+                label="Exportar"
+                onExportExcel={handleExportExcel}
+                onExportPDF={handleExportPDF}
               />
             ) : (
-              <ExportButton 
-                label="Exportar" 
-                onExportExcel={handleExportGastosExcel} 
-                onExportPDF={handleExportGastosPDF} 
+              <ExportButton
+                label="Exportar"
+                onExportExcel={handleExportGastosExcel}
+                onExportPDF={handleExportGastosPDF}
               />
             )}
           </div>}
@@ -611,7 +614,7 @@ const HistorialPagosPage = () => {
           </button>
           <button
             aria-pressed={tab === 'gastos'}
-            onClick={() => { setTabGuardada('gastos'); setPaginaActual(1); }}
+            onClick={() => { setTabGuardada('gastos'); setPaginaGastos(1); }}
             className={cn(
               'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all',
               tab === 'gastos'
@@ -640,14 +643,11 @@ const HistorialPagosPage = () => {
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex flex-1 gap-3">
               <div className="relative flex-1 max-w-md">
-                <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center">
-                  <Search className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Buscar recibo, cliente, cobrador..."
-                  className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-4 py-2 text-sm font-medium text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-sm"
+                <Buscador
+                  etiqueta={tab === 'pagos' ? 'Buscar recibo, cliente, cobrador...' : 'Buscar gasto, responsable, ruta...'}
+                  valor={busqueda} cambiar={setBusqueda}
+                  buscando={busqueda.trim() !== busquedaServidor || (tab === 'pagos' ? consultandoPagos : isLoadingGastos)}
+                  opciones={tab === 'pagos' ? pagos.flatMap(p => [p.cliente, p.id, p.cobrador]) : gruposGastos.flatMap(g => [g.cobrador, ...g.gastos.map(x => x.descripcion)])}
                 />
               </div>
             </div>
@@ -686,7 +686,7 @@ const HistorialPagosPage = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {pagosPaginados.map((pago) => (
+                  {pagos.map((pago) => (
                     <tr
                       key={pago.pagoId}
                       className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
@@ -760,7 +760,7 @@ const HistorialPagosPage = () => {
                       </td>
                     </tr>
                   ))}
-                  {pagosFiltrados.length === 0 && (
+                  {totalPagos === 0 && (
                     <tr>
                       <td colSpan={9} className="px-4 py-8 text-center text-sm font-medium text-slate-500">
                         No se encontraron resultados
@@ -770,14 +770,22 @@ const HistorialPagosPage = () => {
                 </tbody>
               </table>
             </div>
-            {pagosFiltrados.length > 0 && <PaginadorCompartido pagina={paginaSegura} totalPaginas={totalPages} onCambiar={setPaginaActual} resumen={resumenDelPaginador} className="px-4 py-3" />}
+            {totalPagos > 0 && (
+              <PaginadorCompartido
+                pagina={paginaActual}
+                totalPaginas={totalPaginasPagos}
+                onCambiar={setPaginaActual}
+                resumen={`Mostrando ${pagos.length} de ${totalPagos} pagos`}
+                className="px-4 py-3"
+              />
+            )}
           </div>
           )}
 
           {/* VISTA CARDS (MOBILE ONLY) - PAGOS */}
           {tab === 'pagos' && (
           <div className="md:hidden space-y-3">
-            {pagosPaginados.map((pago) => (
+            {pagos.map((pago) => (
               <div
                 key={pago.pagoId}
                 className="bg-white border border-slate-200 rounded-xl p-4 active:scale-[0.98] transition-transform"
@@ -822,15 +830,21 @@ const HistorialPagosPage = () => {
               </div>
             ))}
 
-            {pagosFiltrados.length === 0 && (
+            {totalPagos === 0 && (
               <div className="py-8 text-center bg-white rounded-xl border border-slate-200">
                 <p className="text-sm text-slate-500 font-bold">No hay pagos para mostrar</p>
               </div>
             )}
 
-            {pagosFiltrados.length > 0 && (
+            {totalPagos > 0 && (
               <div className="mt-2 rounded-xl overflow-hidden border border-slate-200">
-                <PaginadorCompartido pagina={paginaSegura} totalPaginas={totalPages} onCambiar={setPaginaActual} resumen={resumenDelPaginador} className="px-4 py-3" />
+                <PaginadorCompartido
+                  pagina={paginaActual}
+                  totalPaginas={totalPaginasPagos}
+                  onCambiar={setPaginaActual}
+                  resumen={`Mostrando ${pagos.length} de ${totalPagos} pagos`}
+                  className="px-4 py-3"
+                />
               </div>
             )}
           </div>
@@ -839,11 +853,14 @@ const HistorialPagosPage = () => {
           {/* ==================== PESTAÑA GASTOS ==================== */}
           {tab === 'gastos' && (
             <SeccionGastos
-              totalGastos={totalGastos}
-              grupos={gastosPorCobradorFiltrado}
-              totalRegistros={gastosFiltrados.length}
-              totalServidor={totalGastosServidor}
+              totalGastos={totalesGastos.montoTotal}
+              totalCobradores={totalCobradores}
+              totalRegistros={totalesGastos.registros}
+              grupos={gruposGastos}
               cargando={isLoadingGastos}
+              pagina={paginaGastos}
+              totalPaginas={totalPaginasGastos}
+              onCambiarPagina={setPaginaGastos}
               onVerGasto={setGastoDetalle}
             />
           )}
@@ -857,9 +874,9 @@ const HistorialPagosPage = () => {
             setDetallePagoId(null)
           }}
           metadata={{ pagoId: detallePagoId || undefined }}
-          onRevertido={puedeReversar && tab === 'pagos' ? () => { void loadPagos() } : undefined}
+          onRevertido={puedeReversar && tab === 'pagos' ? () => { void loadPagos(paginaActual) } : undefined}
           puedeCorregirFecha={puedeReversar && tab === 'pagos'}
-          onCorregido={() => { void loadPagos() }}
+          onCorregido={() => { void loadPagos(paginaActual) }}
         />
 
         {/* Modal Detalle Gasto */}
