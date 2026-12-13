@@ -198,7 +198,7 @@ export default function DetalleReporteOperativoPage({
                 <div className="h-px bg-slate-50" />
                 <div className="flex justify-between items-center">
                   <span className="text-[10px] font-black text-slate-900 uppercase tracking-tighter">Liquidación Neta</span>
-                  <span className="text-lg font-black text-primary tracking-tighter">{formatCurrency(reporte.recaudado - reporte.gastosDia)}</span>
+                  <Cifra valor={Number(reporte.recaudado) - Number(reporte.gastosDia)} tamano="grande" className="font-black text-primary tracking-tighter" />
                 </div>
               </div>
             </section>

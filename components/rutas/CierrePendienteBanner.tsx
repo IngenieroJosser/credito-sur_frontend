@@ -132,7 +132,7 @@ export function CierrePendienteBanner({
               <button
                 type="button"
                 onClick={onVerDetalles}
-                className="w-full rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white transition active:scale-[0.99] hover:bg-slate-800 sm:w-auto"
+                className="w-full rounded-xl bg-accion px-3 py-2 text-xs font-bold text-white transition active:scale-[0.99] hover:bg-accion-fuerte sm:w-auto"
               >
                 Ver detalles
               </button>

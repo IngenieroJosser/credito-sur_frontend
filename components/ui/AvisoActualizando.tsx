@@ -36,7 +36,7 @@ export function AvisoActualizando({
           <button
             type="button"
             onClick={onReintentar}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-amber-800 px-3 text-xs font-bold text-white hover:bg-amber-900"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-accion px-3 text-xs font-bold text-white hover:bg-accion-fuerte"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Reintentar

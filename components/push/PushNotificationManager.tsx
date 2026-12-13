@@ -178,7 +178,7 @@ export default function PushNotificationManager() {
             className={`w-full sm:w-auto shrink-0 px-6 py-3 rounded-xl font-bold text-sm transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm ${
               isSubscribed
                 ? 'bg-slate-600 text-white hover:bg-slate-700'
-                : 'bg-blue-600 text-white hover:bg-blue-700'
+                : 'bg-accion text-white hover:bg-accion-fuerte'
             }`}
           >
             {loading ? (
@@ -206,7 +206,7 @@ export default function PushNotificationManager() {
         <button
           onClick={handleTestNotification}
           disabled={loading}
-          className="w-full px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+          className="w-full px-5 py-3 bg-accion hover:bg-accion-fuerte text-white rounded-xl font-bold text-sm transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
         >
           <span className="flex items-center justify-center gap-2">
             <Zap className="h-4 w-4" />

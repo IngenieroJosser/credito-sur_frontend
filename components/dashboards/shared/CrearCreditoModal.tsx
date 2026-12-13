@@ -28,6 +28,7 @@ import { getBogotaDateKey, toBogotaDateTimeLocalInputValue } from '@/lib/rutas-c
 import FieldLabel from '@/components/ui/FieldLabel'
 import { useAuth } from '@/hooks/useAuth'
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { Selector } from '@/components/ui/Selector'
 import { CampoFecha } from '@/components/ui/CampoFecha'
@@ -631,7 +632,7 @@ export default function CrearCreditoModal({
                           </div>
                           <span className="text-[10px] font-black text-blue-800 uppercase tracking-widest">Resumen Financiero</span>
                         </div>
-                        <span className="font-black text-blue-900 text-xl">{formatCurrency(calculoPrestamo.total)}</span>
+                        <Cifra valor={Number(calculoPrestamo.total)} tamano="grande" as="span" className="font-black text-blue-900" />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="bg-white/50 p-3 rounded-xl border border-blue-100">
@@ -898,7 +899,7 @@ export default function CrearCreditoModal({
                           </div>
                           <span className="text-[10px] font-black text-emerald-800 uppercase tracking-widest">{esContado ? 'Precio Contado' : 'A Financiar'}</span>
                         </div>
-                        <span className="font-black text-emerald-900 text-xl">{formatCurrency(esContado ? calculoCreditoArticulo.precioTotal : calculoCreditoArticulo.aFinanciar)}</span>
+                        <Cifra valor={Number(esContado ? calculoCreditoArticulo.precioTotal : calculoCreditoArticulo.aFinanciar)} tamano="grande" as="span" className="font-black text-emerald-900" />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="bg-white/50 p-3 rounded-xl border border-emerald-100">
@@ -1117,7 +1118,7 @@ export default function CrearCreditoModal({
                     (fechaPrimerCobro ? fechaPrimerCobro < fechaCreditoKey : false) ||
                     (!puedeUsarFechaAntiguaCredito && fechaPrimerCobro ? fechaPrimerCobro < hoyBogotaKey : false)
                   }
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary py-3 font-bold text-white shadow-lg shadow-primary/25 transition-all hover:bg-primary-dark active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accion py-3 font-bold text-white shadow-lg shadow-accion/25 transition-all hover:bg-accion-fuerte active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accion focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <Loader2 className="h-5 w-5 animate-spin" />

@@ -569,7 +569,7 @@ export default function ReprogramacionDetalleModal({
                     onClick={() => setActiveTab(tab.id)}
                     className={`px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-widest flex items-center gap-2 transition-colors ${
                       active
-                        ? 'bg-slate-900 text-white'
+                        ? 'bg-primary text-white'
                         : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
                     }`}
                   >
@@ -627,7 +627,7 @@ export default function ReprogramacionDetalleModal({
               <button
                 onClick={() => onApprove?.(data.id)}
                 disabled={isProcessing}
-                className="flex-[2] py-3 bg-emerald-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/20 disabled:opacity-50"
+                className="flex-[2] py-3 bg-aprobar text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-aprobar-fuerte transition-colors flex items-center justify-center gap-2 shadow-lg shadow-aprobar/20 disabled:opacity-50"
               >
                 {isProcessing
                   ? <><Loader2 className="h-4 w-4 animate-spin" /> Procesando...</>

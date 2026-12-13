@@ -65,7 +65,7 @@ export function PanelDeError({
           type="button"
           onClick={onReintentar}
           disabled={reintentando}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-bold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-accion px-5 text-sm font-bold text-white transition-colors hover:bg-accion-fuerte disabled:opacity-60"
         >
           <RefreshCw
             className={`h-4 w-4 ${reintentando ? 'animate-spin' : ''}`}

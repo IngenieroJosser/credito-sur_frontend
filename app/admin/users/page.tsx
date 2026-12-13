@@ -1227,7 +1227,7 @@ const UserManagementPage = () => {
                     className={cn(
                       "px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap",
                       filterRole === role.id
-                        ? "bg-slate-900 text-white shadow-md"
+                        ? "bg-primary text-white shadow-md"
                         : "text-slate-500 hover:text-slate-900 hover:bg-slate-200/50",
                     )}
                   >
@@ -1247,7 +1247,7 @@ const UserManagementPage = () => {
                     className={cn(
                       "px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap",
                       filterStatus === status.id
-                        ? "bg-blue-600 text-white shadow-md"
+                        ? "bg-primary text-white shadow-md"
                         : "text-slate-500 hover:text-slate-900 hover:bg-slate-200/50",
                     )}
                   >
@@ -1964,7 +1964,7 @@ const UserManagementPage = () => {
                       <button
                         onClick={handleCreateUser}
                         disabled={isCreatingUser}
-                        className="px-5 py-2.5 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-2xl shadow-lg shadow-blue-600/20 transition-all transform active:scale-95 flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-blue-600 disabled:scale-100"
+                        className="px-5 py-2.5 text-sm font-bold text-white bg-accion hover:bg-accion-fuerte rounded-2xl shadow-lg shadow-accion/20 transition-all transform active:scale-95 flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-accion disabled:scale-100"
                       >
                         {isCreatingUser ? (
                           <><svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> Creando...</>
@@ -2174,7 +2174,7 @@ const UserManagementPage = () => {
                       <button
                         onClick={handleUpdateUser}
                         disabled={isSavingUser}
-                        className="px-5 py-2.5 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-2xl shadow-lg shadow-blue-600/20 transition-all transform active:scale-95 flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-blue-600 disabled:scale-100"
+                        className="px-5 py-2.5 text-sm font-bold text-white bg-accion hover:bg-accion-fuerte rounded-2xl shadow-lg shadow-accion/20 transition-all transform active:scale-95 flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-accion disabled:scale-100"
                       >
                         {isSavingUser ? (
                           <><svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> Guardando...</>
@@ -2297,7 +2297,7 @@ const UserManagementPage = () => {
                       onClick={handleUpdatePermissions}
                       textoCargando="Guardando…"
                       icono={<Save className="h-4 w-4" />}
-                      className="px-5 py-2.5 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-2xl shadow-lg shadow-blue-600/20 transition-all transform active:scale-95 flex items-center gap-2"
+                      className="px-5 py-2.5 text-sm font-bold text-white bg-accion hover:bg-accion-fuerte rounded-2xl shadow-lg shadow-accion/20 transition-all transform active:scale-95 flex items-center gap-2"
                     >
                       <span>Guardar Cambios</span>
                     </BotonAccion>

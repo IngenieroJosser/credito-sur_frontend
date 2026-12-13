@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { RutaStatsCards } from '@/components/dashboards/shared/RutaStatsCards'
 
 jest.mock('lucide-react', () => ({
+  CircleHelp: () => <svg aria-hidden="true" />,
   DollarSign: () => <div data-testid="icon-dollar" />,
   Target: () => <div data-testid="icon-target" />,
   Receipt: () => <div data-testid="icon-receipt" />,

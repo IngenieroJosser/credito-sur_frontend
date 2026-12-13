@@ -36,7 +36,7 @@ export default function ErrorDePagina({
         <button
           type="button"
           onClick={reset}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary-dark"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accion px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accion-fuerte"
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           Intentar de nuevo

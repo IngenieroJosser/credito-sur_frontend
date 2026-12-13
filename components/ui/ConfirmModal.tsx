@@ -60,21 +60,21 @@ export default function ConfirmModal({
       bg: 'bg-amber-50',
       border: 'border-amber-200',
       iconColor: 'text-amber-600',
-      buttonBg: 'bg-amber-600 hover:bg-amber-700',
+      buttonBg: 'bg-precaucion hover:bg-precaucion-fuerte',
       defaultIcon: <AlertTriangle className="h-6 w-6" />
     },
     info: {
       bg: 'bg-blue-50',
       border: 'border-blue-200',
       iconColor: 'text-blue-600',
-      buttonBg: 'bg-blue-600 hover:bg-blue-700',
+      buttonBg: 'bg-accion hover:bg-accion-fuerte',
       defaultIcon: <Info className="h-6 w-6" />
     },
     success: {
       bg: 'bg-emerald-50',
       border: 'border-emerald-200',
       iconColor: 'text-emerald-600',
-      buttonBg: 'bg-emerald-600 hover:bg-emerald-700',
+      buttonBg: 'bg-aprobar hover:bg-aprobar-fuerte',
       defaultIcon: <CheckCircle2 className="h-6 w-6" />
     }
   }

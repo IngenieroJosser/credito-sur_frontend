@@ -167,7 +167,7 @@ const ConfiguracionSistemaPage = () => {
               <button
                 onClick={realizarRespaldoManual}
                 disabled={respaldando}
-                className="w-full py-2.5 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-all shadow-lg shadow-slate-900/20 flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full py-2.5 bg-accion text-white rounded-xl font-bold text-sm hover:bg-accion-fuerte transition-all shadow-lg shadow-accion/20 flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <Database className={`h-4 w-4 ${respaldando ? 'animate-pulse' : ''}`} />
                 {respaldando ? 'Generando respaldo…' : 'Realizar Respaldo Manual'}

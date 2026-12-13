@@ -93,10 +93,22 @@ describe('sinComentarios', () => {
     }
 
     const archivos = recorrer(raiz)
-    // Piso medido el 2026-11-17: 8 archivos tienen un `/*` dentro de una
-    // cadena. Si este numero baja a cero, el barrido dejo de mirar.
+    // La antigua página de registro de pagos ya no existe. Mantener su
+    // caso JSX y exigir que el barrido sí encuentre cada archivo vigente.
+    const registro = '<input accept="image/*" /> // soporte\nregistrarPago()'
+    expect(sinComentarios(registro).trimEnd()).toMatch(/registrarPago\(\)$/)
     const conGlob = archivos.filter((f) => /\/\*(?=["'`,])/.test(fs.readFileSync(f, 'utf8')))
-    expect(conGlob.length).toBeGreaterThanOrEqual(8)
+    expect(conGlob.map(f => path.relative(raiz, f).split(path.sep).join('/'))).toEqual(
+      expect.arrayContaining([
+        'app/supervisor/clientes/[id]/page.tsx',
+        'components/cobranza/PagoModal.tsx',
+        'components/dashboards/shared/GastoModal.tsx',
+        'components/layout/ArmazonAdmin.tsx',
+        'components/ui/FileUploader.tsx',
+        'components/ui/MediaUpload.tsx',
+        'lib/testing/sin-comentarios.ts',
+      ]),
+    )
 
     /*
      * Comprobación diferencial, sin referencia: el `/*` de una cadena no debe

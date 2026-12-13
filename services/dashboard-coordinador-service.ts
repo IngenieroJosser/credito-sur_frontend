@@ -38,6 +38,7 @@ export interface TrendData {
   label: string;
   value: number;
   target: number;
+  diaNoLaboral?: boolean;
 }
 
 export interface ApprovalItem {

@@ -794,7 +794,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             placeholder="Ej.: corregir capital mal registrado" disabled={reabriendo || guardando} />
                           <button type="button" onClick={() => void reabrirCredito()}
                             disabled={reabriendo || guardando || motivoReapertura.trim().length < 10}
-                            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45">
+                            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-precaucion px-4 text-sm font-semibold text-white hover:bg-precaucion-fuerte disabled:cursor-not-allowed disabled:opacity-45">
                             {reabriendo ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
                             Reabrir crédito
                           </button>
@@ -948,20 +948,20 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                       </div>
                       {permiteCorregirCuotas && cuotasCorregibles.length > 0 && (
                         <details open={hayCorrecciones || undefined}
-                          className="group rounded-lg border border-violet-200 bg-violet-50/60">
+                          className="group rounded-lg border border-blue-200 bg-blue-50/60">
                           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 [&::-webkit-details-marker]:hidden">
                             <span>
-                              <span className="block text-sm font-bold text-violet-950">Corregir la obligación de una cuota</span>
-                              <span className="mt-0.5 block text-xs text-violet-900">
+                              <span className="block text-sm font-bold text-blue-950">Corregir la obligación de una cuota</span>
+                              <span className="mt-0.5 block text-xs text-blue-900">
                                 {cuotasCorregibles.length === 1 ? '1 cuota corregible' : `${cuotasCorregibles.length} cuotas corregibles`}
                                 {hayCorrecciones && ' · hay correcciones sin guardar'}
                               </span>
                             </span>
                             <ChevronRight size={16} aria-hidden="true"
-                              className="shrink-0 text-violet-700 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+                              className="shrink-0 text-blue-700 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
                           </summary>
-                          <div className="space-y-3 border-t border-violet-200/70 p-3">
-                          <p className="text-xs text-violet-900">
+                          <div className="space-y-3 border-t border-blue-200/70 p-3">
+                          <p className="text-xs text-blue-900">
                             Use esto cuando el valor pactado de la cuota estaba mal registrado. Los pagos y abonos
                             recibidos se conservan; si el nuevo valor queda por debajo de lo abonado, la diferencia
                             se trata como excedente del cliente. No se puede combinar con cambios de capital, precio,
@@ -984,7 +984,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                                   parseCOPInputToNumber(correccion!.mora) !== registrado.mora)
                               return (
                                 <div key={cuotaId}
-                                  className={cn('rounded-lg border bg-white p-3', corregida ? 'border-violet-400' : 'border-slate-200')}>
+                                  className={cn('rounded-lg border bg-white p-3', corregida ? 'border-blue-400' : 'border-slate-200')}>
                                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                                     <p className="text-sm font-semibold text-slate-900">
                                       Cuota {cuota.numeroCuota ?? '—'} · vence {fechaCorta(cuota.fechaVencimientoProrroga ?? cuota.fechaVencimiento)}
@@ -1005,7 +1005,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                                           className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">{etiqueta}</label>
                                         <input id={`${titulo}-correccion-${cuotaId}-${campoCorreccion}`}
                                           className={cn('mt-0.5 min-h-10 w-full rounded-lg border px-2 py-1.5 text-sm tabular-nums',
-                                            corregida ? 'border-violet-400 bg-violet-50' : 'border-slate-300 bg-white')}
+                                            corregida ? 'border-blue-400 bg-blue-50' : 'border-slate-300 bg-white')}
                                           inputMode="numeric" disabled={guardando}
                                           value={valor(campoCorreccion)}
                                           onChange={(evento) => setCorrecciones((prev) => ({
@@ -1030,7 +1030,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                               <Selector id={`${titulo}-tratamiento-excedente`} etiqueta="Tratamiento del excedente"
                                 opciones={tratamientosExcedente} value={tratamientoExcedente}
                                 disabled={guardando} onChange={(valor) => setTratamientoExcedente(valor as TratamientoExcedente)} />
-                              <p className="mt-1 text-xs text-violet-900">
+                              <p className="mt-1 text-xs text-blue-900">
                                 {tratamientosExcedente.find((t) => t.value === tratamientoExcedente)?.ayuda}
                                 {' '}Solo se aplica si la corrección deja dinero a favor del cliente.
                               </p>
@@ -1103,8 +1103,8 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                 )}
 
                 {(plan?.correccionesCuotas?.length ?? 0) > 0 && (
-                  <section aria-label="Corrección de cuotas" className="min-w-0 overflow-hidden rounded-lg border border-violet-200 bg-white">
-                    <h3 className="border-b border-violet-100 bg-violet-50 px-4 py-3 text-sm font-bold text-violet-950">
+                  <section aria-label="Corrección de cuotas" className="min-w-0 overflow-hidden rounded-lg border border-blue-200 bg-white">
+                    <h3 className="border-b border-blue-100 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-950">
                       Corrección de la obligación (pagos conservados)
                     </h3>
                     <div className="overflow-x-auto p-3">
@@ -1121,7 +1121,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             <tr key={c.cuotaId}>
                               <th scope="row" className="p-1 font-medium">{c.numeroCuota}</th>
                               <td className="p-1 text-right">{formatoNumero(c.antes.monto)}</td>
-                              <td className="p-1 text-right font-semibold text-violet-900">{formatoNumero(c.despues.monto)}</td>
+                              <td className="p-1 text-right font-semibold text-blue-900">{formatoNumero(c.despues.monto)}</td>
                               <td className="p-1 text-right">{formatoNumero(c.despues.montoPagado)}</td>
                               <td className="p-1 text-right">{formatoNumero(Math.max(0, c.despues.monto - c.despues.montoPagado))}</td>
                             </tr>
@@ -1291,7 +1291,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
             {errorGuardar && <p role="alert" className="mb-2 text-sm text-rose-700">{errorGuardar}</p>}
             <div className="flex flex-wrap items-center justify-end gap-2">
               <button type="button" onClick={cerrar} disabled={guardando} className={boton}>Cancelar</button>
-              <button type="submit" disabled={!puedeGuardar} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-45">
+              <button type="submit" disabled={!puedeGuardar} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accion px-4 text-sm font-semibold text-white hover:bg-accion-fuerte disabled:cursor-not-allowed disabled:opacity-45">
                 {guardando ? <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
                 {guardando ? 'Guardando…' : 'Guardar cambios'}
               </button>

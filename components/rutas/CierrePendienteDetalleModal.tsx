@@ -11,6 +11,7 @@ import {
 import type { CierrePendienteDetalle, ClienteCierrePendiente } from '@/types/rutas/cierre-pendiente'
 import BotonAccion from '@/components/ui/BotonAccion'
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import type { ContextoRegularizacion } from '@/types/rutas/cierre-pendiente'
 import { clienteComoObjeto } from '@/types/obligacion-jornada'
@@ -393,9 +394,9 @@ export function CierrePendienteDetalleModal({
                     aria-pressed={isSelected}
                     onClick={() => setJornadaSeleccionada(index)}
                     className={cn(
-                      'shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2',
+                      'shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2',
                       isSelected
-                        ? 'border-slate-900 bg-slate-900 text-white'
+                        ? 'border-primary bg-primary text-white'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100',
                     )}
                   >
@@ -500,20 +501,16 @@ export function CierrePendienteDetalleModal({
                 <div className="space-y-3">
                   <p className="text-xs font-bold uppercase text-slate-400">Recaudo</p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4 min-w-0">
                       <p className="text-xs font-bold uppercase text-slate-400">Meta</p>
-                      <p className="mt-1 text-xl font-black text-slate-900">
-                        {formatCurrency(resumen.meta)}
-                      </p>
+                      <Cifra valor={Number(resumen.meta)} tamano="grande" className="mt-1 font-black text-slate-900" />
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4 min-w-0">
                       <p className="text-xs font-bold uppercase text-slate-400">
                         Recaudo operativo
                       </p>
-                      <p className="mt-1 text-xl font-black text-slate-900">
-                        {formatCurrency(resumen.recaudoOperativo ?? resumen.recaudo)}
-                      </p>
+                      <Cifra valor={Number(resumen.recaudoOperativo ?? resumen.recaudo)} tamano="grande" className="mt-1 font-black text-slate-900" />
                     </div>
 
                     {(() => {
@@ -850,7 +847,7 @@ export function CierrePendienteDetalleModal({
                                       }
                                     }}
                                     disabled={processingCliente === clienteId}
-                                    className="w-full rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                                    className="w-full rounded-xl bg-accion px-3 py-2 text-xs font-bold text-white hover:bg-accion-fuerte disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                                   >
                                     {processingCliente === clienteId ? 'Procesando...' : 'Registrar pago regularizado'}
                                   </BotonAccion>
@@ -1146,7 +1143,7 @@ export function CierrePendienteDetalleModal({
                             void handleCerrarJornada()
                           }}
                           disabled={processingCierre}
-                          className="w-full whitespace-normal rounded-xl bg-slate-900 px-4 py-2.5 text-center text-sm font-bold leading-snug text-white transition hover:bg-slate-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
+                          className="w-full whitespace-normal rounded-xl bg-accion px-4 py-2.5 text-center text-sm font-bold leading-snug text-white transition hover:bg-accion-fuerte active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
                         >
                           {processingCierre
                             ? 'Cerrando jornada...'
@@ -1209,7 +1206,7 @@ export function CierrePendienteDetalleModal({
                           void handleCerrarJornada(obs)
                         }}
                         disabled={processingCierre}
-                        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70"
+                        className="rounded-xl bg-accion px-4 py-2.5 text-sm font-bold text-white hover:bg-accion-fuerte disabled:cursor-not-allowed disabled:opacity-70"
                       >
                         {processingCierre ? 'Cerrando...' : 'Confirmar cierre'}
                       </button>

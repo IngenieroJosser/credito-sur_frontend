@@ -28,6 +28,7 @@ import { clientesService, type Cliente } from '@/services/clientes-service'
 import { alertasClientesService } from '@/services/alertas-clientes-service'
 import { Skeleton } from '@/components/ui/Skeleton'
 import Tooltip from '@/components/ui/Tooltip'
+import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { Selector } from '@/components/ui/Selector'
 import AyudaContextual from '@/components/ui/AyudaContextual'
@@ -387,17 +388,13 @@ export default function ClienteInfoModal({
 
                 {/* Resumen financiero */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-orange-50 border border-orange-100 p-4 rounded-2xl">
+                  <div className="bg-orange-50 border border-orange-100 p-4 rounded-2xl min-w-0">
                     <p className="text-[10px] text-orange-600 font-black uppercase mb-1">Saldo Pendiente<AyudaContextual ayuda="saldoPendiente" de="el saldo pendiente" tamano="pequeno" /></p>
-                    <p className="text-orange-900 font-black text-xl">
-                      {formatCurrency(visita.saldoTotal ?? 0)}
-                    </p>
+                    <Cifra valor={Number(visita.saldoTotal ?? 0)} tamano="grande" className="font-black text-orange-900" />
                   </div>
-                  <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-2xl text-right">
+                  <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-2xl min-w-0 text-right">
                     <p className="text-[10px] text-emerald-600 font-black uppercase mb-1">Recaudado Hoy</p>
-                    <p className="text-emerald-900 font-black text-xl">
-                      {formatCurrency(recaudadoHoy ?? 0)}
-                    </p>
+                    <Cifra valor={Number(recaudadoHoy ?? 0)} tamano="grande" className="font-black text-emerald-900" />
                   </div>
                 </div>
 
@@ -405,9 +402,7 @@ export default function ClienteInfoModal({
                 <div className="bg-white border border-slate-200 p-4 rounded-2xl flex justify-between items-center shadow-sm">
                   <div className="min-w-0">
                     <p className="text-[10px] text-slate-500 font-black uppercase mb-0.5">Cuota normal</p>
-                    <p className="text-slate-900 font-black text-lg">
-                      {formatCurrency(cuotaProyectada)}
-                    </p>
+                    <Cifra valor={Number(cuotaProyectada)} tamano="grande" className="font-black text-slate-900" />
                   </div>
 
                   {nextPagoFecha && (
@@ -471,11 +466,9 @@ export default function ClienteInfoModal({
 
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-rose-50 border border-rose-100 p-4 rounded-2xl">
+                  <div className="bg-rose-50 border border-rose-100 p-4 rounded-2xl min-w-0">
                     <p className="text-[10px] text-rose-600 font-black uppercase mb-1">Acumulado vencido<AyudaContextual ayuda="cuotaAcumulada" de="el acumulado vencido" tamano="pequeno" /></p>
-                    <p className="text-rose-900 font-black text-lg">
-                      {formatCurrency(acumuladoVencido)}
-                    </p>
+                    <Cifra valor={Number(acumuladoVencido)} tamano="grande" className="font-black text-rose-900" />
                   </div>
                   <div className="bg-slate-50 border border-slate-100 p-4 rounded-2xl text-right">
                     <p className="text-[10px] text-slate-500 font-black uppercase mb-1">Cuotas vencidas</p>
@@ -527,7 +520,7 @@ export default function ClienteInfoModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full rounded-2xl bg-primary py-4 text-sm font-black text-white hover:bg-primary-dark shadow-xl shadow-primary/20 transition-all uppercase tracking-widest active:scale-[0.98]"
+              className="w-full rounded-2xl bg-slate-100 py-4 text-sm font-black text-slate-700 hover:bg-slate-200 transition-all uppercase tracking-widest active:scale-[0.98]"
             >
               Cerrar
             </button>
@@ -652,7 +645,7 @@ export default function ClienteInfoModal({
                 type="button"
                 disabled={alertaSubmitting}
                 onClick={handleReportarClienteNoUbicado}
-                className="flex-1 rounded-2xl bg-amber-600 py-3 text-xs font-black uppercase tracking-widest text-white shadow-lg shadow-amber-600/20 transition hover:bg-amber-700 disabled:opacity-60"
+                className="flex-1 rounded-2xl bg-precaucion py-3 text-xs font-black uppercase tracking-widest text-white shadow-lg shadow-precaucion/20 transition hover:bg-precaucion-fuerte disabled:opacity-60"
               >
                 {alertaSubmitting ? 'Enviando...' : 'Crear alerta'}
               </button>

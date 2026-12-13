@@ -318,7 +318,7 @@ export default function MediaUpload({
                 <button
                   type="button"
                   onClick={handleRemove}
-                  className="absolute top-2 left-2 w-8 h-8 bg-rose-500 text-white rounded-full flex items-center justify-center hover:bg-rose-600 transition-all shadow-lg hover:scale-110 active:scale-95 z-20"
+                  className="absolute top-2 left-2 w-8 h-8 bg-slate-100 text-slate-700 rounded-full flex items-center justify-center hover:bg-slate-200 transition-all hover:scale-110 active:scale-95 z-20"
                   aria-label="Cerrar"
                 >
                   <X className="w-4 h-4" strokeWidth={3} />
@@ -432,7 +432,7 @@ export default function MediaUpload({
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 rounded-b-2xl flex justify-end">
               <button
                 onClick={() => setShowErrorModal(false)}
-                className="px-6 py-2.5 bg-primary text-white rounded-xl font-bold hover:bg-primary/90 transition-colors"
+                className="px-6 py-2.5 bg-slate-100 text-slate-700 rounded-xl font-bold hover:bg-slate-200 transition-colors"
               >
                 Entendido
               </button>

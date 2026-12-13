@@ -87,6 +87,13 @@ const nextConfig: NextConfig = {
 
     return [{ source: '/(.*)', headers: securityHeaders }];
   },
+  async redirects() {
+    return [
+      { source: '/pagos/registro', destination: '/pagos/historial', permanent: false },
+      { source: '/admin/pagos/registro', destination: '/admin/pagos/historial', permanent: false },
+      { source: '/coordinador/pagos/registro', destination: '/coordinador/pagos/historial', permanent: false },
+    ]
+  },
   async rewrites() {
     return [
       // Clean URLs for ADMIN/SUPER_ADMIN — strip /admin prefix

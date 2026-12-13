@@ -131,7 +131,7 @@ export default function BaseModal({ isOpen, onClose, onConfirm }: BaseModalProps
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 px-4 py-4 bg-emerald-600 text-white font-bold rounded-2xl hover:bg-emerald-700 shadow-xl shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-widest disabled:opacity-50"
+                className="flex-1 px-4 py-4 bg-accion text-white font-bold rounded-2xl hover:bg-accion-fuerte shadow-xl shadow-accion/20 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-widest disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

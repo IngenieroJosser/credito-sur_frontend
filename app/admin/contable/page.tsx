@@ -1218,7 +1218,7 @@ const ModuloContableContent = () => {
             </p>
           </div>
 
-          <div className="flex items-start gap-3">
+          <div className="flex min-w-0 flex-wrap items-start gap-3">
             <ExportButton
               label="Exportar"
               onExportExcel={handleExportExcel}
@@ -1238,7 +1238,7 @@ const ModuloContableContent = () => {
             <button
               type="button"
               onClick={() => setShowCrearCajaModal(true)}
-              className="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20 transform active:scale-95"
+              className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-2.5 text-sm font-bold text-blue-800 hover:bg-blue-100"
             >
               <Plus className="h-4 w-4" />
               Crear Caja
@@ -1247,7 +1247,7 @@ const ModuloContableContent = () => {
         </header>
 
         {/* Tarjetas de Resumen — Fila financiera + Fila operativa */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+        <section className="grid grid-cols-1 min-[390px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
 
           {/* Aviso cuando los indicadores no están disponibles o son desconocidos */}
           {(errorResumen || (!resumenCargado && isLoading === false)) && (
@@ -1274,13 +1274,13 @@ const ModuloContableContent = () => {
               setDetalleTipo('INGRESOS')
               setShowDetalleModal(true)
             }}
-            className="cursor-pointer group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm p-5 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] hover:-translate-y-0.5 transition-all"
+            className="cursor-pointer group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm min-w-0 p-3 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] hover:-translate-y-0.5 transition-all"
           >
-            <div className="flex items-center justify-between mb-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Ingresos</div>
+            <div className="flex items-center justify-between gap-1 mb-2">
+              <div className="text-[11px] font-bold uppercase text-slate-600">Total Ingresos</div>
               <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border bg-slate-50 text-slate-500 border-slate-200">Hoy</span>
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100">
+                <span className="text-[10px] font-semibold text-slate-500">Hoy</span>
+                <div className="hidden min-[1500px]:flex h-6 w-6 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100">
                   <TrendingUp className="h-3.5 w-3.5" />
                 </div>
               </div>
@@ -1288,7 +1288,9 @@ const ModuloContableContent = () => {
             <div className="min-w-0 w-full">
               <MoneyAmount
                 value={kpiValue(resumenData.ingresosHoy)}
-                amountClassName="text-[clamp(1rem,2vw,1.5rem)] font-black text-slate-900 leading-none"
+                showBadge={false}
+                showIcon={false}
+                amountClassName="text-xl font-bold text-emerald-800 leading-tight"
               />
             </div>
             {resumenData.porcentajeIngresosVsAyer != null && resumenData.porcentajeIngresosVsAyer !== 0 && resumenData.ingresosHoy > 0 && (
@@ -1315,13 +1317,13 @@ const ModuloContableContent = () => {
               setVistaEgreso('GASTOS')
               setShowDetalleModal(true)
             }}
-            className="cursor-pointer group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm p-5 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] hover:-translate-y-0.5 transition-all"
+            className="cursor-pointer group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm min-w-0 p-3 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] hover:-translate-y-0.5 transition-all"
           >
-            <div className="flex items-center justify-between mb-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Gastos</div>
+            <div className="flex items-center justify-between gap-1 mb-2">
+              <div className="text-[11px] font-bold uppercase text-slate-600">Total Gastos</div>
               <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border bg-slate-50 text-slate-500 border-slate-200">Hoy</span>
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-50 text-rose-600 border border-rose-100">
+                <span className="text-[10px] font-semibold text-slate-500">Hoy</span>
+                <div className="hidden min-[1500px]:flex h-6 w-6 items-center justify-center rounded-full bg-rose-50 text-rose-600 border border-rose-100">
                   <TrendingDown className="h-3.5 w-3.5" />
                 </div>
               </div>
@@ -1330,7 +1332,9 @@ const ModuloContableContent = () => {
               <MoneyAmount
                 value={kpiValue(resumenData.egresosHoy)}
                 meaning="expense"
-                amountClassName="text-[clamp(1rem,2vw,1.5rem)] font-black text-slate-900 leading-none"
+                showBadge={false}
+                showIcon={false}
+                amountClassName="text-xl font-bold text-rose-800 leading-tight"
               />
             </div>
             {resumenData.porcentajeEgresosVsAyer != null && resumenData.porcentajeEgresosVsAyer !== 0 && resumenData.egresosHoy > 0 && (
@@ -1356,13 +1360,13 @@ const ModuloContableContent = () => {
               setDetalleTipo('CUOTAS_INICIALES')
               setShowDetalleModal(true)
             }}
-            className="cursor-pointer group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm p-5 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] hover:-translate-y-0.5 transition-all"
+            className="cursor-pointer group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm min-w-0 p-3 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] hover:-translate-y-0.5 transition-all"
           >
-            <div className="flex items-center justify-between mb-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cuotas Iniciales</div>
+            <div className="flex items-center justify-between gap-1 mb-2">
+              <div className="text-[11px] font-bold uppercase text-slate-600">Cuotas Iniciales</div>
               <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border bg-slate-50 text-slate-500 border-slate-200">Hoy</span>
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-50 text-amber-700 border border-amber-100">
+                <span className="text-[10px] font-semibold text-slate-500">Hoy</span>
+                <div className="hidden min-[1500px]:flex h-6 w-6 items-center justify-center rounded-full bg-amber-50 text-amber-700 border border-amber-100">
                   <CreditCard className="h-3.5 w-3.5" />
                 </div>
               </div>
@@ -1370,49 +1374,53 @@ const ModuloContableContent = () => {
             <div className="min-w-0 w-full">
               <MoneyAmount
                 value={kpiValue(resumenData.cuotaInicialHoy || 0)}
-                amountClassName="text-[clamp(1rem,2vw,1.5rem)] font-black text-slate-900 leading-none"
+                showBadge={false}
+                showIcon={false}
+                amountClassName="text-xl font-bold text-slate-900 leading-tight"
               />
             </div>
-            <div className="mt-2 text-[11px] text-slate-400 font-medium">Abono a capital (no ingreso)</div>
+            <div className="mt-2 text-[11px] text-slate-600 font-medium">Capital, no ingreso</div>
           </div>
 
           {/* 4 · Capital Prestado */}
-          <div className="group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm p-5 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] transition-all">
-            <div className="flex items-center justify-between mb-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cartera Activa</div>
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 text-blue-600 border border-blue-100">
+          <div className="group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm min-w-0 p-3 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] transition-all">
+            <div className="flex items-center justify-between gap-1 mb-2">
+              <div className="text-[11px] font-bold uppercase text-slate-600">Cartera Activa</div>
+              <div className="hidden min-[1500px]:flex h-6 w-6 items-center justify-center rounded-full bg-blue-50 text-blue-600 border border-blue-100">
                 <CreditCard className="h-3.5 w-3.5" />
               </div>
             </div>
             <div className="min-w-0 w-full">
               <MoneyAmount
                 value={kpiValue(resumenData.capitalEnCalle)}
-                amountClassName="text-[clamp(1rem,2vw,1.5rem)] font-black text-slate-900 leading-none"
+                showBadge={false}
+                showIcon={false}
+                amountClassName="text-xl font-bold text-blue-900 leading-tight"
               />
             </div>
-            <div className="mt-2 text-[11px] text-slate-400 font-medium">En cartera activa</div>
+            <div className="mt-2 text-[11px] text-slate-600 font-medium">En cartera activa</div>
           </div>
 
           {/* 5 · Cajas Abiertas */}
-          <div className="group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm p-5 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] transition-all">
-            <div className="flex items-center justify-between mb-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cajas Abiertas</div>
+          <div className="group relative overflow-hidden rounded-2xl bg-white/80 backdrop-blur-sm min-w-0 p-3 border border-slate-200 shadow-[0_4px_20px_rgb(0,0,0,0.04)] transition-all">
+            <div className="flex items-center justify-between gap-1 mb-2">
+              <div className="text-[11px] font-bold uppercase text-slate-600">Cajas Abiertas</div>
               <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border bg-slate-50 text-slate-500 border-slate-200">Hoy</span>
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-violet-50 text-violet-600 border border-violet-100">
+                <span className="text-[10px] font-semibold text-slate-500">Hoy</span>
+                <div className="hidden min-[1500px]:flex h-6 w-6 items-center justify-center rounded-full bg-slate-50 text-slate-600 border border-slate-100">
                   <Briefcase className="h-3.5 w-3.5" />
                 </div>
               </div>
             </div>
-            <div className="text-[clamp(1rem,2vw,1.5rem)] font-black text-slate-900 leading-none">
+            <div className="text-xl font-black text-slate-900 leading-none">
               {cajas.filter((c) => c.estado === 'ABIERTA').length}
             </div>
-            <div className="mt-2 text-[11px] text-slate-400 font-medium">Operativas hoy</div>
+            <div className="mt-2 text-[11px] text-slate-600 font-medium">Operativas hoy</div>
           </div>
 
         </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(19rem,30%)] gap-6">
           {/* Sección Movimientos Recientes (Restaurada) */}
           <section className="space-y-8">
             <div className="rounded-2xl bg-white/80 backdrop-blur-sm border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
@@ -1425,15 +1433,15 @@ const ModuloContableContent = () => {
                 <button
                   type="button"
                   onClick={openRegistrarTransferencia}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-orange-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-orange-600 transition-all shadow-lg shadow-orange-500/20 active:scale-95"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-accion px-5 py-2.5 text-sm font-bold text-white hover:bg-accion-fuerte"
                 >
                   <ArrowRightLeft className="h-4 w-4" />
                   Movimientos
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                <div className="space-y-1.5 md:col-span-3">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4">
+                <div className="space-y-1.5">
                   <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                     Clase de movimiento
                   </div>
@@ -1452,7 +1460,7 @@ const ModuloContableContent = () => {
                   />
                 </div>
 
-                <div className="space-y-1.5 md:col-span-3">
+                <div className="space-y-1.5">
                   <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                     Origen / Fuente
                   </div>
@@ -1471,7 +1479,7 @@ const ModuloContableContent = () => {
                   />
                 </div>
 
-                <div className="space-y-1.5 md:col-span-3">
+                <div className="space-y-1.5">
                   <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                     Ruta / Caja
                   </div>
@@ -1483,7 +1491,7 @@ const ModuloContableContent = () => {
                   />
                 </div>
 
-                <div className="space-y-1.5 md:col-span-3">
+                <div className="space-y-1.5">
                   <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                     Búsqueda rápida
                   </div>
@@ -1493,7 +1501,8 @@ const ModuloContableContent = () => {
                       type="text"
                       value={busqueda}
                       onChange={(e) => setBusqueda(e.target.value)}
-                      placeholder="Buscar escribiendo..."
+                      aria-label="Buscar movimientos"
+                      placeholder="Buscar..."
                       className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-xs font-bold text-slate-700 shadow-sm outline-none transition-all placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                     />
 
@@ -1691,8 +1700,8 @@ const ModuloContableContent = () => {
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <div className="text-sm font-extrabold text-slate-900 truncate">{c.nombre}</div>
-                      <div className="mt-1 text-xs text-slate-500 font-medium">{c.responsable}</div>
+                      <div className="text-sm font-extrabold text-slate-900 break-words">{c.nombre}</div>
+                      <div className="mt-1 text-xs text-slate-600 font-medium break-words">{c.responsable}</div>
                       {c.rutaId && (
                         <Tooltip texto="Caja asociada a Ruta">
                           <div 
@@ -1872,7 +1881,7 @@ const ModuloContableContent = () => {
                     }
                     className={cn(
                       'px-4 py-3 rounded-2xl border text-sm font-bold transition-colors w-full',
-                      'bg-blue-600 text-white border-blue-600'
+                      'bg-accion text-white border-accion'
                     )}
                   >
                     Caja Principal
@@ -1943,7 +1952,7 @@ const ModuloContableContent = () => {
                   type="button"
                   onClick={handleCrearCaja}
                   disabled={creandoCaja}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-accion text-white text-sm font-bold hover:bg-accion-fuerte disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {creandoCaja && <Loader2 className="h-4 w-4 animate-spin" />}
                   {creandoCaja ? 'Creando...' : 'Crear Caja'}
@@ -2083,7 +2092,7 @@ const ModuloContableContent = () => {
                   type="button"
                   onClick={handleEditarCaja}
                   textoCargando="Guardando…"
-                  className="px-6 py-3 rounded-2xl bg-amber-600 text-white text-sm font-bold hover:bg-amber-700"
+                  className="px-6 py-3 rounded-2xl bg-accion text-white text-sm font-bold hover:bg-accion-fuerte"
                 >
                   Guardar
                 </BotonAccion>
@@ -2502,7 +2511,7 @@ const ModuloContableContent = () => {
 
                 <button
                   onClick={cerrarCaja}
-                  className="px-6 py-2 rounded-2xl bg-blue-600 text-white font-bold hover:bg-blue-700 shadow-lg shadow-blue-600/20 transition-all"
+                  className="px-6 py-2 rounded-2xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 transition-all"
                 >
                   Cerrar
                 </button>
@@ -3140,7 +3149,7 @@ const ModuloContableContent = () => {
                 <div className="p-8 border-t border-slate-100 bg-slate-50/30 flex justify-end">
                     <button 
                         onClick={() => setShowVerArqueoModal(false)}
-                        className="w-full sm:w-auto px-12 py-4 rounded-2xl bg-blue-600 text-white font-black hover:bg-blue-700 transition-all shadow-xl shadow-blue-600/30 active:scale-95 text-sm uppercase tracking-widest"
+                        className="w-full sm:w-auto px-12 py-4 rounded-2xl bg-accion text-white font-black hover:bg-accion-fuerte transition-all shadow-xl shadow-accion/30 active:scale-95 text-sm uppercase tracking-widest"
                     >
                         Confirmar Lectura
                     </button>

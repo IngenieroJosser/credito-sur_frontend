@@ -67,15 +67,6 @@ const PERMITIDOS: { archivo: string; fragmento: string; motivo: string }[] = [
       'si llega a pintarse es porque la mora es positiva: el cero de este `??` no ' +
       'se alcanza nunca.',
   },
-  {
-    archivo: 'components/cobranza/ClienteInfoModal.tsx',
-    fragmento: 'formatCurrency(visita.saldoTotal ?? 0)',
-    motivo:
-      'Aquí el cero sí es un dato: `saldoTotal <= 0` es justo lo que marca una ' +
-      'visita como pagada (lib/ruta-historial.ts). Y la visita no llega tarde —es ' +
-      'una prop que los tres sitios que abren el modal construyen con ' +
-      'ruta-historial, que siempre escribe el campo.',
-  },
 ]
 
 function archivosFuente(dir: string, acc: string[] = []): string[] {

@@ -95,7 +95,6 @@ const SIN_ENLAZAR = new Set([
   '/admin/creditos-articulos/nuevo',
   '/admin/creditos/nuevo',
   '/admin/notificaciones',
-  '/admin/pagos/registro',
   '/admin/prestamos/nuevo',
   '/admin/rutas/asignacion',
   '/admin/users/nuevo',

@@ -79,6 +79,7 @@ interface FrontendDashboardData {
     efficiency: number;
     trend: 'up' | 'down';
   }>;
+  periodoTablero: TimeFilterPeriod;
   chartData: Array<{
     label: string;
     value: number;
@@ -348,11 +349,11 @@ export default function DashboardPage() {
           },
           {
             title: 'Cobranza',
-            subtitle: 'Gestionar pagos',
+            subtitle: 'Historial de pagos',
             icon: <Wallet className="h-5 w-5" />,
             color: '#10b981',
             badge: dashboard?.metrics.delinquentAccounts || undefined,
-            href: '/pagos/registro'
+            href: '/pagos/historial'
           },
           {
             title: 'Clientes',
@@ -403,6 +404,7 @@ export default function DashboardPage() {
             label: t.label,
             value,
             target,
+            diaNoLaboral: t.diaNoLaboral,
             // `t.date` y `t.time` eran lecturas MUERTAS: el backend manda la tendencia con
             // `label`, `value` y `target` y nada mas (dashboard.service.ts:55-57). Las dos
             // valian `undefined` siempre, asi que el grafico ya se pintaba con `label`.
@@ -471,6 +473,7 @@ export default function DashboardPage() {
             quickAccess,
             recentLoans,
             topCollectors,
+            periodoTablero: requestedPeriod,
             chartData,
             userFullName: `${parsedUser.nombres} ${parsedUser.apellidos}`,
             userRole: parsedUser.rol?.replace('_', ' ') || 'Usuario'
@@ -530,7 +533,7 @@ export default function DashboardPage() {
         { title: 'Cartera en Mora', ...tarjetaDeCarteraEnMora(dashboard.metrics), change: null, icon: <AlertCircle className="h-4 w-4" />, color: '#f43f5e' },
         { title: `Gastos (${PERIOD_LABEL[period]})`, value: gastosPeriodo, subValue: `Utilidad: ${formatCurrency(utilidadPeriodo)}`, isCurrency: true, change: (period === 'today' && gastosPeriodo > 0 && resumen?.porcentajeEgresosVsAyer) ? resumen.porcentajeEgresosVsAyer : null, icon: <Banknote className="h-4 w-4" />, color: '#f59e0b' },
       ]
-      const chartData = (dashboard?.trend || []).map((t) => ({ label: t.label, value: t.value }))
+      const chartData = dashboard?.trend || []
       const topCollectors = (dashboard?.topCollectors || []).map(c => ({ name: c.name, collected: c.collected, efficiency: c.efficiency, trend: c.trend }))
       if (solicitud !== requestCounterRef.current || activePeriodRef.current !== period) return
       setState(prev => prev.dashboardData && !prev.actualizando ? ({

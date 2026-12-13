@@ -153,7 +153,7 @@ export const EstadoContableCard: React.FC = () => {
         <button
           onClick={revisar}
           disabled={cargando}
-          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-accion px-4 py-2 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-accion-fuerte disabled:opacity-50"
         >
           <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
           {estado ? 'Volver a revisar' : 'Revisar ahora'}
@@ -256,7 +256,7 @@ export const EstadoContableCard: React.FC = () => {
                     <button
                       onClick={aplicarRegularizacion}
                       disabled={regularizando}
-                      className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
+                      className="rounded-xl bg-precaucion px-4 py-2 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-precaucion-fuerte disabled:opacity-50"
                     >
                       {regularizando ? 'Aplicando…' : 'Sí, aplicar el ajuste'}
                     </button>

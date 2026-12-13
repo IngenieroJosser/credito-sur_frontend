@@ -46,7 +46,7 @@ export function TimeFilter({ activePeriod, onPeriodChange, className = '' }: Tim
             onClick={() => onPeriodChange(period.id)}
             className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
               activePeriod === period.id
-                ? 'bg-blue-600 text-white shadow-md'
+                ? 'bg-primary text-white shadow-md'
                 : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'
             }`}
           >
@@ -65,7 +65,7 @@ export function TimeFilter({ activePeriod, onPeriodChange, className = '' }: Tim
             onClick={() => onPeriodChange(period.id)}
             className={`px-4 py-2 text-xs font-bold rounded-full whitespace-nowrap transition-all ${
               activePeriod === period.id
-                ? 'bg-blue-600 text-white'
+                ? 'bg-primary text-white'
                 : 'bg-white text-slate-600 border border-slate-200'
             }`}
           >

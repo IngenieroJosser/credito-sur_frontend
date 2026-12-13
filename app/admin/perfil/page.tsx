@@ -275,7 +275,7 @@ const PerfilUsuarioPage = () => {
               `window.location.reload()`: para repetir una peticion se
               recargaba todo y se perdia la posicion.
             */}
-            <button onClick={() => void loadUserData()} className="px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-colors">
+            <button onClick={() => void loadUserData()} className="px-6 py-2.5 bg-accion text-white rounded-xl font-bold hover:bg-accion-fuerte transition-colors">
               Reintentar
             </button>
           </div>
@@ -569,7 +569,7 @@ const PerfilUsuarioPage = () => {
                 <button
                   onClick={handleChangePassword}
                   disabled={isSavingPassword || passwordSuccess}
-                  className="flex-1 px-4 py-2.5 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-all shadow-lg shadow-slate-900/20 disabled:opacity-50"
+                  className="flex-1 px-4 py-2.5 bg-accion text-white rounded-xl font-bold text-sm hover:bg-accion-fuerte transition-all shadow-lg shadow-accion/20 disabled:opacity-50"
                 >
                   {isSavingPassword ? 'Guardando...' : 'Guardar Cambios'}
                 </button>

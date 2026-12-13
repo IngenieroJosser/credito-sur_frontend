@@ -192,7 +192,7 @@ export default function EditarCajaPage({ params }: { params: Promise<{ id: strin
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-8 py-3 text-sm font-bold text-white hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20 disabled:opacity-70"
+                className="inline-flex items-center gap-2 rounded-xl bg-accion px-8 py-3 text-sm font-bold text-white hover:bg-accion-fuerte transition-all shadow-lg shadow-accion/20 disabled:opacity-70"
               >
                 {saving ? (
                   <>

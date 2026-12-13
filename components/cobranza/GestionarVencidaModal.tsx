@@ -386,10 +386,10 @@ export default function GestionarVencidaModal({ cuenta, onClose, onConfirm }: Ge
                 deshabilitado
                   ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                   : decision === 'PRORROGAR'
-                    ? 'bg-sky-700 hover:bg-sky-800'
+                    ? 'bg-accion hover:bg-accion-fuerte'
                     : decision === 'DEJAR_QUIETO'
-                      ? 'bg-amber-700 hover:bg-amber-800'
-                      : 'bg-rose-600 hover:bg-rose-700'
+                      ? 'bg-precaucion hover:bg-precaucion-fuerte'
+                      : 'bg-critica hover:bg-critica-fuerte'
               )}
             >
               {isLoading ? (

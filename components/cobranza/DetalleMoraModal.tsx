@@ -19,7 +19,9 @@ import {
 import { formatCurrency, cn } from '@/lib/utils'
 import { createPortal } from 'react-dom'
 import Tooltip from '@/components/ui/Tooltip'
-import { useModalDialog } from '@/hooks/use-modal-dialog'
+import Cifra from '@/components/ui/Cifra'
+import { useModalDialog } from '@/hooks/use-modal-dialog'
+
 import { BARRA_DE_ARRASTRE, FONDO_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 
 import AyudaContextual from '@/components/ui/AyudaContextual'
@@ -155,11 +157,11 @@ export default function DetalleMoraModal({
             </div>
             <div>
               <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Interés Mora<AyudaContextual ayuda="interesPorMora" de="el interés por mora" tamano="pequeno" /></p>
-              <p className="text-xl font-black text-rose-600">{formatCurrency(cuenta.montoMora)}</p>
+              <Cifra valor={Number(cuenta.montoMora)} tamano="grande" className="font-black text-rose-600" />
             </div>
             <div>
               <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Deuda Total</p>
-              <p className="text-xl font-black text-slate-900">{formatCurrency(cuenta.montoTotalDeuda)}</p>
+              <Cifra valor={Number(cuenta.montoTotalDeuda)} tamano="grande" className="font-black text-slate-900" />
             </div>
           </div>
 

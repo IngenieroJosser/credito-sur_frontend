@@ -22,6 +22,27 @@
 
 /* stylelint-disable-next-line at-rule-no-unknown */
 @theme inline {
+  /* Acciones con texto blanco. La selección usa el azul de marca.
+     El riesgo y las series financieras tienen su propia escala. */
+  --color-accion: #1d57c3;
+  --color-accion-fuerte: #16449b;
+  --color-aprobar: #08765a;
+  --color-aprobar-fuerte: #065d48;
+  --color-precaucion: #984509;
+  --color-precaucion-fuerte: #7c3809;
+  --color-critica: #be1745;
+  --color-critica-fuerte: #991336;
+
+  /* Solo primer plano: no oscurecer fondos ni bordes. */
+  --text-color-slate-400: #586981;
+  --text-color-slate-500: #51617a;
+  --text-color-gray-400: #606978;
+  --text-color-emerald-600: #067455;
+  --text-color-amber-600: #934800;
+  --text-color-orange-600: #b33e09;
+  --text-color-rose-600: #be1745;
+  --text-color-red-500: #bf2029;
+  --text-color-rose-500: #be1745;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-setting: var(--font-setting);
@@ -652,7 +673,7 @@ select:is(:autofill, :-webkit-autofill):focus-visible {
 */
 input::placeholder,
 textarea::placeholder {
-  color: rgb(148 163 184); /* slate-400 */
+  color: var(--color-slate-600);
   opacity: 1; /* Firefox lo baja a 0.54 por su cuenta. */
 }
 

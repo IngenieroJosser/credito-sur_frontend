@@ -13,6 +13,7 @@ type Props = {
   amountClassName?: string
   meaning?: MoneyMeaning
   showBadge?: boolean
+  showIcon?: boolean
 }
 
 export default function MoneyAmount({
@@ -22,6 +23,7 @@ export default function MoneyAmount({
   amountClassName,
   meaning = 'signed',
   showBadge = true,
+  showIcon = true,
 }: Props) {
   // `null` o `undefined` significan dato no disponible: mostrar un guión en
   // lugar de $0 para no confundir "sin datos" con "sin movimiento".
@@ -54,8 +56,7 @@ export default function MoneyAmount({
         if (textScale !== 1) setTextScale(1)
         return
       }
-      const next = Math.max(0.82, Math.min(1, available / needed))
-      if (Math.abs(next - textScale) > 0.01) setTextScale(next)
+      setTextScale(Math.min(1, (available - 1) / needed))
     }
 
     measure()
@@ -64,6 +65,7 @@ export default function MoneyAmount({
       requestAnimationFrame(measure)
     })
     ro.observe(box)
+    ro.observe(txt)
 
     return () => {
       ro.disconnect()
@@ -80,18 +82,18 @@ export default function MoneyAmount({
         badgeClassName
       )}
     >
-      {desconocido ? (
+      {showIcon && (desconocido ? (
         <Minus className="h-3.5 w-3.5 shrink-0 stroke-[3]" />
       ) : !isNeutro ? (
         isPerdida ? <TrendingDown className="h-3.5 w-3.5 shrink-0 stroke-[3]" /> : <TrendingUp className="h-3.5 w-3.5 shrink-0 stroke-[3]" />
       ) : (
         <Minus className="h-3.5 w-3.5 shrink-0 stroke-[3]" />
-      )}
+      ))}
       
       <span ref={amountBoxRef} className={cn('min-w-0 max-w-full flex-1', amountClassName)}>
         <span
           ref={amountTextRef}
-          className="tabular-nums tracking-tight whitespace-nowrap inline-block will-change-transform"
+          className="tabular-nums whitespace-nowrap inline-block"
           style={{ transform: `scale(${textScale})`, transformOrigin: 'left center' }}
         >
           {/*

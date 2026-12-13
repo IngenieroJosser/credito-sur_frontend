@@ -898,7 +898,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                 </div>
                 <button
                   onClick={() => setIsNoteModalOpen(true)}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-all duration-200 text-sm font-bold flex items-center gap-2 shadow-lg shadow-blue-600/20 active:scale-95"
+                  className="px-4 py-2 bg-accion text-white rounded-xl hover:bg-accion-fuerte transition-all duration-200 text-sm font-bold flex items-center gap-2 shadow-lg shadow-accion/20 active:scale-95"
                 >
                   <Plus className="w-4 h-4" />
                   Nuevo Comentario
@@ -1204,7 +1204,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                     setIsNoteModalOpen(false);
                     setNewNote("");
                   }}
-                  className="flex-1 py-3 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 shadow-lg shadow-blue-200"
+                  className="flex-1 py-3 bg-accion text-white rounded-xl text-sm font-bold hover:bg-accion-fuerte shadow-lg shadow-accion"
                 >
                   Guardar Nota
                 </button>

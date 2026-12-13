@@ -57,6 +57,7 @@ import { FinalizarRutaModal } from '@/components/rutas/FinalizarRutaModal'
 
 import {
   MapPin,
+  Route as RouteIcon,
   RefreshCw,
   Wallet,
   CheckCircle2,
@@ -3031,11 +3032,10 @@ const VistaCobrador = () => {
                 <button
                   onClick={() => setShowRutaProvisional(true)}
 
-                  className="px-4 min-h-[44px] sm:min-h-0 sm:py-2 bg-blue-100 text-primary border border-blue-200 hover:bg-blue-200 rounded-xl flex items-center gap-2 font-bold shadow-sm transition-colors"
+                  className="flex min-h-11 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-800 hover:bg-blue-100"
                 >
-                  <Search className="h-4 w-4" />
-
-                  <span className="hidden md:inline">Ruta Provisional</span>
+                  <RouteIcon className="h-4 w-4" aria-hidden />
+                  <span>Ruta provisional</span>
                 </button>
 
                 <button
@@ -3299,6 +3299,7 @@ const VistaCobrador = () => {
                           <button
                             type="button"
 
+                            aria-expanded={!estaColapsado}
                             onClick={() => toggleGrupo(key)}
 
                             /*
@@ -3312,12 +3313,12 @@ const VistaCobrador = () => {
                              */
                             className="w-full flex items-center gap-4 group min-h-11"
                           >
-                            <div className="h-px flex-1 bg-slate-200"></div>
 
-                            <span className="flex items-center gap-2 text-[11px] font-black text-primary uppercase tracking-[0.25em] bg-blue-50/50 px-4 py-1.5 rounded-full border border-blue-100 shadow-sm whitespace-nowrap select-none group-hover:bg-blue-100/60 transition-colors">
+
+                            <span className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm font-bold text-slate-800 group-hover:bg-blue-50">
                               {titulo}
 
-                              <span className="ml-1 bg-blue-600 text-white text-[9px] px-2 py-0.5 rounded-full">
+                              <span className="rounded-md bg-white px-2 py-0.5 text-xs font-semibold tabular-nums text-blue-800">
                                 {visitas.length}
                               </span>
 
@@ -3360,7 +3361,7 @@ const VistaCobrador = () => {
 
                                         disabled={!rutaOperable}
 
-                                        className={`inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 sm:min-h-0 sm:py-1.5 transition-all active:scale-95 text-[11px] font-bold ${!rutaOperable ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                                        className={`inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 sm:min-h-0 sm:py-1.5 transition-all active:scale-95 text-[11px] font-bold ${!rutaOperable ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed' : 'bg-accion text-white hover:bg-accion-fuerte'}`}
                                       >
                                         <DollarSign className="h-3.5 w-3.5" />
                                         Pago
@@ -3382,7 +3383,7 @@ const VistaCobrador = () => {
 
                                         disabled={!rutaOperable}
 
-                                        className={`inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 sm:min-h-0 sm:py-1.5 transition-all active:scale-95 text-[11px] font-bold ${!rutaOperable ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
+                                        className={`inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 sm:min-h-0 sm:py-1.5 transition-all active:scale-95 text-[11px] font-bold ${!rutaOperable ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed' : 'border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'}`}
                                       >
                                         <Wallet className="h-3.5 w-3.5" />
                                         Abono
@@ -3623,19 +3624,13 @@ const VistaCobrador = () => {
 
         {showRutaProvisional && (
           <RutaProvisionalModal
-            visitas={visitasCobrador.filter((v) => {
-              const pending = ['pendiente', 'en_mora'].includes(
-                String(v?.estado || '').toLowerCase(),
-              )
-              if (!pending) return false
-              return isVisitaExigibleHoy(v, hoyBogotaKey)
-            })}
+            visitas={visitasBase.map(v => ({ ...v, estado: ajustarEstadoConPago(v) }))}
 
             initialOrder={visitasOrden}
 
             onClose={() => setShowRutaProvisional(false)}
 
-            getEstadoClasses={estadoVisitaClasses}
+            hoy={hoyBogotaKey}
           />
         )}
 

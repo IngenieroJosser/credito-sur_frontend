@@ -392,7 +392,7 @@ const BackupsSistemaPage = () => {
                       type="button"
                       onClick={() => downloadArtifact(recienGenerado.id, 'dump')}
                       disabled={!hayVolcado(recienGenerado) || descargando !== null}
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-accion px-3 text-xs font-bold text-white hover:bg-accion-fuerte disabled:opacity-50"
                     >
                       {descargando === `${recienGenerado.id}:dump` ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />

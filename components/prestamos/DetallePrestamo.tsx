@@ -1028,7 +1028,7 @@ function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversa
               </label>
               <div className="flex flex-wrap justify-end gap-3">
                 <button type="button" disabled={guardando} onClick={() => onCargoChange(null)}>Cancelar</button>
-                <button type="button" className="min-h-11 rounded-lg bg-rose-700 px-3 font-semibold text-white disabled:opacity-50"
+                <button type="button" className="min-h-11 rounded-lg bg-critica px-3 font-semibold text-white disabled:opacity-50"
                   disabled={guardando || cargo.motivo.trim().length < 10}
                   onClick={() => void onReversar()}>Confirmar reversión</button>
               </div>
@@ -1074,7 +1074,7 @@ function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversa
             </button>
             <button type="button" disabled={guardando || !editandoCuota.motivo.trim()}
               onClick={() => void onGuardarCorreccion()}
-              className="rounded-xl bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
+              className="rounded-xl bg-accion px-3 py-1.5 text-sm font-semibold text-white hover:bg-accion-fuerte disabled:opacity-50">
               {guardando ? 'Guardando…' : 'Guardar corrección'}
             </button>
           </div>

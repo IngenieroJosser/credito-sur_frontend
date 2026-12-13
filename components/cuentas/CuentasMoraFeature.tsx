@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import { formatCurrency, cn } from '@/lib/utils'
 import { ExportButton } from '@/components/ui/ExportButton'
+import Cifra from '@/components/ui/Cifra'
 import FiltroRuta from '@/components/filtros/FiltroRuta'
 import ClientePortalModal from '@/components/cliente/ClientePortalModal'
 import Paginador from '@/components/ui/Paginador'
@@ -516,7 +517,7 @@ export default function CuentasMoraFeature() {
             className={cn(
               'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border transition-all',
               filtroNivel === 'TODOS'
-                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                ? 'bg-primary text-white border-primary shadow-sm'
                 : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
             )}
           >
@@ -726,15 +727,17 @@ export default function CuentasMoraFeature() {
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-slate-50 p-3 rounded-xl">
+                      <div className="bg-slate-50 p-3 rounded-xl min-w-0">
                         <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Deuda Total</p>
-                        <p className="font-black text-slate-900">{formatCurrency(cuenta.montoTotalDeuda)}</p>
+                        <Cifra valor={Number(cuenta.montoTotalDeuda)} tamano="normal" className="font-black text-slate-900" />
                       </div>
-                      <div className={cn('p-3 rounded-xl', cuenta.montoMora > 0 ? 'bg-rose-50' : 'bg-slate-50')}>
+                      <div className={cn('p-3 rounded-xl min-w-0', cuenta.montoMora > 0 ? 'bg-rose-50' : 'bg-slate-50')}>
                         <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Interes Mora</p>
-                        <p className={cn('font-black', cuenta.montoMora > 0 ? 'text-rose-600' : 'text-slate-400 text-xs')}>
-                          {cuenta.montoMora > 0 ? formatCurrency(cuenta.montoMora) : '—'}
-                        </p>
+                        {cuenta.montoMora > 0 ? (
+                          <Cifra valor={Number(cuenta.montoMora)} tamano="normal" className="font-black text-rose-600" />
+                        ) : (
+                          <p className="font-black text-slate-400 text-xs">—</p>
+                        )}
                       </div>
                     </div>
 

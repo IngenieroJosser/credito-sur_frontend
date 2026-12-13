@@ -71,6 +71,7 @@ interface FrontendDashboardData {
     efficiency: number
     trend: 'up' | 'down'
   }>
+  periodoTablero: TimeFilterPeriod
   chartData: Array<{
     label: string
     value: number
@@ -241,11 +242,11 @@ export default function CoordinadorPage() {
         },
         {
           title: 'Cobranza',
-          subtitle: 'Gestionar pagos',
+          subtitle: 'Historial de pagos',
           icon: <Wallet className="h-5 w-5" />,
           color: '#10b981',
           badge: dashboard?.metrics.delinquentAccounts || undefined,
-          href: '/coordinador/pagos/registro',
+          href: '/coordinador/pagos/historial',
         },
         {
           title: 'Rutas',
@@ -304,6 +305,7 @@ export default function CoordinadorPage() {
         label: t.label,
         value: t.value,
         target: Number(t.target || 0),
+        diaNoLaboral: t.diaNoLaboral,
       }))
 
       const topCollectors = (dashboard?.topCollectors || []).slice(0, 5).map((c) => ({
@@ -322,7 +324,8 @@ export default function CoordinadorPage() {
             quickAccess,
             recentLoans,
             topCollectors,
-            chartData,
+          periodoTablero: period,
+          chartData,
             userFullName: `${parsedUser.nombres} ${parsedUser.apellidos}`,
             userRole: 'COORDINADOR',
           },

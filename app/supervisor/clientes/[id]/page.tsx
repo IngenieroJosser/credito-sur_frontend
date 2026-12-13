@@ -707,7 +707,7 @@ export default function ClienteDetalleSupervisorPage() {
                       montoExcedeSaldo ||
                       (metodoPago === 'TRANSFERENCIA' && !comprobanteTransferencia)
                     }
-                    className="w-full bg-primary text-white font-bold py-4 rounded-xl shadow-lg shadow-primary/20 hover:bg-primary-dark active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
+                    className="w-full bg-accion text-white font-bold py-4 rounded-xl shadow-lg shadow-accion/20 hover:bg-accion-fuerte active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
                   >
                     {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : <CheckCircle className="h-5 w-5" />}
                     {isSaving ? 'Registrando...' : 'Confirmar Pago'}
@@ -969,7 +969,7 @@ export default function ClienteDetalleSupervisorPage() {
                           setIsSaving(false);
                         }
                       }}
-                      className="flex-1 bg-primary text-white font-bold py-3.5 rounded-xl shadow-lg shadow-primary/20 hover:bg-primary-dark active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                      className="flex-1 bg-accion text-white font-bold py-3.5 rounded-xl shadow-lg shadow-accion/20 hover:bg-accion-fuerte active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                     >
                       {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                       {isSaving ? 'Creando...' : 'Crear Crédito'}
@@ -1175,7 +1175,7 @@ export default function ClienteDetalleSupervisorPage() {
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 bg-primary text-white font-bold py-3.5 rounded-xl shadow-lg shadow-primary/20 hover:bg-primary-dark active:scale-[0.98] transition-all"
+                      className="flex-1 bg-accion text-white font-bold py-3.5 rounded-xl shadow-lg shadow-accion/20 hover:bg-accion-fuerte active:scale-[0.98] transition-all"
                     >
                       Guardar Cliente
                     </button>

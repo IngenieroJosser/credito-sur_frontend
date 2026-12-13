@@ -42,6 +42,7 @@ import FiltroRuta from '@/components/filtros/FiltroRuta'
 // declarado dentro del componente, así que React lo trataba como un tipo nuevo
 // en cada render y remontaba la tabla entera.
 import PaginadorCompartido from '@/components/ui/Paginador'
+import Cifra from '@/components/ui/Cifra'
 import { Skeleton, SkeletonTabla } from '@/components/ui/Skeleton'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 
@@ -146,7 +147,7 @@ function SeccionGastos({ totalGastos, totalCobradores, totalRegistros, grupos, c
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Total Gastos</p>
-          <p className="text-xl font-black text-rose-600">{formatCurrency(totalGastos)}</p>
+          <Cifra valor={Number(totalGastos)} tamano="grande" as="p" className="font-black text-rose-600" />
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Cobradores</p>

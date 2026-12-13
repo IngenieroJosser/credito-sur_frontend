@@ -295,7 +295,7 @@ export default function CierreRutaNotifModal({
           <div className="px-6 pb-6 pt-1">
             <button
               onClick={onClose}
-              className="w-full py-3.5 rounded-2xl font-black text-sm text-white bg-slate-900 hover:bg-slate-800 transition-all shadow-lg shadow-slate-900/20 active:scale-95"
+              className="w-full py-3.5 rounded-2xl font-black text-sm text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all active:scale-95"
             >
               Entendido
             </button>

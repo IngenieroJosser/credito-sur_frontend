@@ -1310,7 +1310,7 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
                       await marcarTodasComoLeidas()
                       setShowMarkAllConfirm(false)
                     }}
-                    className="w-full rounded-2xl bg-blue-600 py-4 text-sm font-bold text-white hover:bg-blue-700 shadow-xl shadow-blue-600/20 transition-all active:scale-[0.98]"
+                    className="w-full rounded-2xl bg-accion py-4 text-sm font-bold text-white hover:bg-accion-fuerte shadow-xl shadow-accion/20 transition-all active:scale-[0.98]"
                   >
                     Sí, marcar todas
                   </BotonAccion>

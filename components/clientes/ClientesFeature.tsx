@@ -1470,7 +1470,7 @@ export default function ClientesFeature({
             <button
               onClick={confirmDelete}
               disabled={isDeleting}
-              className="px-6 py-2.5 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 active:bg-rose-800 rounded-xl transition-all duration-200 shadow-lg shadow-rose-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-6 py-2.5 text-sm font-bold text-white bg-critica hover:bg-critica-fuerte active:bg-critica-fuerte rounded-xl transition-all duration-200 shadow-lg shadow-critica disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {isDeleting ? 'Archivando...' : 'Sí, archivar'}
             </button>

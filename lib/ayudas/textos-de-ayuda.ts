@@ -114,6 +114,12 @@ export const TEXTOS_DE_AYUDA = {
   recolectarDinero:
     'Registrar que el cobrador entregó en caja el dinero que recaudó en la ' +
     'calle. Hasta que se recolecta, ese dinero está con él y no en la caja.',
+  rutaProvisional:
+    'Ordena y comparte los créditos pendientes de hoy solo con personal autorizado. El orden dura hasta cerrar esta ventana y no cambia la ruta de nadie.',
+  metaDeCobros:
+    'Suma de las cuotas objetivo pendientes al cierre de cada jornada, una por crédito. Los domingos no hay meta, pero los cobros registrados sí cuentan.',
+  cambioDePeriodo:
+    'Compara el valor de la fecha seleccionada con el primer punto del período. Si se empieza en cero, se muestra la diferencia en pesos sin porcentaje.',
   baseDeLaRuta:
     'El dinero que se le entrega al cobrador al salir, para dar cambio y ' +
     'para desembolsar créditos del día. Se le descuenta al cuadrar.',

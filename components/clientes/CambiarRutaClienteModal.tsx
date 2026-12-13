@@ -69,7 +69,7 @@ export default function CambiarRutaClienteModal({ cliente, onClose, onSuccess }:
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={cerrar} disabled={guardando} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold">Cancelar</button>
         <button form={id} type="submit" disabled={!origen || !destino || cargando || guardando}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accion px-4 text-sm font-semibold text-white disabled:opacity-50">
           <ArrowRightLeft size={16} aria-hidden="true" /> {guardando ? 'Trasladando…' : 'Trasladar créditos de la ruta'}
         </button>
       </div>
