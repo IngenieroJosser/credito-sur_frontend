@@ -3,6 +3,7 @@
 import { CircleHelp } from 'lucide-react'
 import Tooltip from '@/components/ui/Tooltip'
 import { TEXTOS_DE_AYUDA, type ClaveDeAyuda } from '@/lib/ayudas/textos-de-ayuda'
+import { registrarUsoDeAyuda } from '@/lib/ayudas/uso-de-ayudas'
 import { cn } from '@/lib/utils'
 
 /**
@@ -85,6 +86,7 @@ export default function AyudaContextual({
       <button
         type="button"
         aria-label={de ? `Qué es ${de}` : 'Más información'}
+        onClick={() => registrarUsoDeAyuda(ayuda ?? 'texto')}
         className={cn(
           // `align-middle` y el margen porque casi siempre va justo detrás de
           // un rótulo, dentro del mismo párrafo.
