@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { ProgresoSubida, type AlSubir } from '@/components/ui/ProgresoSubida';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle, ChevronRight, Download, FileCheck2, FileSpreadsheet, FolderOpen, UploadCloud } from 'lucide-react';
 import type { DecisionesHistoricas, ExpedienteHistorico, RevisionHistoricaResultado, ValidacionLibroIntegral } from '@/types/importaciones-historicas';
@@ -32,31 +33,7 @@ import { useModalDialog } from '@/hooks/use-modal-dialog';
 export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => void }) {
   const [procesando, setProcesando] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
-  const [progresoConfirmacion, setProgresoConfirmacion] = useState<number | null>(null);
-  const confirmandoPrevioRef = useRef(false);
-
-  useEffect(() => {
-    if (confirmando) {
-      confirmandoPrevioRef.current = true;
-      setProgresoConfirmacion((actual) => (actual === null || actual === 100 ? 8 : actual));
-      const timer = setInterval(() => {
-        setProgresoConfirmacion((actual) => {
-          const base = actual ?? 8;
-          if (base >= 94) return 94;
-          const incremento = Math.max(1, Math.round((94 - base) * 0.12));
-          return Math.min(94, base + incremento);
-        });
-      }, 250);
-      return () => clearInterval(timer);
-    }
-
-    if (confirmandoPrevioRef.current) {
-      confirmandoPrevioRef.current = false;
-      setProgresoConfirmacion(100);
-      const resetTimer = setTimeout(() => setProgresoConfirmacion(null), 500);
-      return () => clearTimeout(resetTimer);
-    }
-  }, [confirmando]);
+  const [avance, setAvance] = useState<Parameters<AlSubir>[0] | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState<RevisionHistoricaResultado | null>(null);
   const [cargaOperativa, setCargaOperativa] = useState<{
@@ -93,11 +70,11 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
     limpiarRevision();
   };
 
-  const validarLibro = async (archivo: File) => {
+  const validarLibro = async (archivo: File, progreso: AlSubir) => {
     setError('');
     setProcesando(true);
     try {
-      const resultado = await importacionesService.validarLibroIntegral(archivo);
+      const resultado = await importacionesService.validarLibroIntegral(archivo, progreso);
       if ('operativa' in resultado) {
         setCargaOperativa({ archivo, vista: resultado.operativa });
         setRevision(null);
@@ -107,8 +84,10 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
       }
       setConfirmada(false);
       setModalAbierto(true);
+      return true;
     } catch (e) {
       setError(mensajeDeError(e, 'No se pudo leer el libro. Revisa que sea la plantilla oficial ya llena.'));
+      return false;
     } finally {
       setProcesando(false);
     }
@@ -158,9 +137,10 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
     setError('');
     setProcesando(true);
     setConfirmando(true);
+    setAvance(null);
     try {
       if (cargaOperativa?.vista.confirmable) {
-        await importacionesService.confirmarLibroOperativo(cargaOperativa.archivo);
+        await importacionesService.confirmarLibroOperativo(cargaOperativa.archivo, setAvance);
       } else if (revision && seleccion && evidencia.trim().length >= 5) {
         await importacionesService.confirmarIntegralDePrueba(
           revision.expediente.id, revision.expediente.revision, seleccion, evidencia.trim(),
@@ -304,39 +284,9 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
 
           {error && <p role="alert" className="text-sm font-medium text-rose-700">{error}</p>}
 
-          {progresoConfirmacion !== null && (
-            <div className="space-y-1.5 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="text-slate-700">
-                  {progresoConfirmacion < 20
-                    ? 'Enviando datos para confirmación…'
-                    : progresoConfirmacion < 50
-                      ? 'Registrando inventario inicial…'
-                      : progresoConfirmacion < 80
-                        ? 'Guardando clientes, créditos y cuotas…'
-                        : progresoConfirmacion < 100
-                          ? 'Finalizando transacción…'
-                          : '¡Carga confirmada!'}
-                </span>
-                <span className="tabular-nums text-teal-700">{progresoConfirmacion}%</span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label="Progreso de confirmación"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progresoConfirmacion}
-                className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
-              >
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ease-out ${
-                    progresoConfirmacion === 100 ? 'bg-emerald-500' : 'bg-teal-700'
-                  }`}
-                  style={{ width: `${progresoConfirmacion}%` }}
-                />
-              </div>
-            </div>
-          )}
+          {confirmando && (cargaOperativa
+            ? <ProgresoSubida evento={avance} procesando="Confirmando la carga…" />
+            : <p role="status">Confirmando la carga…</p>)}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
@@ -359,7 +309,7 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-teal-800 px-4 text-sm font-bold text-white disabled:opacity-50"
               >
                 {!procesando && <FileCheck2 size={16} aria-hidden="true" />}
-                {procesando ? `Confirmando… ${progresoConfirmacion ?? 0}%` : 'Confirmar carga'}
+                {procesando ? `Confirmando…` : 'Confirmar carga'}
               </button>
             </>
           )}

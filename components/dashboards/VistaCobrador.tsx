@@ -4,6 +4,7 @@ import { LeyendaDeNivelDeMora } from '@/components/dashboards/shared/LeyendaDeNi
 import { esApiError } from '@/lib/api/api'
 
 import { datosParaRegistro, estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import PantallaCarga, { CapaAccion } from '@/components/ui/PantallaCarga'
 import { logger } from '@/lib/logger'
 
@@ -1870,8 +1871,7 @@ const VistaCobrador = () => {
 
     const buscadas = filtradas.filter(
       (v) =>
-        v.cliente.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        v.direccion.toLowerCase().includes(searchQuery.toLowerCase()),
+        coincideConBusqueda([v.cliente, v.direccion], searchQuery),
     )
 
     // BUG-12 FIX: en modo historial mostrar TODAS las visitas (incluyendo pagadas) para ver
@@ -3203,8 +3203,7 @@ const VistaCobrador = () => {
 
                     const filtradas = misCreditos.filter(
                       (v) =>
-                        v.cliente.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                        v.direccion.toLowerCase().includes(searchQuery.toLowerCase()),
+                        coincideConBusqueda([v.cliente, v.direccion], searchQuery),
                     )
 
                     if (filtradas.length === 0) {

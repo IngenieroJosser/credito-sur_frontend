@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api/apiClient';
+import type { AxiosProgressEvent } from 'axios';
 import { apiRequest } from '@/lib/api/api';
 import type { CreditoHistoricoDePrueba, DecisionesHistoricas, ExpedienteHistorico, RevisionHistoricaResultado, SeleccionHistorica, SimulacionHistorica, ValidacionLibroIntegral } from '@/types/importaciones-historicas';
 import {
@@ -157,19 +158,21 @@ export const importacionesService = {
     );
   },
 
-  validarLibroIntegral(archivo: File): Promise<ValidacionLibroIntegral> {
+  validarLibroIntegral(archivo: File, onUploadProgress?: (evento: AxiosProgressEvent) => void): Promise<ValidacionLibroIntegral> {
     const datos = new FormData();
     datos.append('integral', archivo);
     return apiRequest<ValidacionLibroIntegral>('POST', '/importaciones/integral/validar', datos, {
       timeout: TIMEOUT_IMPORTACION_MS,
+      onUploadProgress,
     });
   },
 
-  async confirmarLibroOperativo(archivo: File) {
+  async confirmarLibroOperativo(archivo: File, onUploadProgress?: (evento: AxiosProgressEvent) => void) {
     const datos = new FormData();
     datos.append('integral', archivo);
     const resultado = await apiRequest('POST', '/importaciones/integral/confirmar', datos, {
       timeout: TIMEOUT_CONFIRMACION_MS,
+      onUploadProgress,
     });
     void import('@/lib/offline/syncManager').then(({ syncManager }) => {
       syncManager.downloadAll().catch(() => void 0);

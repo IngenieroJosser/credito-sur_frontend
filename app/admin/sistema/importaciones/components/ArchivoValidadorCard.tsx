@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState, ChangeEvent, DragEvent } from 'react';
+import { ProgresoSubida, type AlSubir } from '@/components/ui/ProgresoSubida';
+import React, { useRef, useState, ChangeEvent, DragEvent } from 'react';
 import { UploadCloud, CheckCircle2, FileSpreadsheet, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -9,7 +10,7 @@ interface ArchivoValidadorCardProps {
   subtitle: string;
   maxSizeMB: number;
   loading: boolean;
-  onValidate: (file: File) => void;
+  onValidate: (file: File, progreso: AlSubir) => Promise<boolean>;
   /**
    * Avisa a quien lo usa de que el archivo cambió (o se quitó, con `null`) para
    * que descarte la validación anterior. Sin esto, cambiar el archivo dejaba en
@@ -33,32 +34,9 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
 }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [progreso, setProgreso] = useState<number | null>(null);
+  const [progreso, setProgreso] = useState<Parameters<AlSubir>[0] | null>(null);
+  const [estado, setEstado] = useState<'listo' | 'subiendo' | 'subido' | 'fallido'>('listo');
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const loadingPrevioRef = useRef(false);
-
-  useEffect(() => {
-    if (loading) {
-      loadingPrevioRef.current = true;
-      setProgreso((actual) => (actual === null || actual === 100 ? 6 : actual));
-      const timer = setInterval(() => {
-        setProgreso((actual) => {
-          const base = actual ?? 6;
-          if (base >= 92) return 92;
-          const incremento = Math.max(1, Math.round((92 - base) * 0.14));
-          return Math.min(92, base + incremento);
-        });
-      }, 220);
-      return () => clearInterval(timer);
-    }
-
-    if (loadingPrevioRef.current) {
-      loadingPrevioRef.current = false;
-      setProgreso(100);
-      const resetTimer = setTimeout(() => setProgreso(null), 500);
-      return () => clearTimeout(resetTimer);
-    }
-  }, [loading]);
 
   const clearSelectedFile = () => {
     setSelectedFile(null);
@@ -85,6 +63,7 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
       return;
     }
 
+    setEstado('listo');
     setSelectedFile(file);
     onFileChange?.(file);
   };
@@ -101,6 +80,7 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
     e.preventDefault();
     e.stopPropagation();
     if (loading) return;
+    if (e.type === 'dragleave' && e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
     setIsDragging(e.type === 'dragenter' || e.type === 'dragover');
   };
 
@@ -114,12 +94,15 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
     if (file) validateAndSetFile(file);
   };
 
-  const handleValidateClick = () => {
+  const handleValidateClick = async () => {
     if (!selectedFile) {
       toast.error('Selecciona un archivo primero.');
       return;
     }
-    onValidate(selectedFile);
+    setProgreso(null);
+    setEstado('subiendo');
+    const ok = await onValidate(selectedFile, setProgreso);
+    setEstado(ok ? 'subido' : 'fallido');
   };
 
   return (
@@ -144,9 +127,9 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
           onDragOver={handleDrag}
           onDragLeave={handleDrag}
           onDrop={handleDrop}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-all ${
+          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-[border-color,background-color,scale] duration-150 motion-reduce:transition-none ${
             isDragging
-              ? 'border-blue-400 bg-blue-50 shadow-inner'
+              ? 'border-blue-500 bg-blue-50 shadow-inner motion-safe:scale-[1.015] motion-safe:[transition-delay:0ms,0ms,100ms]'
               : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-slate-50'
           } ${loading ? 'pointer-events-none opacity-70' : ''}`}
         >
@@ -160,6 +143,7 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
           <input
             type="file"
             accept=".xlsx"
+            disabled={loading}
             ref={fileInputRef}
             onChange={handleFileChange}
             className="sr-only"
@@ -167,14 +151,14 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
         </label>
 
         {selectedFile && (
-          <div className="flex items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
+          <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <div className="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-white text-emerald-600 shadow-sm">
               <FileSpreadsheet className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-slate-900">{selectedFile.name}</p>
               <p className="text-xs font-medium text-emerald-700">
-                {formatFileSize(selectedFile.size)} · listo para validar · límite {maxSizeMB} MB
+                {formatFileSize(selectedFile.size)} · límite {maxSizeMB} MB
               </p>
             </div>
             <Tooltip texto="Quitar archivo">
@@ -190,36 +174,18 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
           </div>
         )}
 
-        {progreso !== null && (
-          <div className="space-y-1.5 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span className="text-slate-700">
-                {progreso < 25
-                  ? 'Subiendo archivo…'
-                  : progreso < 70
-                    ? 'Leyendo hojas del libro…'
-                    : progreso < 100
-                      ? 'Validando registros y saldos…'
-                      : '¡Validación completada!'}
-              </span>
-              <span className="tabular-nums text-blue-700">{progreso}%</span>
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Progreso de validación"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progreso}
-              className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
-            >
-              <div
-                className={`h-full rounded-full transition-all duration-300 ease-out ${
-                  progreso === 100 ? 'bg-emerald-500' : 'bg-blue-600'
-                }`}
-                style={{ width: `${progreso}%` }}
-              />
-            </div>
-          </div>
+        {selectedFile && estado === 'subiendo' && (
+          <ProgresoSubida evento={progreso} procesando="Archivo recibido. Validando el contenido…" />
+        )}
+        {selectedFile && estado === 'subido' && (
+          <p role="status" className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
+            <CheckCircle2 className="size-5" /> Archivo subido correctamente
+          </p>
+        )}
+        {selectedFile && estado === 'fallido' && (
+          <p role="alert" className="text-sm font-medium text-rose-700">
+            No se pudo validar. Reintenta o selecciona otro archivo.
+          </p>
         )}
 
         <button 
@@ -233,7 +199,7 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
           ) : (
              <CheckCircle2 className="h-4 w-4" />
           )}
-          {loading ? `Validando… ${progreso ?? 0}%` : 'Validar archivo'}
+          {estado === 'subiendo' ? 'Validando…' : estado === 'fallido' ? 'Reintentar' : 'Validar archivo'}
         </button>
       </div>
     </section>

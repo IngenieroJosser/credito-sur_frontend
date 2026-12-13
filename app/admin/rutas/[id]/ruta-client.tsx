@@ -2,6 +2,7 @@
 
 import Tooltip from '@/components/ui/Tooltip'
 import { datosParaRegistro, estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import { Skeleton, SkeletonTablero } from '@/components/ui/Skeleton'
 
 import { logger } from '@/lib/logger'
@@ -689,8 +690,7 @@ const RutaClientLoaded = ({
 
       let filtradas = visitasCobrador.filter((v) => {
         const matchesSearch =
-          v.cliente.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          v.direccion.toLowerCase().includes(searchQuery.toLowerCase())
+          coincideConBusqueda([v.cliente, v.direccion], searchQuery)
 
         if (!matchesSearch) return false
 
@@ -856,8 +856,7 @@ const RutaClientLoaded = ({
     if (vistaRuta === 'ACTUAL' && visitasCobrador.length > 0) {
       const filtradas = visitasCobrador.filter((v) => {
         const matchesSearch =
-          v.cliente.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          v.direccion.toLowerCase().includes(searchQuery.toLowerCase())
+          coincideConBusqueda([v.cliente, v.direccion], searchQuery)
         return matchesSearch
       })
       console.table(
@@ -1534,8 +1533,7 @@ Qué visitas se ven
                 (() => {
                   const filtradas = misCreditos.filter(
                     (v) =>
-                      v.cliente.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                      v.direccion.toLowerCase().includes(searchQuery.toLowerCase()),
+                      coincideConBusqueda([v.cliente, v.direccion], searchQuery),
                   )
 
                   if (filtradas.length === 0) {

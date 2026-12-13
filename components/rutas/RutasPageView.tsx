@@ -1,6 +1,8 @@
 'use client'
 
+import Buscador from '@/components/ui/Buscador'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import type { VisitaRuta } from '@/lib/types/cobranza'
 import type { ClienteCierrePendiente } from '@/types/rutas/cierre-pendiente'
 import type { ObligacionDeJornada } from '@/types/obligacion-jornada'
@@ -593,6 +595,8 @@ export const RutasPageView = ({
   const [clienteSearch, setClienteSearch] = useState('')
   const [clienteAMover, setClienteAMover] = useState<string | null>(null)
   const [rutaDestinoId, setRutaDestinoId] = useState('')
+  // Numero de la ultima busqueda de clientes disponibles en vuelo.
+  const busquedaClientesPeticionRef = useRef(0)
   // Mapa de prestamoId -> rutaId destino para mover créditos individualmente
   const [rutaDestinoMap, setRutaDestinoMap] = useState<Record<string, string>>({})
 
@@ -608,6 +612,12 @@ export const RutasPageView = ({
       return
     }
 
+    /*
+     * El clearTimeout cancela la espera, no la peticion ya en vuelo: una
+     * busqueda anterior lenta puede llegar despues y pisar la nueva.
+     * Solo la ultima respuesta manda.
+     */
+    const peticion = ++busquedaClientesPeticionRef.current
     const searchTimer = setTimeout(async () => {
       setLoadingClientes(true)
       try {
@@ -615,6 +625,7 @@ export const RutasPageView = ({
         const results = await clientesService.obtenerTodos({
           search: clienteSearch.length >= 1 ? clienteSearch : undefined,
         })
+        if (peticion !== busquedaClientesPeticionRef.current) return
 
         setClientesDisponibles(
           results.map((c) => ({
@@ -626,9 +637,10 @@ export const RutasPageView = ({
           })),
         )
       } catch (error) {
+        if (peticion !== busquedaClientesPeticionRef.current) return
         console.error('Error buscando clientes:', error)
       } finally {
-        setLoadingClientes(false)
+        if (peticion === busquedaClientesPeticionRef.current) setLoadingClientes(false)
       }
     }, 300) // Un poco más rápido
 
@@ -927,10 +939,10 @@ export const RutasPageView = ({
         : estadoFiltro === FILTRO_PENDIENTE_ACTIVACION
           ? estaPendienteDeActivacion(ruta)
           : ruta.estado === estadoFiltro
-    const cumpleBusqueda =
-      ruta.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
-      ruta.codigo.toLowerCase().includes(busqueda.toLowerCase()) ||
-      ruta.cobrador.toLowerCase().includes(busqueda.toLowerCase())
+    const cumpleBusqueda = coincideConBusqueda(
+      [ruta.nombre, ruta.codigo, ruta.cobrador],
+      busqueda,
+    )
 
     return cumpleEstado && cumpleBusqueda
   })
@@ -1224,14 +1236,12 @@ export const RutasPageView = ({
 
           {/* Filtros y Búsqueda */}
           <div className="flex flex-col md:flex-row gap-6 bg-white/80 backdrop-blur-sm p-4 rounded-2xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-            <div className="flex-1 buscador-3d">
-              <Search className="icon h-4 w-4" />
-              <input
-                type="text"
-                placeholder="Buscar por nombre, código o cobrador..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                className="buscador-3d-input"
+            <div className="w-full min-w-0 md:flex-1 buscador-3d">
+              <Buscador relieve
+                etiqueta="Buscar por nombre, código o cobrador..."
+                valor={busqueda} cambiar={setBusqueda}
+                buscando={loading}
+                opciones={rutasList.flatMap(r => [r.nombre, r.codigo, r.cobrador])}
               />
             </div>
             <div className="flex gap-2 overflow-x-auto pb-2 md:pb-0 scrollbar-hide">
@@ -2262,20 +2272,14 @@ export const RutasPageView = ({
                                 {clientesDisponibles.filter(
                                   (c) =>
                                     !clientesRuta.some((existing) => existing.id === c.id) &&
-                                    (clienteSearch === '' ||
-                                      String(c.nombre || '')
-                                        .toLowerCase()
-                                        .includes(clienteSearch.toLowerCase())),
+                                    coincideConBusqueda([c.nombre], clienteSearch),
                                 ).length > 0 ? (
                                   <div className="divide-y divide-slate-50">
                                     {clientesDisponibles
                                       .filter(
                                         (c) =>
                                           !clientesRuta.some((existing) => existing.id === c.id) &&
-                                          (clienteSearch === '' ||
-                                            String(c.nombre || '')
-                                              .toLowerCase()
-                                              .includes(clienteSearch.toLowerCase())),
+                                          coincideConBusqueda([c.nombre], clienteSearch),
                                       )
                                       .map((cliente) => (
                                         <button

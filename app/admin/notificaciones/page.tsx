@@ -2,7 +2,8 @@
 
 
 import BarraDeFiltros from '@/components/filtros/BarraDeFiltros'
-import { mensajeDeError } from '@/lib/mensaje-de-error';
+import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras';
 // Con alias: esta pantalla ya tiene una variable local llamada `texto`.
 import { numero as numeroDeJson, objeto as objetoDeJson, texto as textoDeJson } from '@/lib/valores-de-api';
 import Paginador from '@/components/ui/Paginador'
@@ -61,7 +62,8 @@ import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
  */
 type NotificacionDeLista = Notificacion & { approvalType?: TipoAprobacion }
 
-/**
+/**
+
 
  * Mezcla los detalles editados en el modal con los que ya tenia la notificacion.
  *
@@ -389,13 +391,7 @@ export default function NotificacionesPage() {
     })
     .filter((n) => (!filterRuta || filterRuta === '' ? true : n.rutaId === filterRuta))
     .filter((n) => {
-      const q = search.trim().toLowerCase()
-      if (!q) return true
-      return (
-        n.titulo.toLowerCase().includes(q) ||
-        n.mensaje.toLowerCase().includes(q) ||
-        n.id.toLowerCase().includes(q)
-      )
+      return coincideConBusqueda([n.titulo, n.mensaje, n.id], search)
     })
     .sort((a, b) => {
       if (sortBy === 'RECENT') return new Date(b.creadoEn || 0).getTime() - new Date(a.creadoEn || 0).getTime()

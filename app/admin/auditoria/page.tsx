@@ -16,6 +16,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { SkeletonTabla } from '@/components/ui/Skeleton'
 
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import Tooltip from '@/components/ui/Tooltip'
 
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
@@ -153,11 +154,10 @@ const AuditoriaSistemaPage = () => {
   }
 
   const logsFiltrados = logs.filter((log) => {
-    const coincideTexto =
-      log.usuario.toLowerCase().includes(busqueda.toLowerCase()) ||
-      log.accion.toLowerCase().includes(busqueda.toLowerCase()) ||
-      log.frase.toLowerCase().includes(busqueda.toLowerCase()) ||
-      log.detalle.toLowerCase().includes(busqueda.toLowerCase())
+    const coincideTexto = coincideConBusqueda(
+      [log.usuario, log.accion, log.frase, log.detalle],
+      busqueda,
+    )
 
     const coincideNivel = filtroNivel === 'TODOS' || log.nivel === filtroNivel
     const coincideRuta = filtroRuta === 'Todas' || (log.rutaNombre && log.rutaNombre === filtroRuta)

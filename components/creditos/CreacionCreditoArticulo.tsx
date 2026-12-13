@@ -1,7 +1,8 @@
 'use client';
 import { formatFechaBogota } from '@/lib/format-date'
 
-import { mensajeDeError } from '@/lib/mensaje-de-error';
+import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras';
 import React, { useState, useMemo } from 'react';
 import { logger } from '@/lib/logger'
 import { useRouter, usePathname } from 'next/navigation';
@@ -167,12 +168,7 @@ export default function CreacionCreditoArticulo({
 
   const clientesFiltrados = useMemo(() => 
     listaClientes.filter(c => {
-      const nombre = (c.nombres || '').toLowerCase();
-      const apellido = (c.apellidos || '').toLowerCase();
-      const documento = (c.dni || '').toLowerCase();
-      const term = busquedaCliente.toLowerCase();
-      
-      const matchNombre = nombre.includes(term) || apellido.includes(term) || documento.includes(term);
+      const matchNombre = coincideConBusqueda([c.nombres, c.apellidos, c.dni], busquedaCliente);
       const matchRiesgo = filtroRiesgo === 'TODOS' || (c.nivelRiesgo === filtroRiesgo);
       return matchNombre && matchRiesgo;
     }), 
@@ -189,7 +185,7 @@ export default function CreacionCreditoArticulo({
 
   const productosFiltrados = useMemo(() => {
     const filtrados = listaArticulos.filter(p => {
-      const matchNombre = p.nombre.toLowerCase().includes(busquedaProducto.toLowerCase());
+      const matchNombre = coincideConBusqueda([p.nombre, p.categoria], busquedaProducto);
       const matchCategoria = filtroCategoria === 'TODAS' || p.categoria === filtroCategoria;
       return matchNombre && matchCategoria;
     });

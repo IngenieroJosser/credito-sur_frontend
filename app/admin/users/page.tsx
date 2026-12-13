@@ -1,6 +1,7 @@
 "use client";
 
-import { datosParaRegistro, estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error';
+import { datosParaRegistro, estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras';
 import Paginador from '@/components/ui/Paginador'
 import { logger } from '@/lib/logger'
 import DetalleUsuarioModal from '@/components/usuarios/DetalleUsuarioModal';
@@ -436,11 +437,10 @@ const UserManagementPage = () => {
   ];
 
   const filteredUsers = users.filter((user) => {
-    const fullName = `${user.nombres} ${user.apellidos}`.toLowerCase();
-    const matchesSearch =
-      fullName.includes(searchTerm.toLowerCase()) ||
-      (user.nombreUsuario || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.correo.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearch = coincideConBusqueda(
+      [user.nombres, user.apellidos, user.nombreUsuario, user.correo],
+      searchTerm,
+    );
     const matchesRole = filterRole === "all" || user.rol === filterRole;
     const matchesStatus =
       filterStatus === "operativos"

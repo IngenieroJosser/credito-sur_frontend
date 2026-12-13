@@ -7,6 +7,7 @@ import {
 } from '@/lib/contabilidad/estado-de-resultados'
 import { formatFechaBogota, formatHoraBogota } from '@/lib/format-date'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import { logger } from '@/lib/logger'
 import { avisoDeCifraIncompleta } from '@/lib/contable/cifras-completas'
 import { formatearImportesEnConcepto } from '@/lib/contable/importes-en-concepto'
@@ -939,10 +940,7 @@ const ModuloContableContent = () => {
 
   // Filtrado de movimientos
   const movimientosFiltrados = movimientos.filter((mov) => {
-    const textoBusqueda = busqueda.trim().toLowerCase()
-
-    const cumpleBusqueda =
-      !textoBusqueda ||
+    const cumpleBusqueda = coincideConBusqueda(
       [
         mov.numero,
         mov.concepto,
@@ -956,9 +954,9 @@ const ModuloContableContent = () => {
         mov.caja,
         mov.accountCode,
         mov.accountName,
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(textoBusqueda))
+      ],
+      busqueda,
+    )
     
     // Movimientos recientes (global) ahora muestra solo TRANSFERENCIA entre cajas.
     // Aun así dejamos el filtro para consistencia visual.

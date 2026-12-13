@@ -7,6 +7,7 @@ import {
 import { formatFechaBogota } from '@/lib/format-date'
 
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import type { CrearCreditoModalData } from '@/lib/creditos/crear-prestamo-payload'
 import { normalizeDateKey } from '@/lib/rutas-core'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -307,12 +308,8 @@ export default function PuntoDeVentaFloatingActions() {
   const ventasFiltradas = useMemo(() => {
     let result = ventasRecientes
     if (ventasSearch.trim()) {
-      const q = ventasSearch.toLowerCase()
-      result = result.filter(
-        (v) =>
-          v.cliente.toLowerCase().includes(q) ||
-          v.articulo.toLowerCase().includes(q) ||
-          v.id.toLowerCase().includes(q),
+      result = result.filter((v) =>
+        coincideConBusqueda([v.cliente, v.articulo, v.id], ventasSearch),
       )
     }
     if (ventasFechaDesde) result = result.filter((v) => normalizeDateKey(v.fecha) >= ventasFechaDesde)
@@ -330,12 +327,8 @@ export default function PuntoDeVentaFloatingActions() {
 
   const clientesFiltrados = useMemo(() => {
     if (!clientesSearch.trim()) return clientes
-    const q = clientesSearch.toLowerCase()
-    return clientes.filter(
-      (c) =>
-        c.nombres.toLowerCase().includes(q) ||
-        c.apellidos.toLowerCase().includes(q) ||
-        c.dni.toLowerCase().includes(q),
+    return clientes.filter((c) =>
+      coincideConBusqueda([c.nombres, c.apellidos, c.dni], clientesSearch),
     )
   }, [clientes, clientesSearch])
 

@@ -1,6 +1,7 @@
 'use client'
 
 
+import Buscador from '@/components/ui/Buscador'
 import { SkeletonTablero } from '@/components/ui/Skeleton'
 import BarraDeFiltros from '@/components/filtros/BarraDeFiltros'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
@@ -10,10 +11,10 @@ import {
   riesgoClienteLabel,
 } from '@/lib/display-labels'
 import Paginador from '@/components/ui/Paginador'
-import { Suspense, useState, useEffect, useCallback } from 'react'
+import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { AlertCircle, Armchair, Calendar, ChevronLeft, ChevronRight, CreditCard, Eye, Filter, MapPin, Package, Plus, Search, ShoppingBag, Smartphone, TrendingUp, Tv } from 'lucide-react'
+import { AlertCircle, Armchair, Calendar, ChevronLeft, ChevronRight, CreditCard, Eye, Filter, MapPin, Package, Plus, ShoppingBag, Smartphone, TrendingUp, Tv } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { prestamosService } from '@/services/prestamos-service'
 import CrearCreditoModal from '@/components/dashboards/shared/CrearCreditoModal'
@@ -44,6 +45,8 @@ type CreditoArticuloRow = {
   detalleId: string
   cliente: string
   clienteId: string
+  numeroPrestamo: string
+  clienteDni: string
   producto: string
   tipoProducto: string
   montoTotal: number
@@ -83,6 +86,7 @@ function ListadoCreditosArticulos() {
   const [riesgoFiltro, setRiesgoFiltro] = useState('todos')
   const [creditos, setCreditos] = useState<CreditoArticuloRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [buscando, setBuscando] = useState(false)
   const [showCrearCreditoModal, setShowCrearCreditoModal] = useState(false)
   const [creditoDetalleId, setCreditoDetalleId] = useState<string | null>(null)
   const detalleId = creditoDetalleId ?? creditoEnURL
@@ -112,10 +116,38 @@ function ListadoCreditosArticulos() {
 
   const [totalCreditosServidor, setTotalCreditosServidor] = useState<number | null>(null)
 
+  // La búsqueda viaja al servidor (multi-palabra) con debounce, para no
+  // limitarla a los registros que caben en la petición ni pedir en cada tecla.
+  const [busquedaServidor, setBusquedaServidor] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setBusquedaServidor(searchTerm.trim()), 350)
+    return () => clearTimeout(t)
+  }, [searchTerm])
+
+  /*
+   * Dos guardias para que buscar no rompa la pantalla:
+   *
+   * - `peticionRef` numera cada consulta: si dos peticiones quedan en vuelo
+   *   (dos teclas dentro del debounce, o una recarga en tiempo real), la
+   *   respuesta vieja no puede pisar la nueva.
+   * - `hayDatosRef` distingue la primera carga de un refresco: solo la
+   *   primera muestra el esqueleto. Al buscar se conservan los resultados
+   *   anteriores y el foco del input hasta que llega la respuesta.
+   */
+  const peticionRef = useRef(0)
+  const hayDatosRef = useRef(false)
+
   const loadData = useCallback(async () => {
-    setIsLoading(true)
+    const peticion = ++peticionRef.current
+    if (!hayDatosRef.current) setIsLoading(true)
+    setBuscando(true)
     try {
-      const response = await prestamosService.obtenerPrestamos({ tipo: 'ARTICULO', limit: CREDITOS_POR_PETICION })
+      const response = await prestamosService.obtenerPrestamos({
+        tipo: 'ARTICULO',
+        limit: CREDITOS_POR_PETICION,
+        search: busquedaServidor || undefined,
+      })
+      if (peticion !== peticionRef.current) return
       setTotalCreditosServidor(response?.paginacion?.total ?? null)
       const prestamos = (response?.prestamos || []).map((p: PrestamoDelListadoParcial, index: number) => {
         const detalleId = String(p.id || p.prestamoId || '')
@@ -127,6 +159,8 @@ function ListadoCreditosArticulos() {
         detalleId,
         cliente: p.cliente || '',
         clienteId: p.clienteId || '',
+        numeroPrestamo: p.numeroPrestamo || '',
+        clienteDni: p.clienteDni || '',
         producto: p.producto || p.tipoPrestamo || '',
         montoTotal: p.montoTotal || 0,
         montoPagado: p.montoPagado || 0,
@@ -163,13 +197,18 @@ function ListadoCreditosArticulos() {
         p.detalleId && p.tipoProducto !== 'efectivo'
       )
       setCreditos(creditosArticulos)
+      hayDatosRef.current = true
     } catch (err) {
+      if (peticion !== peticionRef.current) return
       console.error('Error cargando créditos de artículos:', err)
       setCreditos([])
     } finally {
-      setIsLoading(false)
+      if (peticion === peticionRef.current) {
+        setIsLoading(false)
+        setBuscando(false)
+      }
     }
-  }, [])
+  }, [busquedaServidor])
 
   useEffect(() => { loadData() }, [loadData])
 
@@ -233,14 +272,18 @@ function ListadoCreditosArticulos() {
     setPaginaActual(1)
   }, [searchTerm, rutaFiltro, estadoFiltro, riesgoFiltro])
 
+  /*
+   * El texto NO se vuelve a filtrar aquí: `busquedaServidor` ya lo resolvió
+   * el backend sobre más campos de los que la fila muestra (teléfono,
+   * código, marca, artículo histórico). Un `coincideConBusqueda` local con
+   * menos campos descartaría resultados válidos del servidor — el mismo
+   * bug que tenía el listado de clientes.
+   */
   const filteredCreditos = creditos.filter(credito => {
-    const matchesSearch = credito.cliente.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         credito.producto.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         credito.id.toLowerCase().includes(searchTerm.toLowerCase())
     const matchesEstado = estadoFiltro === 'todos' || credito.estado === estadoFiltro
     const matchesRiesgo = riesgoFiltro === 'todos' || credito.riesgo === riesgoFiltro
     const matchesRuta = rutaFiltro === 'todas' || credito.ruta === rutaFiltro
-    return matchesSearch && matchesEstado && matchesRiesgo && matchesRuta
+    return matchesEstado && matchesRiesgo && matchesRuta
   })
 
   // Lógica de paginación
@@ -364,13 +407,11 @@ function ListadoCreditosArticulos() {
           className="animate-in fade-in slide-in-from-bottom-4 duration-700 delay-200"
           buscador={
             <div className="buscador-3d">
-              <Search className="icon h-4 w-4" />
-              <input
-                type="text"
-                placeholder="Buscar por cliente, artículo o ID..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="buscador-3d-input"
+              <Buscador relieve
+                etiqueta="Buscar por cliente, artículo o ID..."
+                valor={searchTerm} cambiar={setSearchTerm}
+                buscando={buscando || searchTerm.trim() !== busquedaServidor}
+                opciones={creditos.flatMap(c => [c.cliente, c.numeroPrestamo, c.producto])}
               />
             </div>
           }

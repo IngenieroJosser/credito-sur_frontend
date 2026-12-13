@@ -15,6 +15,7 @@ import type {
 import { esApiError } from '@/lib/api/api'
 
 import { datosParaRegistro, estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import PantallaCarga from '@/components/ui/PantallaCarga'
 import { logger } from '@/lib/logger'
 
@@ -1296,8 +1297,7 @@ const SupervisorCobroView = ({ rutaId }: { rutaId?: string }) => {
   const visitasCobrador = useMemo(() => {
 
     const searched = (visitasBase || []).filter(v =>
-      v.cliente.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      v.direccion.toLowerCase().includes(searchQuery.toLowerCase())
+      coincideConBusqueda([v.cliente, v.direccion], searchQuery)
     )
 
 
@@ -2458,8 +2458,7 @@ Qué visitas se ven
 
 
                         const filtradas = misCreditos.filter((v) =>
-                          v.cliente.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          v.direccion.toLowerCase().includes(searchQuery.toLowerCase())
+                          coincideConBusqueda([v.cliente, v.direccion], searchQuery)
                         )
 
 

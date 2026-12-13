@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import { getBogotaDateKey, getBogotaRangeByPeriod, normalizeDateKey } from '@/lib/rutas-core'
 import { prestamosService } from '@/services/prestamos-service'
 import { etiquetaMetodoVenta, nombreArticuloDeVenta, salesService, type VentaDeContado } from '@/services/sales-service'
@@ -607,13 +608,11 @@ export default function SeguimientoPuntoVenta() {
   const ventasFiltradas = useMemo(() => {
     let result = ventas
     if (search.trim()) {
-      const q = search.toLowerCase()
-      result = result.filter(
-        (v) =>
-          v.cliente.toLowerCase().includes(q) ||
-          v.articulo.toLowerCase().includes(q) ||
-          (v.clienteDni || '').includes(q) ||
-          (v.clienteTelefono || '').includes(q),
+      result = result.filter((v) =>
+        coincideConBusqueda(
+          [v.cliente, v.articulo, v.clienteDni, v.clienteTelefono],
+          search,
+        ),
       )
     }
     if (filtroEstado !== 'TODOS') {
