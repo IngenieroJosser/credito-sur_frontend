@@ -122,16 +122,12 @@ export const PANTALLAS_ESTATICAS = [
   '/test',
 ] as const
 
-/** Las 45 pantallas que piden un id en la URL. Se resuelven con datos reales. */
+/** Las 34 pantallas que piden un id en la URL. Se resuelven con datos reales. */
 export const PANTALLAS_DINAMICAS = [
   '/admin/articulos/[id]',
   '/admin/articulos/[id]/editar',
   '/admin/clientes/[id]',
   '/admin/clientes/[id]/editar',
-  '/admin/contable/cajas/[id]',
-  '/admin/contable/cajas/[id]/editar',
-  '/admin/contable/historial/[id]',
-  '/admin/contable/movimientos/[id]',
   '/admin/creditos-articulos/[id]',
   '/admin/creditos-articulos/[id]/editar',
   '/admin/cuentas-mora/[id]',
@@ -143,13 +139,6 @@ export const PANTALLAS_DINAMICAS = [
   '/admin/rutas/[id]',
   '/admin/users/[id]',
   '/admin/users/[id]/editar',
-  '/contable/cajas/[id]',
-  '/contable/cajas/[id]/editar',
-  '/contable/historial/[id]',
-  '/contable/movimientos/[id]',
-  '/contador/contable/cajas/[id]',
-  '/contador/contable/historial/[id]',
-  '/contador/contable/movimientos/[id]',
   '/contador/cuentas-vencidas/[id]',
   '/contador/reportes/financieros/detalle/[id]',
   '/coordinador/clientes/[id]',
