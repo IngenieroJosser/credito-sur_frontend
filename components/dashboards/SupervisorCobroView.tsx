@@ -2214,6 +2214,7 @@ const handleRegistrarPago = useCallback(async (
 
 
                   <button 
+                    aria-label="Mi ruta"
 
                     onClick={() => {
 
@@ -2250,6 +2251,7 @@ const handleRegistrarPago = useCallback(async (
                   </button>
 
                   <button 
+                    aria-label="Historial"
 
                     onClick={() => {
 
@@ -2280,6 +2282,7 @@ const handleRegistrarPago = useCallback(async (
 
 
                   <button
+                    aria-label="Mis clientes"
 
                     onClick={() => {
 

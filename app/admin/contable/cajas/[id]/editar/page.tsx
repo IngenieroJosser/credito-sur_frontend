@@ -122,8 +122,9 @@ export default function EditarCajaPage({ params }: { params: Promise<{ id: strin
               </div>
 
               <div className="space-y-2">
-                <label className="block text-sm font-bold text-slate-700">Nombre de la Caja<span className="ml-1 text-red-500" aria-label="obligatorio">*</span></label>
+                <label htmlFor="caja-nombre" className="block text-sm font-bold text-slate-700">Nombre de la Caja<span className="ml-1 text-red-500" aria-label="obligatorio">*</span></label>
                 <input
+                  id="caja-nombre"
                   type="text"
                   value={formData.nombre}
                   onChange={(e) => setFormData({...formData, nombre: e.target.value})}
@@ -156,10 +157,11 @@ export default function EditarCajaPage({ params }: { params: Promise<{ id: strin
               </div>
 
               <div className="space-y-2">
-                <label className="block text-sm font-bold text-slate-700">Saldo actual</label>
+                <label htmlFor="caja-saldo" className="block text-sm font-bold text-slate-700">Saldo actual</label>
                 <div className="relative">
                   <span className="absolute left-4 top-3 text-slate-400 font-bold">$</span>
                   <input
+                    id="caja-saldo"
                     type="text"
                     value={formData.montoBase}
                     readOnly
@@ -171,8 +173,9 @@ export default function EditarCajaPage({ params }: { params: Promise<{ id: strin
               </div>
 
               <div className="lg:col-span-2 space-y-2">
-                <label className="block text-sm font-bold text-slate-700">Descripción</label>
+                <label htmlFor="caja-descripcion" className="block text-sm font-bold text-slate-700">Descripción</label>
                 <textarea
+                  id="caja-descripcion"
                   value={formData.descripcion}
                   onChange={(e) => setFormData({...formData, descripcion: e.target.value})}
                   rows={3}

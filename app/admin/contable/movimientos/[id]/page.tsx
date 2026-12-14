@@ -95,7 +95,7 @@ export default function DetalleMovimientoPage({ params }: { params: Promise<{ id
       <div className="relative z-10 w-full max-w-7xl mx-auto p-4 md:p-6 space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Link
+            <Link aria-label="Volver a gestión contable"
               href="/contable"
               className="p-2 -ml-2 text-slate-400 hover:text-slate-900 transition-colors"
             >

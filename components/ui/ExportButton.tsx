@@ -131,6 +131,7 @@ export const ExportButton = ({
         type="button"
         disabled={!hasExportAction || generando !== null}
         aria-busy={generando !== null}
+        aria-expanded={isOpen}
         onClick={toggle}
         className={cn(
           "flex items-center space-x-1 sm:space-x-2 px-3 sm:px-6 py-2.5 sm:py-3 bg-white hover:bg-slate-50 text-slate-700 rounded-xl shadow-sm border border-slate-200 hover:border-primary/30 transition-all font-medium group",
@@ -144,7 +145,7 @@ export const ExportButton = ({
         ) : (
           <Download className="h-4 w-4 text-slate-400 group-hover:text-primary transition-colors" />
         )}
-        <span className="hidden sm:inline">
+        <span className="sr-only sm:not-sr-only">
           {generando ? `Generando ${generando === 'excel' ? 'Excel' : 'PDF'}…` : label}
         </span>
         {generando ? null : (

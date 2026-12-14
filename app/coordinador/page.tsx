@@ -206,7 +206,11 @@ export default function CoordinadorPage() {
         },
         {
           title: 'Eficiencia de Cobro',
-          value: dashboard ? `${dashboard.metrics.efficiency}%` : '0%',
+          value: dashboard
+            ? Number.isFinite(dashboard.metrics.efficiency)
+              ? `${dashboard.metrics.efficiency}%`
+              : '—'
+            : '0%',
           subValue: `${stats?.pagados || 0} pagados de ${stats?.total || 0}`,
           isCurrency: false,
           change: null,

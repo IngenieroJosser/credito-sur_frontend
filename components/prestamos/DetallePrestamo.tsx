@@ -657,7 +657,7 @@ function TarjetaFechaProgramada({ etiqueta, ayuda, de, fecha }: Readonly<{
           <Clock className="w-4 h-4" />
         </div>
         <div>
-          <span className="text-[10px] font-black text-blue-600/70 uppercase tracking-widest block">
+          <span className="text-[10px] font-black text-blue-700 uppercase tracking-widest block">
             {etiqueta}
             {ayuda && de && <AyudaContextual ayuda={ayuda} de={de} tamano="pequeno" />}
           </span>
@@ -746,7 +746,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
           {/* Abonado */}
           <div className="bg-emerald-50/50 p-5 rounded-2xl border border-emerald-100 shadow-sm flex flex-col justify-between h-28">
              <div className="flex justify-between items-start">
-               <span className="text-[10px] font-black text-emerald-600/70 uppercase tracking-widest inline-flex items-center gap-1">
+               <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest inline-flex items-center gap-1">
                  Abonado a la Fecha
                  <AyudaContextual ayuda="abonadoALaFecha" de="lo abonado a la fecha" tamano="pequeno" />
                </span>
@@ -774,7 +774,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
 
           {/* Interés Total */}
           <div className="bg-amber-50/50 p-5 rounded-2xl border border-amber-100 shadow-sm flex flex-col justify-between h-28">
-             <span className="text-[10px] font-black text-amber-600/70 uppercase tracking-widest inline-flex items-center gap-1">
+             <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest inline-flex items-center gap-1">
                Interés Total
                <AyudaContextual ayuda="interesTotal" de="el interés total" tamano="pequeno" />
              </span>
@@ -793,7 +793,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
 
           {/* Capital Pagado */}
           <div className="bg-blue-50/50 p-5 rounded-2xl border border-blue-100 shadow-sm flex flex-col justify-between h-28">
-             <span className="text-[10px] font-black text-blue-600/70 uppercase tracking-widest inline-flex items-center gap-1">
+             <span className="text-[10px] font-black text-blue-700 uppercase tracking-widest inline-flex items-center gap-1">
                Capital Pagado
                <AyudaContextual ayuda="capitalPagado" de="el capital pagado" tamano="pequeno" />
              </span>
@@ -806,7 +806,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
 
           {/* Interés Pagado */}
           <div className="bg-violet-50/50 p-5 rounded-2xl border border-violet-100 shadow-sm flex flex-col justify-between h-28">
-             <span className="text-[10px] font-black text-violet-600/70 uppercase tracking-widest inline-flex items-center gap-1">
+             <span className="text-[10px] font-black text-violet-700 uppercase tracking-widest inline-flex items-center gap-1">
                Interés Pagado
                <AyudaContextual ayuda="interesPagado" de="el interés pagado" tamano="pequeno" />
              </span>

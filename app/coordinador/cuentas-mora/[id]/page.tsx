@@ -101,7 +101,7 @@ export default function DetalleCuentaMoraPage({
         <div className="px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <Link 
+              <Link aria-label="Volver a cuentas en mora"
                 href="/cuentas-mora" 
                 className="shrink-0 p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-500 hover:text-slate-900"
               >

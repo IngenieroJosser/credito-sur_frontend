@@ -4,7 +4,7 @@ import BarraDeFiltros from '@/components/filtros/BarraDeFiltros'
 import React, { useEffect, useState, useCallback } from 'react'
 import { useMemo } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
-import { Shield, Search, Clock, User, AlertCircle, Calendar, Eye, X, Laptop } from 'lucide-react'
+import { Shield, Search, Clock, User, AlertCircle, Calendar, Eye, Laptop } from 'lucide-react'
 import Paginador from '@/components/ui/Paginador'
 import { auditoriaService, type RegistroAuditoria } from '@/services/auditoria-service'
 import { routesService, type Route } from '@/services/routes-service'
@@ -16,7 +16,8 @@ import { usePermission } from '@/hooks/usePermission'
 import { SkeletonTabla } from '@/components/ui/Skeleton'
 
 import { mensajeDeError } from '@/lib/mensaje-de-error'
-import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
+import { Modal } from '@/components/ui/Modal'
+import CambiosCliente from '@/components/auditoria/CambiosCliente'
 import Tooltip from '@/components/ui/Tooltip'
 
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
@@ -27,6 +28,9 @@ const AuditoriaSistemaPage = () => {
     [can, canForPath],
   )
   const [busqueda, setBusqueda] = useState('')
+  const [termino, setTermino] = useState('')
+  const solicitud = React.useRef(0)
+  const cargado = React.useRef(false)
   const [filtroNivel, setFiltroNivel] = useState<
     'TODOS' | 'INFORMATIVO' | 'ADVERTENCIA' | 'CRITICO'
   >('TODOS')
@@ -57,7 +61,6 @@ const AuditoriaSistemaPage = () => {
     fecha: string
     ip: string
     nivel: 'INFORMATIVO' | 'ADVERTENCIA' | 'CRITICO'
-    rutaNombre?: string
     /** El registro completo, para el modal de detalle (valores anterior/posterior). */
     registro: RegistroAuditoria
   }
@@ -69,16 +72,36 @@ const AuditoriaSistemaPage = () => {
     return 'INFORMATIVO'
   }
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setTermino(busqueda.trim())
+      setPagina(1)
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [busqueda])
+
+  useEffect(() => {
+    if (!permitido) return
+    let activo = true
+    routesService.getAll({ limit: 1000 }).then(res => {
+      if (activo) setRutas(res.data ?? [])
+    }).catch(e => {
+      if (activo) toast.error(mensajeDeError(e, 'No se pudieron cargar las rutas'))
+    })
+    return () => { activo = false }
+  }, [permitido])
+
   const cargarDatos = useCallback(async () => {
+    if (!permitido) return
+    const peticion = ++solicitud.current
     try {
       setLoading(true)
       setError(null)
-      const [registrosResp, rutasResp] = await Promise.all([
-        auditoriaService.obtenerRegistrosPaginados(pagina, LIMITE),
-        routesService.getAll({ limit: 1000 }),
-      ])
-      const rutasList = rutasResp?.data || []
-      setRutas(rutasList)
+      const registrosResp = await auditoriaService.obtenerRegistrosPaginados(pagina, LIMITE, {
+        search: termino, nivel: filtroNivel, rutaId: filtroRuta,
+      })
+      if (peticion !== solicitud.current) return
+      cargado.current = true
       const registros = registrosResp.registros ?? registrosResp
       const total = registrosResp.total ?? registros.length
       const totPag = registrosResp.totalPaginas ?? 1
@@ -87,8 +110,6 @@ const AuditoriaSistemaPage = () => {
       // El indicador "Eventos hoy" lo calcula el backend sobre todo el
       // historial con el día operativo Bogotá; la página visible no basta.
       setEventosHoy(registrosResp.totalHoy ?? 0)
-      const rutaMap = new Map<string, string>()
-      rutasList.forEach((r: Route) => rutaMap.set(r.id, r.nombre))
       const items: LogItem[] = registros.map((r: RegistroAuditoria) => ({
         id: r.id,
         // Sin usuario ni usuarioId el evento es del sistema (mora, procesos
@@ -96,7 +117,7 @@ const AuditoriaSistemaPage = () => {
         usuario: r.usuario
           ? `${r.usuario.nombres} ${r.usuario.apellidos}`
           : r.usuarioId || 'Sistema',
-        rol: r.usuario?.rol || (r.usuarioId ? 'DESCONOCIDO' : 'SISTEMA'),
+        rol: r.rolUsuario || r.usuario?.rol || (r.usuarioId ? 'DESCONOCIDO' : 'SISTEMA'),
         frase: r.frase || r.accion.replace(/_/g, ' '),
         accion: r.accion,
         modulo: r.entidad,
@@ -109,16 +130,19 @@ const AuditoriaSistemaPage = () => {
         fecha: r.creadoEn,
         ip: r.direccionIP || '',
         nivel: deriveNivel(r.accion),
-        rutaNombre: r.entidad?.toLowerCase() === 'ruta' ? rutaMap.get(r.entidadId || '') || '' : '',
         registro: r,
       }))
       setLogs(items)
     } catch (error) {
-      setError(mensajeDeError(error, 'No se pudo cargar auditoria'))
+      if (peticion !== solicitud.current) return
+      setLogs([])
+      setTotalRegistros(0)
+      setTotalPaginas(1)
+      setError(mensajeDeError(error, 'No se pudo cargar auditoría'))
     } finally {
-      setLoading(false)
+      if (peticion === solicitud.current) setLoading(false)
     }
-  }, [pagina])
+  }, [pagina, filtroNivel, filtroRuta, termino, permitido])
 
   useEffect(() => {
     cargarDatos()
@@ -153,17 +177,7 @@ const AuditoriaSistemaPage = () => {
     }
   }
 
-  const logsFiltrados = logs.filter((log) => {
-    const coincideTexto = coincideConBusqueda(
-      [log.usuario, log.accion, log.frase, log.detalle],
-      busqueda,
-    )
-
-    const coincideNivel = filtroNivel === 'TODOS' || log.nivel === filtroNivel
-    const coincideRuta = filtroRuta === 'Todas' || (log.rutaNombre && log.rutaNombre === filtroRuta)
-
-    return coincideTexto && coincideNivel && coincideRuta
-  })
+  const logsFiltrados = logs
 
   const alertasCriticas = logs.filter((l) => l.nivel === 'CRITICO').length
   const usuariosActivos = new Set(logs.map((l) => l.usuario)).size
@@ -233,7 +247,7 @@ const AuditoriaSistemaPage = () => {
 
   // La primera pintada ya tiene la forma de la pantalla: antes salia en
   // blanco y daba un salto al llegar los datos.
-  if (loading) {
+  if (loading && !cargado.current) {
     return (
       <div className="p-4 sm:p-6">
         <SkeletonTabla />
@@ -296,7 +310,7 @@ const AuditoriaSistemaPage = () => {
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Alertas Críticas
+                  Alertas críticas en página
                 </p>
                 <h3 className="text-3xl font-bold text-slate-900 tracking-tight">
                   {alertasCriticas}
@@ -306,12 +320,12 @@ const AuditoriaSistemaPage = () => {
           </div>
           <div className="bg-white/80 backdrop-blur-sm p-6 rounded-2xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300 group">
             <div className="flex items-center gap-4">
-              <div className="shrink-0 p-3 bg-purple-50 rounded-xl text-purple-600 group-hover:bg-purple-600 group-hover:text-white transition-all duration-300 border border-purple-100">
+              <div className="shrink-0 p-3 bg-sky-50 rounded-xl text-primary group-hover:bg-primary group-hover:text-white transition-all duration-300 border border-sky-100">
                 <User className="h-6 w-6" />
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Usuarios Activos
+                  Usuarios en página
                 </p>
                 <h3 className="text-3xl font-bold text-slate-900 tracking-tight">
                   {usuariosActivos}
@@ -341,7 +355,8 @@ const AuditoriaSistemaPage = () => {
                   <input
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
-                    placeholder="Buscar por usuario, acción o detalle..."
+                    aria-label="Buscar en auditoría"
+                    placeholder="Buscar usuario, acción o cliente..."
                     className="buscador-3d-input"
                   />
                 </div>
@@ -351,7 +366,7 @@ const AuditoriaSistemaPage = () => {
                 sinMarco
                 nombre="Nivel"
                 valor={filtroNivel}
-                onChange={(v) => setFiltroNivel(v as typeof filtroNivel)}
+                onChange={v => { setPagina(1); setFiltroNivel(v as typeof filtroNivel) }}
                 opciones={[
                   { id: 'TODOS', label: 'Todos' },
                   { id: 'INFORMATIVO', label: 'Informativo' },
@@ -375,14 +390,13 @@ const AuditoriaSistemaPage = () => {
                 sinMarco
                 nombre="Ruta"
                 valor={filtroRuta}
-                onChange={setFiltroRuta}
+                onChange={v => { setPagina(1); setFiltroRuta(v) }}
                 opciones={[
                   { id: 'Todas', label: 'Todas' },
                   ...rutas
-                    .map((r) => r.nombre)
-                    .filter((nombre): nombre is string => Boolean(nombre))
-                    .sort((a, b) => a.localeCompare(b, 'es'))
-                    .map((nombre) => ({ id: nombre, label: nombre })),
+                    .filter(r => r.nombre)
+                    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+                    .map(r => ({ id: r.id, label: r.nombre })),
                 ]}
               />
             </BarraDeFiltros>
@@ -428,7 +442,6 @@ const AuditoriaSistemaPage = () => {
                         </span>
                         <span className="text-xs text-slate-400 font-medium">
                           {log.modulo}
-                          {log.rutaNombre ? ` · ${log.rutaNombre}` : ''}
                         </span>
                       </div>
                     </td>
@@ -499,7 +512,6 @@ const AuditoriaSistemaPage = () => {
                   <div className="font-bold text-slate-900">{log.frase}</div>
                   <div className="text-xs text-slate-400 font-medium mt-0.5">
                     {log.modulo}
-                    {log.rutaNombre ? ` · ${log.rutaNombre}` : ''}
                   </div>
                 </div>
 
@@ -524,7 +536,7 @@ const AuditoriaSistemaPage = () => {
                     className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
                   >
                     <Eye className="h-3.5 w-3.5" />
-                    Ver
+                    Ver detalle
                   </button>
                 </div>
               </div>
@@ -558,23 +570,8 @@ const AuditoriaSistemaPage = () => {
 
       {/* Modal de Detalle */}
       {selectedLog && (
-        <div className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Shield className="h-5 w-5 text-blue-600" />
-                <span className="text-blue-600">Detalle del</span>
-                <span className="text-orange-500">Evento</span>
-              </h3>
-              <button aria-label="Cerrar"
-                onClick={() => setSelectedLog(null)}
-                className="shrink-0 p-2 hover:bg-slate-200/50 rounded-full transition-colors"
-              >
-                <X className="h-5 w-5 text-slate-400" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-6">
+        <Modal isOpen title="Detalle del evento" onClose={() => setSelectedLog(null)} size="lg">
+            <div className="space-y-6">
               {/* Info Usuario */}
               <div className="flex items-center gap-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
                 <div className="h-12 w-12 rounded-xl bg-white flex items-center justify-center text-lg font-bold text-slate-700 shadow-sm border border-slate-200 uppercase">
@@ -647,29 +644,17 @@ const AuditoriaSistemaPage = () => {
                 </div>
               </div>
 
-              {/* Valores anterior/posterior y cambios: lo que permite
-                  reconstruir qué cambió exactamente */}
-              {renderJsonAuditoria(
-                'Valores Anteriores',
-                selectedLog.registro.valoresAnteriores,
+              {selectedLog.accion === 'ACTUALIZAR_CLIENTE' ? (
+                <CambiosCliente registro={selectedLog.registro} />
+              ) : (
+                <>
+                  {renderJsonAuditoria('Valores anteriores', selectedLog.registro.valoresAnteriores)}
+                  {renderJsonAuditoria('Valores nuevos', selectedLog.registro.valoresNuevos)}
+                  {renderJsonAuditoria('Cambios', selectedLog.registro.cambios)}
+                </>
               )}
-              {renderJsonAuditoria(
-                'Valores Nuevos',
-                selectedLog.registro.valoresNuevos,
-              )}
-              {renderJsonAuditoria('Cambios', selectedLog.registro.cambios)}
             </div>
-
-            <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end">
-              <button
-                onClick={() => setSelectedLog(null)}
-                className="px-6 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 transition-all "
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   )

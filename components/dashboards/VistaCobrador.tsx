@@ -3039,6 +3039,7 @@ const VistaCobrador = () => {
                 </button>
 
                 <button
+                  aria-label="Mi ruta"
                   onClick={() => {
                     setShowHistory(false)
 
@@ -3057,6 +3058,7 @@ const VistaCobrador = () => {
                 </button>
 
                 <button
+                  aria-label="Historial"
                   onClick={() => {
                     setShowHistory(true)
 
@@ -3075,6 +3077,7 @@ const VistaCobrador = () => {
                 </button>
 
                 <button
+                  aria-label="Mis clientes"
                   onClick={() => {
                     setShowMisClientes(true)
 
@@ -3094,9 +3097,13 @@ const VistaCobrador = () => {
 
                 <button
                   type="button"
-
+                  aria-label={etiquetaBotonCompletarJornada({
+                    comprobando: isCheckingActivacion,
+                    completada: rutaCompletada,
+                    sinActivar: !rutaActivadaHoy,
+                    desdeRespaldo: activacionDesdeRespaldo,
+                  })}
                   onClick={handleCompletarRuta}
-
                   disabled={!rutaOperable}
 
                   className={`px-4 min-h-[44px] sm:min-h-0 sm:py-2 border rounded-xl flex items-center gap-2 font-bold shadow-sm transition-colors ${

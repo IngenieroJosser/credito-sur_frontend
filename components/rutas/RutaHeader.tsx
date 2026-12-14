@@ -27,7 +27,7 @@ export default function RutaHeader({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           {backHref && backContent ? (
-            <Link href={backHref} className="shrink-0">
+            <Link href={backHref} aria-label="Volver a rutas" className="shrink-0">
               {backContent}
             </Link>
           ) : null}

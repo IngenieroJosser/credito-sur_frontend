@@ -124,6 +124,7 @@ export function DashboardClient({
   
   // Controlamos la visibilidad de los modales de creación
   const [showCrearCreditoModal, setShowCrearCreditoModal] = useState(false);
+  const [creditosRecientesAbiertos, setCreditosRecientesAbiertos] = useState(true);
   const [showNuevoClienteModal, setShowNuevoClienteModal] = useState(false);
 
   /*
@@ -216,6 +217,7 @@ export function DashboardClient({
             <Tooltip texto="Registrar un cliente nuevo sin salir del panel">
               <button
                 type="button"
+                aria-label="Crear cliente"
                 onClick={() => setShowNuevoClienteModal(true)}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
               >
@@ -227,6 +229,7 @@ export function DashboardClient({
             <Tooltip texto="Crear un crédito y enviarlo a revisión">
               <button
                 type="button"
+                aria-label="Crear crédito"
                 onClick={() => setShowCrearCreditoModal(true)}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-accion px-4 text-sm font-bold text-white shadow-sm transition-all hover:brightness-110 active:scale-95"
               >
@@ -297,7 +300,7 @@ export function DashboardClient({
                   </div>
                 )}
                 {metric.subValue && (
-                  <div className="text-[11px] font-bold text-slate-500/80 uppercase tracking-wide flex items-center gap-1.5">
+                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
                     {metric.subValue}
                   </div>
@@ -321,20 +324,27 @@ export function DashboardClient({
             {/* Listado: Últimos Creditos Aprobados — colapsable para que el
                 usuario decida si quiere ver la actividad reciente o solo las
                 cifras; abierto por defecto para no esconder información. */}
-            <details open className="group bg-white rounded-2xl border border-slate-100 shadow-sm">
-              <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 [&::-webkit-details-marker]:hidden">
-                <h3 className="flex items-center gap-2 text-lg font-bold text-slate-800">
-                  <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-blue-700 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
-                  Últimos Créditos Aprobados
-                </h3>
-                <Link
-                  href="/prestamos"
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline hidden group-open:inline"
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm">
+              <div className="flex items-center justify-between px-6 py-4">
+                <button
+                  type="button"
+                  onClick={() => setCreditosRecientesAbiertos(v => !v)}
+                  aria-expanded={creditosRecientesAbiertos}
+                  className="flex items-center gap-2 text-lg font-bold text-slate-800"
                 >
-                  Ver todos
-                </Link>
-              </summary>
+                  <ChevronRight aria-hidden className={`h-5 w-5 shrink-0 text-blue-700 transition-transform motion-reduce:transition-none ${creditosRecientesAbiertos ? 'rotate-90' : ''}`} />
+                  Últimos Créditos Aprobados
+                </button>
+                {creditosRecientesAbiertos && (
+                  <Link
+                    href="/prestamos"
+                    className="text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline"
+                  >
+                    Ver todos
+                  </Link>
+                )}
+              </div>
+              {creditosRecientesAbiertos && (
               <div className="border-t border-slate-100 px-6 pb-6 pt-4">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
@@ -376,7 +386,8 @@ export function DashboardClient({
                 </table>
               </div>
               </div>
-            </details>
+              )}
+            </div>
 
         </div>
 

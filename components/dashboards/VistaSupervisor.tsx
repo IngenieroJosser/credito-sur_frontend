@@ -320,7 +320,7 @@ const VistaSupervisor = () => {
                   </div></Tooltip>
                 )}
                 {metric.subValue && (
-                  <div className="text-[11px] font-bold text-slate-500/80 uppercase tracking-wide flex items-center gap-1.5">
+                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
                     {metric.subValue}
                   </div>

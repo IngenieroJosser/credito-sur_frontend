@@ -227,10 +227,16 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
       return true;
     };
 
-    const totalPrestamos = prestamos.reduce((sum, p) => sum + p.montoTotal, 0);
-    const totalPagado = prestamos.reduce((sum, p) => sum + p.montoPagado, 0);
+    const totalPrestamos = prestamos.reduce(
+      (sum, p) => sum + (p.montoTotal ?? 0),
+      0,
+    );
+    const totalPagado = prestamos.reduce(
+      (sum, p) => sum + (p.montoPagado ?? 0),
+      0,
+    );
     const totalPendiente = prestamos.reduce(
-      (sum, p) => sum + p.montoPendiente,
+      (sum, p) => sum + (p.montoPendiente ?? 0),
       0,
     );
     const prestamosActivos = prestamos.filter((p) =>
@@ -295,7 +301,8 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
 
   // Función para obtener porcentaje de progreso
   const getProgressPercentage = (pagadas: number, totales: number) => {
-    if (totales === 0) return 0;
+    if (!Number.isFinite(pagadas) || !Number.isFinite(totales) || totales === 0)
+      return 0;
     return (pagadas / totales) * 100;
   };
 
@@ -524,7 +531,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                   <CheckCircle className="w-3.5 h-3.5 mr-1.5 text-green-500" />
                   {formatCurrency(totales.totalPagado)} pagado
                 </div>
-                <div className="text-xs font-bold text-green-600">
+                <div className="text-xs font-bold text-green-700">
                   {getProgressPercentage(
                     totales.totalPagado,
                     totales.totalPrestamos,

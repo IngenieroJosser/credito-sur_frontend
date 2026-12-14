@@ -111,7 +111,7 @@ export default function PrestamoDetallePage({
         <div className="px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <Link 
+              <Link aria-label="Volver a créditos"
                 href="/coordinador/creditos" 
                 className="shrink-0 p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-500 hover:text-slate-900"
               >
