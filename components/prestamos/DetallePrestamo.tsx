@@ -449,6 +449,19 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-500">
         {cuota.fechaPago ? formatFechaPagoBogota(cuota.fechaPago) : '—'}
       </td>
+      <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-700 font-medium">
+        <span className="inline-flex items-center gap-1.5">
+          {formatDate(cuota.fechaVencimientoProrroga || cuota.fecha)}
+          {corregible && (
+            <button type="button"
+              aria-label={`Corregir fecha de la cuota ${cuota.numero}`}
+              onClick={() => onEditar(datosEdicionCuota(cuota, cargaHistoricaEn))}
+              className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-700">
+              <Pencil size={13} aria-hidden="true" />
+            </button>
+          )}
+        </span>
+      </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-900">
         {formatCurrency(montoCuota)}
       </td>
@@ -474,19 +487,6 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
       </td>
       <td className="px-3 py-2 whitespace-nowrap">
         <CeldaGestionRuta cuota={cuota} />
-      </td>
-      <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-700 font-medium">
-        <span className="inline-flex items-center gap-1.5">
-          {formatDate(cuota.fechaVencimientoProrroga || cuota.fecha)}
-          {corregible && (
-            <button type="button"
-              aria-label={`Corregir fecha de la cuota ${cuota.numero}`}
-              onClick={() => onEditar(datosEdicionCuota(cuota, cargaHistoricaEn))}
-              className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-700">
-              <Pencil size={13} aria-hidden="true" />
-            </button>
-          )}
-        </span>
       </td>
     </tr>
   );
@@ -1599,6 +1599,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
                 <tr>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">#</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Fecha Pago</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Vencimiento</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Cuota</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Abono</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Pendiente</th>
@@ -1607,7 +1608,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Saldo Capital</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Estado</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Gestión ruta</th>
-                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Vencimiento</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-slate-100">
