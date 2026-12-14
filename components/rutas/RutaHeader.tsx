@@ -33,7 +33,7 @@ export default function RutaHeader({
           ) : null}
 
           <div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               {title}
               {badge}
             </div>
