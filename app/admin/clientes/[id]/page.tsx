@@ -10,7 +10,7 @@ import type {
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRealtimeData } from '@/hooks/useRealtimeData'
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { ArrowRightLeft, ChevronLeft, BarChart3, Smartphone, DollarSign, Pencil } from 'lucide-react';
 import ClienteDetalleElegante, { Cliente, Prestamo, Pago, Comentario } from '@/components/cliente/DetalleCliente';
 import Link from 'next/link';
@@ -36,11 +36,13 @@ import {
 import { useNotification } from '@/components/providers/NotificationProvider'
 import { useAuth } from '@/hooks/useAuth'
 import BotonAccion from '@/components/ui/BotonAccion'
+import { Modal } from '@/components/ui/Modal'
 import NuevoClienteModal from '@/components/clientes/NuevoClienteModal'
 import CambiarRutaClienteModal from '@/components/clientes/CambiarRutaClienteModal'
 
 export default function ClienteDetallePage() {
   const params = useParams();
+  const router = useRouter();
   const rawId = params?.id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId as string;
   const { user } = useAuth()
@@ -205,69 +207,44 @@ export default function ClienteDetallePage() {
   const comentarios: Comentario[] = construirComentarios(clienteData)
   const todosLosPagos = unirPagosDelCliente(pagos, pagosHistoricosDeCuotas(clienteData))
 
+  // El detalle del cliente es un modal, no una vista: la ruta se conserva
+  // para enlaces directos, pero al cerrar se vuelve al listado.
   return (
-    <div className="min-h-screen bg-slate-50 relative">
-      {/* Header General de la Página */}
-      <header className="sticky top-0 z-30 bg-slate-50/80 backdrop-blur-xl border-b border-slate-200/60">
-        <div className="px-6 lg:px-8 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-4">
-              <Link aria-label="Volver a clientes"
-                href="/clientes" 
-                className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </Link>
-              <div className="flex items-center gap-3">
-                <div className="shrink-0 p-2 rounded-xl bg-slate-100 text-slate-900 border border-slate-200">
-                  <BarChart3 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h1 className="text-lg font-bold tracking-tight">
-                    <span className="text-blue-600">Gestión de </span>
-                    <span className="text-orange-500">Clientes</span>
-                  </h1>
-                  <p className="text-sm font-medium">
-                    <span className="text-blue-600">Detalle y análisis </span>
-                    <span className="text-orange-500">de cartera</span>
-                  </p>
-                </div>
-              </div>
-            </div>
-            {puedeEditar && <div className="flex flex-wrap gap-2">
-              <BotonAccion icono={<Pencil size={16} aria-hidden="true" />} onClick={() => setModal('editar')}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold">
-                Editar cliente
-              </BotonAccion>
-              {clienteData.asignacionesRuta?.some(a => a.ruta?.id) &&
-                <BotonAccion icono={<ArrowRightLeft size={16} aria-hidden="true" />} onClick={() => setModal('ruta')}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold">
-                  Cambiar ruta
-                </BotonAccion>}
-            </div>}
-          </div>
-        </div>
-      </header>
-
-      <main className="relative z-10">
-        <ClienteDetalleElegante 
-          cliente={cliente}
-          prestamos={prestamos}
-          pagos={todosLosPagos}
-          comentarios={comentarios}
-          onSaveNote={async (note, prestamoId) => {
-            const autor = `${user?.nombres ?? ''} ${user?.apellidos ?? ''}`.trim() || 'Administrador'
-            try {
-              await agregarComentarioACredito(clienteData, prestamoId, autor, note)
-              showNotification('success', 'Comentario guardado en el crédito.', 'Listo')
-              void cargarCliente()
-            } catch (error) {
-              console.error('No se pudo guardar el comentario', error)
-              showNotification('error', 'El comentario no se pudo guardar en el crédito.', 'Error')
-            }
-          }}
-        />
-      </main>
+    <Modal
+      isOpen
+      onClose={() => router.back()}
+      title="Detalle del cliente"
+      size="xxl"
+      backdropClosable
+    >
+      {puedeEditar && <div className="mb-4 flex flex-wrap justify-end gap-2">
+        <BotonAccion icono={<Pencil size={16} aria-hidden="true" />} onClick={() => setModal('editar')}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold">
+          Editar cliente
+        </BotonAccion>
+        {clienteData.asignacionesRuta?.some(a => a.ruta?.id) &&
+          <BotonAccion icono={<ArrowRightLeft size={16} aria-hidden="true" />} onClick={() => setModal('ruta')}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold">
+            Cambiar ruta
+          </BotonAccion>}
+      </div>}
+      <ClienteDetalleElegante
+        cliente={cliente}
+        prestamos={prestamos}
+        pagos={todosLosPagos}
+        comentarios={comentarios}
+        onSaveNote={async (note, prestamoId) => {
+          const autor = `${user?.nombres ?? ''} ${user?.apellidos ?? ''}`.trim() || 'Administrador'
+          try {
+            await agregarComentarioACredito(clienteData, prestamoId, autor, note)
+            showNotification('success', 'Comentario guardado en el crédito.', 'Listo')
+            void cargarCliente()
+          } catch (error) {
+            console.error('No se pudo guardar el comentario', error)
+            showNotification('error', 'El comentario no se pudo guardar en el crédito.', 'Error')
+          }
+        }}
+      />
       {puedeEditar && modal === 'editar' && (
         <NuevoClienteModal cliente={clienteData} esEdicion onClose={() => setModal(null)}
           onClienteCreado={actualizado => { setClienteData(previo => previo && { ...previo, ...actualizado }); void cargarCliente() }} />
@@ -276,6 +253,6 @@ export default function ClienteDetallePage() {
         <CambiarRutaClienteModal cliente={clienteData} onClose={() => setModal(null)}
           onSuccess={() => { setModal(null); void cargarCliente() }} />
       )}
-    </div>
+    </Modal>
   );
 }

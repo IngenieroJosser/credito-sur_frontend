@@ -523,6 +523,12 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const inicialPropuesta = esArticulo ? (nuevaInicial ?? credito?.cuotaInicial) : 0
   const totalRecibido = totalPagado != null && inicialPropuesta != null ? Number(totalPagado) + Number(inicialPropuesta) : null
   const tieneFechasProtegidas = Boolean(bloqueo || credito?.cuotasVencidas)
+  // La primera cuota que el tramo futuro puede mover: la primera sin
+  // protección —sin pagos, mora, prórroga ni vencida—, con la misma regla
+  // que `cuotaCorregible` usa para reconocer la protección.
+  const cuotaTramoFuturo = tieneFechasProtegidas
+    ? cuotasRegistradas.find((c) => Boolean(c.id) && !cuotaCorregible(c, hoyKey))
+    : undefined
   const filaEstadoComparar = plan?.estadoPropuesto && estado && plan.estadoPropuesto !== estado
     ? [['Estado', estados[estado] ?? estado, estados[plan.estadoPropuesto]]]
     : []
@@ -909,6 +915,14 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         </>}
                         {admin && tieneFechasProtegidas && <div className="col-span-2 min-w-0">
                           <FieldLabel htmlFor={`${titulo}-primera-futura`} ayuda="vencimientoDelTramoFuturo">Vencimiento de la primera cuota sin protección</FieldLabel>
+                          {cuotaTramoFuturo && (
+                            <p className="mb-1 text-xs font-semibold text-slate-600">
+                              Será la cuota {cuotaTramoFuturo.numeroCuota}
+                              {cuotaTramoFuturo.fechaVencimiento
+                                ? ` · vence el ${fechaCorta(cuotaTramoFuturo.fechaVencimientoProrroga ?? cuotaTramoFuturo.fechaVencimiento)}`
+                                : ''}
+                            </p>
+                          )}
                           <CampoFecha id={`${titulo}-primera-futura`} etiqueta="Vencimiento de la primera cuota sin protección"
                             className={cn(Boolean(cambios.fechaSiguienteCuota) && campoCambiado)}
                             value={borrador.primeraFutura} onChange={(valor) => cambiar('primeraFutura', valor)} />

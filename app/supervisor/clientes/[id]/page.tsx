@@ -59,6 +59,7 @@ import { FrecuenciaPago } from '@/types/enums'
 import type { Cliente as ClienteDelServicio } from '@/services/clientes-service'
 import { Selector } from '@/components/ui/Selector'
 import { MODAL_Z_INDEX } from '@/components/ui/Portal'
+import { Modal } from '@/components/ui/Modal'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { calcularDeudaVencidaFromCuotas, textoCuotasDePagoCliente } from '@/lib/clientes/detalle-financiero'
@@ -414,41 +415,17 @@ export default function ClienteDetalleSupervisorPage() {
     })
   }
 
+  // El detalle del cliente es un modal, no una vista: la ruta se conserva
+  // para enlaces directos, pero al cerrar se vuelve al listado.
   return (
-    <div className="min-h-screen bg-slate-50 relative">
-      <header className="sticky top-0 z-30 bg-slate-50/80 backdrop-blur-xl border-b border-slate-200/60">
-        
-        <div className="px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Link aria-label="Volver a clientes"
-                href="/supervisor/clientes"
-                className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </Link>
-              <div className="flex items-center gap-3">
-                <div className="shrink-0 p-2 rounded-xl bg-slate-100 text-slate-900 border border-slate-200">
-                  <BarChart3 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h1 className="text-lg font-bold tracking-tight">
-                    <span className="text-blue-600">Gestión de </span>
-                    <span className="text-orange-500">Clientes</span>
-                  </h1>
-                  <p className="text-sm font-medium">
-                    <span className="text-blue-600">Detalle y análisis </span>
-                    <span className="text-orange-500">de cartera</span>
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main className="relative z-10">
-        <ClienteDetalleElegante
+    <Modal
+      isOpen
+      onClose={() => router.back()}
+      title="Detalle del cliente"
+      size="xxl"
+      backdropClosable
+    >
+      <ClienteDetalleElegante
           cliente={cliente}
           prestamos={prestamos}
           pagos={todosLosPagos}
@@ -467,7 +444,6 @@ export default function ClienteDetalleSupervisorPage() {
             }
           }}
         />
-      </main>
 
       {showPagoModal && (
         <Portal>
@@ -1268,7 +1244,7 @@ export default function ClienteDetalleSupervisorPage() {
           {isFabOpen ? <X className="h-6 w-6" /> : <Plus className="h-6 w-6" />}
         </button>
       </div>
-    </div>
+    </Modal>
   )
 }
 
