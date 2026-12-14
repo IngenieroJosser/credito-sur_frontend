@@ -915,15 +915,20 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         </>}
                         {admin && tieneFechasProtegidas && <div className="col-span-2 min-w-0">
                           <FieldLabel htmlFor={`${titulo}-primera-futura`} ayuda="vencimientoDelTramoFuturo">Vencimiento de la primera cuota sin protección</FieldLabel>
-                          {cuotaTramoFuturo && (
+                          {cuotaTramoFuturo ? (
                             <p className="mb-1 text-xs font-semibold text-slate-600">
                               Será la cuota {cuotaTramoFuturo.numeroCuota}
                               {cuotaTramoFuturo.fechaVencimiento
                                 ? ` · vence el ${fechaCorta(cuotaTramoFuturo.fechaVencimientoProrroga ?? cuotaTramoFuturo.fechaVencimiento)}`
                                 : ''}
                             </p>
+                          ) : (
+                            <p className="mb-1 text-xs font-semibold text-amber-700">
+                              No hay cuota sin protección: todas tienen pagos, mora, prórroga o ya vencieron, así que el tramo futuro no tiene qué mover.
+                            </p>
                           )}
                           <CampoFecha id={`${titulo}-primera-futura`} etiqueta="Vencimiento de la primera cuota sin protección"
+                            disabled={!cuotaTramoFuturo}
                             className={cn(Boolean(cambios.fechaSiguienteCuota) && campoCambiado)}
                             value={borrador.primeraFutura} onChange={(valor) => cambiar('primeraFutura', valor)} />
                           <p className="mt-1 text-xs text-slate-600">
