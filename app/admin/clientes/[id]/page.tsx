@@ -27,6 +27,13 @@ import {
   isCuotaNoPagada,
 } from '@/lib/rutas-core'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import {
+  agregarComentarioACredito,
+  construirComentarios,
+  pagosHistoricosDeCuotas,
+  unirPagosDelCliente,
+} from '@/lib/clientes/comentarios-del-cliente'
+import { useNotification } from '@/components/providers/NotificationProvider'
 import { useAuth } from '@/hooks/useAuth'
 import BotonAccion from '@/components/ui/BotonAccion'
 import NuevoClienteModal from '@/components/clientes/NuevoClienteModal'
@@ -37,6 +44,7 @@ export default function ClienteDetallePage() {
   const rawId = params?.id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId as string;
   const { user } = useAuth()
+  const { showNotification } = useNotification()
   const puedeEditar = user?.rol === 'ADMIN' || user?.rol === 'SUPER_ADMINISTRADOR'
   const [modal, setModal] = useState<'editar' | 'ruta' | null>(null)
   
@@ -192,7 +200,10 @@ export default function ClienteDetallePage() {
     };
   });
 
-  const comentarios: Comentario[] = []; // Por ahora vacío hasta implementar backend
+  // Las notas del credito, de los pagos y de las visitas, agrupables por
+  // credito; y los abonos de la importacion, que viven en las cuotas.
+  const comentarios: Comentario[] = construirComentarios(clienteData)
+  const todosLosPagos = unirPagosDelCliente(pagos, pagosHistoricosDeCuotas(clienteData))
 
   return (
     <div className="min-h-screen bg-slate-50 relative">
@@ -242,8 +253,19 @@ export default function ClienteDetallePage() {
         <ClienteDetalleElegante 
           cliente={cliente}
           prestamos={prestamos}
-          pagos={pagos}
+          pagos={todosLosPagos}
           comentarios={comentarios}
+          onSaveNote={async (note, prestamoId) => {
+            const autor = `${user?.nombres ?? ''} ${user?.apellidos ?? ''}`.trim() || 'Administrador'
+            try {
+              await agregarComentarioACredito(clienteData, prestamoId, autor, note)
+              showNotification('success', 'Comentario guardado en el crédito.', 'Listo')
+              void cargarCliente()
+            } catch (error) {
+              console.error('No se pudo guardar el comentario', error)
+              showNotification('error', 'El comentario no se pudo guardar en el crédito.', 'Error')
+            }
+          }}
         />
       </main>
       {puedeEditar && modal === 'editar' && (

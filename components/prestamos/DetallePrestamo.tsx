@@ -11,6 +11,7 @@ import ClientePortalModal from '@/components/cliente/ClientePortalModal';
 import { getBogotaDateKey, normalizeDateKey } from '@/lib/rutas-core'
 import Cifra from '@/components/ui/Cifra'
 import CampoFecha from '@/components/ui/CampoFecha'
+import { Modal } from '@/components/ui/Modal'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import { estadoVisitaClasses } from '@/lib/display-labels'
 import {
@@ -271,7 +272,13 @@ function CeldaGestionRuta({ cuota }: Readonly<{ cuota: CuotaUI }>) {
   );
 }
 
-function CuotaCardMovil({ cuota, esCuotaActual }: Readonly<{ cuota: CuotaUI; esCuotaActual: boolean }>) {
+function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, onEditar }: Readonly<{
+  cuota: CuotaUI;
+  esCuotaActual: boolean;
+  corregible: boolean;
+  cargaHistoricaEn: boolean;
+  onEditar: (datos: EdicionCuota) => void;
+}>) {
   const { abonoConocido, montoCuota, pendienteCuota } = datosCuota(cuota);
   return (
     <div
@@ -292,9 +299,22 @@ function CuotaCardMovil({ cuota, esCuotaActual }: Readonly<{ cuota: CuotaUI; esC
             ) : null}
             Cuota {cuota.numero}
           </p>
-          <p className="mt-0.5 text-sm font-bold text-slate-700">
-            {formatDate(cuota.fechaVencimientoProrroga || cuota.fecha)}
+          {cuota.fechaPago ? (
+            <p className="mt-0.5 text-sm font-bold text-emerald-700">
+              Pagó {formatFechaPagoBogota(cuota.fechaPago)}
+            </p>
+          ) : null}
+          <p className={cn('font-bold text-slate-700', cuota.fechaPago ? 'text-xs font-semibold text-slate-500' : 'mt-0.5 text-sm')}>
+            Vence {formatDate(cuota.fechaVencimientoProrroga || cuota.fecha)}
           </p>
+          {corregible && onEditar ? (
+            <button type="button"
+              aria-label={`Corregir fecha de la cuota ${cuota.numero}`}
+              onClick={() => onEditar(datosEdicionCuota(cuota, cargaHistoricaEn))}
+              className="mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-50">
+              <Pencil size={12} aria-hidden="true" /> Corregir fecha
+            </button>
+          ) : null}
         </div>
         <span
           className={cn(
@@ -343,16 +363,6 @@ function CuotaCardMovil({ cuota, esCuotaActual }: Readonly<{ cuota: CuotaUI; esC
               tamano="normal"
               className="font-bold text-amber-700"
             />
-          </div>
-        ) : null}
-        {cuota.fechaPago ? (
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-              Fecha de pago
-            </p>
-            <p className="text-sm font-bold text-slate-600">
-              {formatFechaPagoBogota(cuota.fechaPago)}
-            </p>
           </div>
         ) : null}
       </div>
@@ -436,18 +446,8 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
           </span>
         ) : cuota.numero}
       </td>
-      <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-700 font-medium">
-        <span className="inline-flex items-center gap-1.5">
-          {formatDate(cuota.fechaVencimientoProrroga || cuota.fecha)}
-          {corregible && (
-            <button type="button"
-              aria-label={`Corregir fecha de la cuota ${cuota.numero}`}
-              onClick={() => onEditar(datosEdicionCuota(cuota, cargaHistoricaEn))}
-              className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-700">
-              <Pencil size={13} aria-hidden="true" />
-            </button>
-          )}
-        </span>
+      <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-500">
+        {cuota.fechaPago ? formatFechaPagoBogota(cuota.fechaPago) : '—'}
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-900">
         {formatCurrency(montoCuota)}
@@ -475,8 +475,18 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
       <td className="px-3 py-2 whitespace-nowrap">
         <CeldaGestionRuta cuota={cuota} />
       </td>
-      <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-500">
-        {cuota.fechaPago ? formatFechaPagoBogota(cuota.fechaPago) : '—'}
+      <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-700 font-medium">
+        <span className="inline-flex items-center gap-1.5">
+          {formatDate(cuota.fechaVencimientoProrroga || cuota.fecha)}
+          {corregible && (
+            <button type="button"
+              aria-label={`Corregir fecha de la cuota ${cuota.numero}`}
+              onClick={() => onEditar(datosEdicionCuota(cuota, cargaHistoricaEn))}
+              className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-700">
+              <Pencil size={13} aria-hidden="true" />
+            </button>
+          )}
+        </span>
       </td>
     </tr>
   );
@@ -1037,50 +1047,64 @@ function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversa
         </div>
       ))}
 
-      {editandoCuota && (
-        <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4">
-          <h4 className="text-sm font-bold text-slate-900">Corregir fechas de la cuota {editandoCuota.numero}</h4>
-          <p className="mt-1 text-xs text-slate-600">
-            La corrección aplica aunque la cuota tenga pagos, prórrogas o cargos: conserva su
-            estado y sus movimientos. En cartera histórica también puede corregirse la fecha del
-            abono (el pago real se corrige desde el historial de pagos). El cambio queda auditado.
-          </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="block text-xs font-semibold text-slate-700">
-              Nueva fecha de vencimiento (opcional)
-              <CampoFecha value={editandoCuota.fecha}
-                onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fecha: valor })} />
-            </div>
-            {editandoCuota.tieneAbono && (
-              <div className="block text-xs font-semibold text-slate-700">
-                Nueva fecha del abono (opcional)
-                <CampoFecha value={editandoCuota.fechaAbono}
-                  onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
-              </div>
-            )}
-            <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
-              Motivo (mínimo 10 caracteres){' '}
-              <input type="text" value={editandoCuota.motivo} maxLength={300}
-                onChange={(e) => onEditandoCuotaChange({ ...editandoCuota, motivo: e.target.value })}
-                placeholder="Ej.: la cuota quedó con la fecha del plan anterior"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            </label>
-          </div>
-          <div className="mt-3 flex justify-end gap-2">
-            <button type="button" disabled={guardando}
-              onClick={() => onEditandoCuotaChange(null)}
-              className="rounded-xl border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-50">
-              Cancelar
-            </button>
-            <button type="button" disabled={guardando || !editandoCuota.motivo.trim()}
-              onClick={() => void onGuardarCorreccion()}
-              className="rounded-xl bg-accion px-3 py-1.5 text-sm font-semibold text-white hover:bg-accion-fuerte disabled:opacity-50">
-              {guardando ? 'Guardando…' : 'Guardar corrección'}
-            </button>
-          </div>
-        </div>
-      )}
+      <DialogoCorregirCuota editandoCuota={editandoCuota}
+        onEditandoCuotaChange={onEditandoCuotaChange}
+        guardando={guardando} onGuardarCorreccion={onGuardarCorreccion} />
     </>
+  );
+}
+
+function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando, onGuardarCorreccion }: Readonly<{
+  editandoCuota: EdicionCuota | null;
+  onEditandoCuotaChange: React.Dispatch<React.SetStateAction<EdicionCuota | null>>;
+  guardando: boolean;
+  onGuardarCorreccion: () => Promise<void>;
+}>) {
+  if (!editandoCuota) return null;
+  return (
+    <Modal isOpen onClose={() => onEditandoCuotaChange(null)}
+      title={`Corregir fechas de la cuota ${editandoCuota.numero}`} size="md"
+      footer={
+        <>
+          <button type="button" disabled={guardando}
+            onClick={() => onEditandoCuotaChange(null)}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-50">
+            Cancelar
+          </button>
+          <button type="button" disabled={guardando || !editandoCuota.motivo.trim()}
+            onClick={() => void onGuardarCorreccion()}
+            className="rounded-xl bg-accion px-4 py-2 text-sm font-semibold text-white hover:bg-accion-fuerte disabled:opacity-50">
+            {guardando ? 'Guardando…' : 'Guardar corrección'}
+          </button>
+        </>
+      }>
+      <p className="text-xs text-slate-600">
+        La corrección aplica aunque la cuota tenga pagos, prórrogas o cargos: conserva su
+        estado y sus movimientos. En cartera histórica también puede corregirse la fecha del
+        abono (el pago real se corrige desde el historial de pagos). El cambio queda auditado.
+      </p>
+      <div className="mt-4 grid gap-3">
+        {editandoCuota.tieneAbono && (
+          <div className="block text-xs font-semibold text-slate-700">
+            Nueva fecha del abono (opcional)
+            <CampoFecha value={editandoCuota.fechaAbono}
+              onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
+          </div>
+        )}
+        <div className="block text-xs font-semibold text-slate-700">
+          Nueva fecha de vencimiento (opcional)
+          <CampoFecha value={editandoCuota.fecha}
+            onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fecha: valor })} />
+        </div>
+        <label className="block text-xs font-semibold text-slate-700">
+          Motivo (mínimo 10 caracteres){' '}
+          <input type="text" value={editandoCuota.motivo} maxLength={300}
+            onChange={(e) => onEditandoCuotaChange({ ...editandoCuota, motivo: e.target.value })}
+            placeholder="Ej.: la cuota quedó con la fecha del plan anterior"
+            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </label>
+      </div>
+    </Modal>
   );
 }
 
@@ -1557,6 +1581,9 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
                   key={cuota.numero}
                   cuota={cuota}
                   esCuotaActual={Boolean(cuotaActual && cuota.numero === cuotaActual.numero)}
+                  corregible={cuotaCorregible(cuota)}
+                  cargaHistoricaEn={Boolean(prestamo.cargaHistoricaEn)}
+                  onEditar={setEditandoCuota}
                 />
               ))}
             </div>
@@ -1567,7 +1594,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
               <thead className="bg-slate-50/50">
                 <tr>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">#</th>
-                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Vencimiento</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Fecha Pago</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Cuota</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Abono</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Pendiente</th>
@@ -1576,7 +1603,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Saldo Capital</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Estado</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Gestión ruta</th>
-                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Fecha Pago</th>
+                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Vencimiento</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-slate-100">

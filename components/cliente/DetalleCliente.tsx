@@ -29,6 +29,7 @@ import PagoDetalleModal from "@/components/dashboards/shared/PagoDetalleModal";
 import type { ArchivoMultimediaPago } from '@/services/pagos-service';
 import type { SituacionFinancieraCliente } from '@/services/clientes-service';
 import Tooltip from '@/components/ui/Tooltip';
+import { Selector } from '@/components/ui/Selector';
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 
@@ -130,6 +131,14 @@ export interface Comentario {
   contenido: string;
   tipo: "observacion" | "llamada" | "visita" | "incidencia";
   avatarColor: string;
+  /** El credito al que pertenece la nota; la pestana los agrupa por el. */
+  prestamoId?: string | null;
+  /** Etiqueta legible del credito ("Nevera duplex · ACTIVO"). */
+  prestamoEtiqueta?: string;
+  /** A que elemento del credito se refiere: "Pago 1024", "Visita 2026-01-…". */
+  elemento?: string;
+  /** Si la nota viene de un pago, su id para abrir el detalle. */
+  pagoId?: string;
 }
 
 function textoCuotasVencidasPendientes(total: number | null): string {
@@ -139,6 +148,25 @@ function textoCuotasVencidasPendientes(total: number | null): string {
   return 'Sin cuotas vencidas pendientes'
 }
 
+/**
+ * Las notas se muestran agrupadas por credito: cada grupo lleva su etiqueta
+ * y las lineas de dentro dicen a que elemento se refieren (pago, visita,
+ * nota del plan). El orden de los grupos es el del comentario mas reciente.
+ */
+function agruparComentariosPorCredito(comentarios: Comentario[]) {
+  const grupos = new Map<string, { id: string; etiqueta: string; prestamoId: string | null; items: Comentario[] }>()
+  for (const c of comentarios) {
+    const key = c.prestamoId ?? 'cliente'
+    let g = grupos.get(key)
+    if (!g) {
+      g = { id: key, etiqueta: c.prestamoEtiqueta || 'Cliente', prestamoId: c.prestamoId ?? null, items: [] }
+      grupos.set(key, g)
+    }
+    g.items.push(c)
+  }
+  return [...grupos.values()]
+}
+
 interface ClienteDetalleProps {
   cliente: Cliente;
   prestamos: Prestamo[];
@@ -146,7 +174,7 @@ interface ClienteDetalleProps {
   comentarios: Comentario[];
   onContact?: () => void;
   onNewLoan?: () => void;
-  onSaveNote?: (note: string) => void;
+  onSaveNote?: (note: string, prestamoId: string) => void | Promise<void>;
 }
 
 const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
@@ -161,6 +189,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
   >("resumen");
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
   const [newNote, setNewNote] = useState("");
+  const [creditoDeNota, setCreditoDeNota] = useState("");
   const [idPrestamoAVer, setIdPrestamoAVer] = useState<string | null>(null);
   const [pagoADetalle, setPagoADetalle] = useState<Pago | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -904,7 +933,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                   </p>
                 </div>
                 <button
-                  onClick={() => setIsNoteModalOpen(true)}
+                  onClick={() => { setCreditoDeNota(prestamos[0]?.id ?? ''); setIsNoteModalOpen(true); }}
                   className="px-4 py-2 bg-accion text-white rounded-xl hover:bg-accion-fuerte transition-all duration-200 text-sm font-bold flex items-center gap-2 shadow-lg shadow-accion/20 active:scale-95"
                 >
                   <Plus className="w-4 h-4" />
@@ -912,8 +941,28 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-6">
-                {comentarios.map((comentario) => (
+              {comentarios.length === 0 ? (
+                <p className="text-sm font-medium text-slate-400">
+                  Sin comentarios ni notas registradas en los créditos del cliente.
+                </p>
+              ) : (
+              <div className="space-y-8">
+                {agruparComentariosPorCredito(comentarios).map((grupo) => (
+                  <section key={grupo.id}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                      <h3 className="text-sm font-black uppercase tracking-widest text-slate-500">
+                        {grupo.etiqueta}
+                      </h3>
+                      {grupo.prestamoId && (
+                        <button type="button"
+                          onClick={() => setIdPrestamoAVer(grupo.prestamoId)}
+                          className="text-xs font-bold text-blue-700 hover:text-blue-900 hover:underline">
+                          Ver crédito
+                        </button>
+                      )}
+                    </div>
+                    <div className="space-y-6">
+                {grupo.items.map((comentario) => (
                   <div key={comentario.id} className="flex gap-4">
                     <div
                       className={`w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center text-white text-sm font-bold shadow-md ${comentario.avatarColor}`}
@@ -955,12 +1004,31 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                                 comentario.tipo.slice(1)
                               : "Nota"}
                           </span>
+                          {comentario.elemento && (
+                            <span className="text-xs px-2.5 py-1 rounded-full font-bold border bg-sky-50 text-sky-800 border-sky-200">
+                              {comentario.elemento}
+                            </span>
+                          )}
+                          {comentario.pagoId && (() => {
+                            const pago = pagos.find((p) => p.id === comentario.pagoId);
+                            return pago ? (
+                              <button type="button"
+                                onClick={() => setPagoADetalle(pago)}
+                                className="text-xs font-bold text-blue-700 hover:text-blue-900 hover:underline">
+                                Ver pago
+                              </button>
+                            ) : null;
+                          })()}
                         </div>
                       </div>
                     </div>
                   </div>
                 ))}
+                    </div>
+                  </section>
+                ))}
               </div>
+              )}
             </div>
           )}
 
@@ -1190,6 +1258,28 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
               </p>
             </div>
             <div className="p-6">
+              {prestamos.length > 0 && (
+                <div className="mb-3">
+                  <span className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">
+                    Crédito al que pertenece
+                  </span>
+                  <Selector
+                    value={creditoDeNota}
+                    onChange={setCreditoDeNota}
+                    etiqueta="Crédito al que pertenece el comentario"
+                    placeholder="Selecciona un crédito…"
+                    opciones={prestamos.map((p) => ({
+                      value: p.id,
+                      label: `${p.producto} · ${p.categoria !== 'General' ? `${p.categoria} · ` : ''}${p.estado}`,
+                    }))}
+                  />
+                </div>
+              )}
+              {prestamos.length === 0 && (
+                <p className="mb-3 text-xs font-medium text-slate-400">
+                  El cliente no tiene créditos: el comentario se guarda en las notas del crédito.
+                </p>
+              )}
               <textarea
                 className="w-full h-32 p-4 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500/10 outline-none text-sm resize-none text-slate-900 font-medium"
                 placeholder="Escriba aquí sus observaciones..."
@@ -1204,14 +1294,16 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                   Cancelar
                 </button>
                 <button
+                  disabled={!newNote.trim() || !onSaveNote || !creditoDeNota}
                   onClick={() => {
-                    if (newNote.trim() && onSaveNote) {
-                      onSaveNote(newNote);
+                    if (newNote.trim() && onSaveNote && creditoDeNota) {
+                      void onSaveNote(newNote, creditoDeNota);
                     }
                     setIsNoteModalOpen(false);
                     setNewNote("");
+                    setCreditoDeNota("");
                   }}
-                  className="flex-1 py-3 bg-accion text-white rounded-xl text-sm font-bold hover:bg-accion-fuerte shadow-lg shadow-accion"
+                  className="flex-1 py-3 bg-accion text-white rounded-xl text-sm font-bold hover:bg-accion-fuerte shadow-lg shadow-accion disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Guardar Nota
                 </button>

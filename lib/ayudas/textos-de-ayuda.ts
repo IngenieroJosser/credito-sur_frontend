@@ -75,6 +75,10 @@ export const TEXTOS_DE_AYUDA = {
     'fecha de inicio: el dinero se entrega un día y se empieza a cobrar otro.',
   fechaVencimiento:
     'El día en que debería estar pagado por completo si se cumple el plan.',
+  vencimientoDelTramoFuturo:
+    'La fecha de la primera cuota que todavía se puede mover: la primera ' +
+    'sin pagos, sin mora y sin prórroga. Las siguientes se recorren solas ' +
+    'según la frecuencia. Solo mueve fechas, nunca valores ni lo ya pagado.',
 
   // ── Mora ──────────────────────────────────────────────────────────────────
   diasEnMora:
@@ -154,6 +158,10 @@ export const TEXTOS_DE_AYUDA = {
   cuotaInicialDeArticulo:
     'Lo que el cliente entrega al llevarse el artículo. Se descuenta del ' +
     'precio y el resto es lo que se financia.',
+  abonosAnterioresAlSistema:
+    'Lo que el cliente abonó al artículo antes de que el crédito entrara al ' +
+    'sistema, después de la cuota inicial. No incluya la inicial ni los ' +
+    'pagos ya registrados aquí.',
   ventaDeContado:
     'El cliente paga el artículo entero en el momento. No se crea crédito ' +
     'ni plan de cuotas.',

@@ -21,6 +21,7 @@ import {
 import { formatCurrency } from '@/lib/utils'
 import { prestamosService } from '@/services/prestamos-service'
 import ArchivarCuentaModal from '@/components/prestamos/ArchivarCuentaModal'
+import { PagoOficinaModal } from '@/components/cobranza/PagoOficina'
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 
@@ -66,12 +67,22 @@ export default function DetalleCuentaMoraPage({ params }: { params: Promise<{ id
   const [data, setData] = useState<MoraDetalle | null>(null);
   const [loading, setLoading] = useState(true);
   const [showArchivarModal, setShowArchivarModal] = useState(false);
+  const [clienteParaPago, setClienteParaPago] = useState<{ id: string; nombres: string; apellidos: string; dni?: string | null } | null>(null);
+  const [pagoAbierto, setPagoAbierto] = useState(false);
 
   const cargarDetalle = useCallback(
     async ({ conEsqueleto }: { conEsqueleto: boolean }) => {
       if (conEsqueleto) setLoading(true);
       try {
         const detalle = await prestamosService.obtenerPrestamoPorId(id);
+        if (detalle.cliente?.id) {
+          setClienteParaPago({
+            id: detalle.cliente.id,
+            nombres: detalle.cliente.nombres || '',
+            apellidos: detalle.cliente.apellidos || '',
+            dni: detalle.cliente.dni || null,
+          });
+        }
         // Medido contra lo que devuelve GET /loans/:id (loans.service.ts:2036-2222):
         // es el modelo con sus relaciones, sin desglose de mora calculado. De los
         // nombres que se leian aqui, ONCE no existen ni como columna ni como campo
@@ -207,6 +218,17 @@ export default function DetalleCuentaMoraPage({ params }: { params: Promise<{ id
         />
       )}
 
+      {/* Registro de pago en modal, igual que en el detalle del crédito: la
+          página `/pagos/registrar/[id]` quedó como vista legacy. */}
+      {pagoAbierto && clienteParaPago && (
+        <PagoOficinaModal
+          key={clienteParaPago.id}
+          cliente={clienteParaPago}
+          onClose={() => setPagoAbierto(false)}
+          onRegistrado={() => void cargarDetalle({ conEsqueleto: false })}
+        />
+      )}
+
       <main className="px-6 py-6 w-full mx-auto space-y-4">
         
         {/* Top Cards: Client & Debt Summary */}
@@ -285,10 +307,11 @@ export default function DetalleCuentaMoraPage({ params }: { params: Promise<{ id
                 </div>
 
                 <div className="mt-6 pt-4 border-t border-rose-100">
-                     <Link href={`/pagos/registrar/${data.cliente.id}`} className="w-full sm:w-auto flex items-center justify-center gap-2 py-3 px-6 bg-white text-slate-900 border border-slate-200 font-bold rounded-xl hover:bg-slate-50 shadow-sm transition-all">
+                     <button type="button" onClick={() => setPagoAbierto(true)} disabled={!clienteParaPago}
+                       className="w-full sm:w-auto flex items-center justify-center gap-2 py-3 px-6 bg-white text-slate-900 border border-slate-200 font-bold rounded-xl hover:bg-slate-50 shadow-sm transition-all">
                         <DollarSign className="w-5 h-5 text-emerald-600" />
                         Registrar Pago
-                     </Link>
+                     </button>
                 </div>
             </div>
         </div>

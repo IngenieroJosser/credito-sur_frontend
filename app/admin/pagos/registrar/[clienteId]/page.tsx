@@ -2,13 +2,20 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
-import { PagoOficina } from '@/components/cobranza/PagoOficina'
+import { PagoOficinaModal } from '@/components/cobranza/PagoOficina'
 import { usePermission } from '@/hooks/usePermission'
 import { puedeCobrarEnOficina } from '@/lib/pagos/cobro-en-oficina'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { clientesService } from '@/services/clientes-service'
 
+/**
+ * Registro de pago por URL directa.
+ *
+ * Antes era una página propia con el formulario en línea; ahora muestra el
+ * mismo modal que abren «Registrar pago» desde el detalle del crédito y desde
+ * la cuenta en mora, para que no queden dos caras del mismo registro. La URL
+ * se conserva porque hay enlaces guardados y pruebas que entran por ella.
+ */
 export default function RegistrarPagoClientePage() {
   const { clienteId } = useParams<{ clienteId: string }>()
   const router = useRouter()
@@ -31,15 +38,17 @@ export default function RegistrarPagoClientePage() {
   }, [autorizado, clienteId])
 
   return (
-    <section className="mx-auto max-w-xl space-y-5 px-4 py-6">
-      <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"
-        onClick={() => router.back()}><ArrowLeft size={16} /> Volver</button>
-      <h1 className="text-xl font-bold text-slate-900">Registrar pago en oficina</h1>
-      {!rol ? <p role="status">Cargando sesión…</p>
-        : !autorizado ? <p>No tienes permiso para registrar pagos en oficina.</p>
-          : estado?.id !== clienteId ? <p role="status">Consultando cliente…</p>
-            : 'error' in estado ? <p role="alert">{estado.error}</p>
-              : <PagoOficina key={clienteId} cliente={estado.cliente} />}
+    <section className="px-4 py-6">
+      <h1 className="sr-only">Registrar pago en oficina</h1>
+      {!rol ? <p role="status" className="text-sm text-slate-600">Cargando sesión…</p>
+        : !autorizado ? <p className="text-sm text-slate-600">No tienes permiso para registrar pagos en oficina.</p>
+          : estado?.id !== clienteId ? <p role="status" className="text-sm text-slate-600">Consultando cliente…</p>
+            : 'error' in estado ? <p role="alert" className="text-sm text-red-700">{estado.error}</p>
+              : <PagoOficinaModal
+                  key={clienteId}
+                  cliente={estado.cliente}
+                  onClose={() => router.back()}
+                />}
     </section>
   )
 }

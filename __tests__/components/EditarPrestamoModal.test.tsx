@@ -71,7 +71,7 @@ it.each(['ADMIN', 'SUPER_ADMINISTRADOR'])('corrige importes históricos desde el
   expect(simularHistorico).not.toHaveBeenCalled()
 
   fireEvent.change(screen.getByRole('textbox', { name: 'Cuota inicial (COP)' }), { target: { value: '50000' } })
-  fireEvent.change(screen.getByLabelText(/Abonos anteriores/), { target: { value: '0' } })
+  fireEvent.change(screen.getByLabelText(/Abonos previos/, { selector: 'input' }), { target: { value: '0' } })
   fireEvent.change(screen.getByLabelText('Notas / observaciones'), { target: { value: 'Soporte cotejado' } })
   expect(await screen.findByRole('row', { name: /Valor de cuota/ })).toHaveTextContent('250.000')
   const resumen = within(screen.getByRole('region', { name: 'Resumen financiero' }))
@@ -95,7 +95,7 @@ it('no ofrece al coordinador la corrección administrativa de cartera', async ()
   obtener.mockResolvedValue({ ...credito, tipoPrestamo: 'ARTICULO', cargaHistoricaEn: '2026-10-10' })
   render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
   await screen.findByText('Crédito de artículo')
-  expect(screen.queryByLabelText(/Abonos anteriores/)).not.toBeInTheDocument()
+  expect(screen.queryByLabelText(/Abonos previos/, { selector: 'input' })).not.toBeInTheDocument()
 })
 
 it('conserva el primer cobro al simular solo la frecuencia histórica', async () => {

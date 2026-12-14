@@ -41,6 +41,12 @@ import {
   resolveCurrentUserId,
 } from '@/lib/creditos/crear-prestamo-payload'
 import { useNotification } from '@/components/providers/NotificationProvider'
+import {
+  agregarComentarioACredito,
+  construirComentarios,
+  pagosHistoricosDeCuotas,
+  unirPagosDelCliente,
+} from '@/lib/clientes/comentarios-del-cliente'
 import { formatCOPInputValue, formatMilesCOP, parseCOPInputToNumber, formatCurrency } from '@/lib/utils'
 import { TipoAmortizacion } from '@/types/enums'
 import BotonAccion from '@/components/ui/BotonAccion'
@@ -335,7 +341,10 @@ export default function ClienteDetalleSupervisorPage() {
     } as Pago
   })
 
-  const comentarios: Comentario[] = []
+  // Las notas del credito, de los pagos y de las visitas, agrupables por
+  // credito; y los abonos de la importacion, que viven en las cuotas.
+  const comentarios: Comentario[] = construirComentarios(clienteData)
+  const todosLosPagos = unirPagosDelCliente(pagos, pagosHistoricosDeCuotas(clienteData))
 
 
   /**
@@ -442,8 +451,21 @@ export default function ClienteDetalleSupervisorPage() {
         <ClienteDetalleElegante
           cliente={cliente}
           prestamos={prestamos}
-          pagos={pagos}
+          pagos={todosLosPagos}
           comentarios={comentarios}
+          onSaveNote={async (note, prestamoId) => {
+            const userStr = typeof window !== 'undefined' ? localStorage.getItem('user') : null
+            const userData = userStr ? JSON.parse(userStr) : null
+            const autor = `${userData?.nombres ?? ''} ${userData?.apellidos ?? ''}`.trim() || 'Supervisor'
+            try {
+              await agregarComentarioACredito(clienteData, prestamoId, autor, note)
+              showNotification('success', 'Comentario guardado en el crédito.', 'Listo')
+              void cargarCliente()
+            } catch (error) {
+              console.error('No se pudo guardar el comentario', error)
+              showNotification('error', 'El comentario no se pudo guardar en el crédito.', 'Error')
+            }
+          }}
         />
       </main>
 

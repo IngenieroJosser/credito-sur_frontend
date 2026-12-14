@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 
 import { codigoDeProducto } from '@/lib/prestamos/articulo-del-credito';
 import type { CuotaOperativa } from '@/lib/types/cobranza'
@@ -9,7 +8,10 @@ import { createPortal } from 'react-dom';
 import { X, Loader2, FileText } from 'lucide-react';
 import DetallePrestamo, { PrestamoDetalle } from '@/components/prestamos/DetallePrestamo';
 import BotonEditarDesdeExpediente from '@/components/prestamos/BotonEditarDesdeExpediente';
+import EditarPrestamoModal from '@/components/prestamos/EditarPrestamoModal';
 import { prestamosService } from '@/services/prestamos-service';
+import { clientesService } from '@/services/clientes-service';
+import { PagoOficinaModal } from '@/components/cobranza/PagoOficina';
 import { exportService } from '@/services/export-service';
 import { getLoanAmounts } from '@/lib/loan-calculations';
 import {
@@ -32,16 +34,24 @@ interface DetallePrestamoModalProps {
   onClose: () => void;
   onUpdated?: () => void;
   includeArchived?: boolean;
+  /**
+   * Las rutas `…/editar` ya no tienen pagina propia: redirigen aqui con
+   * `?editar=1` y el expediente abre el modal de edicion directamente.
+   */
+  abrirEdicion?: boolean;
 }
 
-export default function DetallePrestamoModal({ id, onClose, onUpdated, includeArchived = false }: DetallePrestamoModalProps) {
+export default function DetallePrestamoModal({ id, onClose, onUpdated, includeArchived = false, abrirEdicion = false }: DetallePrestamoModalProps) {
   const [prestamo, setPrestamo] = useState<PrestamoDetalle | null>(null);
+  const [editando, setEditando] = useState(abrirEdicion);
   const [loading, setLoading] = useState(true);
   const [downloadingContract, setDownloadingContract] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
   const [revision, setRevision] = useState(0);
   const [copiaLocal, setCopiaLocal] = useState(false);
+  const [clienteCobro, setClienteCobro] = useState<{ id: string; nombres: string; apellidos: string; dni?: string | null } | null>(null);
+  const [cargandoClienteCobro, setCargandoClienteCobro] = useState(false);
   const { rol } = usePermission();
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
@@ -64,6 +74,22 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
   const handleClose = () => {
     setVisible(false);
     setTimeout(onClose, 200);
+  };
+
+  // El registro de pago abre como modal, no como la página legacy
+  // `/pagos/registrar/[id]`: el cliente se consulta aquí para que el modal
+  // muestre nombre y cédula igual que lo hacía la página.
+  const abrirRegistroPago = async () => {
+    if (!prestamo?.clienteId || cargandoClienteCobro) return;
+    setCargandoClienteCobro(true);
+    try {
+      const cliente = await clientesService.obtenerPorId(prestamo.clienteId);
+      setClienteCobro({ id: cliente.id, nombres: cliente.nombres, apellidos: cliente.apellidos, dni: cliente.dni });
+    } catch (error) {
+      toast.error(mensajeDeError(error, 'No se pudo consultar el cliente.'));
+    } finally {
+      setCargandoClienteCobro(false);
+    }
   };
 
   const handleDownloadContract = async () => {
@@ -337,12 +363,15 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
             />
           )}
           {puedeCobrarEnOficina(rol) && !includeArchived && !copiaLocal && prestamo?.clienteId && (
-            <Link
-              href={`/pagos/registrar/${prestamo.clienteId}`}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            <button
+              type="button"
+              onClick={() => void abrirRegistroPago()}
+              disabled={cargandoClienteCobro}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
             >
+              {cargandoClienteCobro ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
               Registrar pago
-            </Link>
+            </button>
           )}
         {showContractButton && (
           <button
@@ -400,6 +429,28 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
           )}
         </div>
       </div>
+      {clienteCobro && (
+        <PagoOficinaModal
+          key={clienteCobro.id}
+          cliente={clienteCobro}
+          onClose={() => setClienteCobro(null)}
+          onRegistrado={() => {
+            setRevision(actual => actual + 1);
+            onUpdated?.();
+          }}
+        />
+      )}
+      {editando && (
+        <EditarPrestamoModal
+          id={id}
+          onClose={() => setEditando(false)}
+          onSuccess={() => {
+            setEditando(false);
+            setRevision(actual => actual + 1);
+            onUpdated?.();
+          }}
+        />
+      )}
     </div>,
     document.body
   );

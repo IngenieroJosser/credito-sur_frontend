@@ -12,10 +12,19 @@ import ClienteDetalleElegante, {
   type NivelRiesgo,
 } from './DetalleCliente';
 import { clientesService } from '@/services/clientes-service';
+import { useNotification } from '@/components/providers/NotificationProvider';
 import type {
+  Cliente as ClienteBackend,
   PagoDeCliente,
   PrestamoDeCliente,
 } from '@/services/clientes-service';
+import {
+  agregarComentarioACredito,
+  construirComentarios,
+  etiquetaPrestamoDe,
+  pagosHistoricosDeCuotas,
+  unirPagosDelCliente,
+} from '@/lib/clientes/comentarios-del-cliente';
 import type { CuotaOperativa } from '@/lib/types/cobranza';
 import { Smartphone, DollarSign } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -90,6 +99,8 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
   const [loading, setLoading] = useState(true);
   const [prestamos, setPrestamos] = useState<Prestamo[]>([]);
   const [pagos, setPagos] = useState<Pago[]>([]);
+  const [clienteRaw, setClienteRaw] = useState<ClienteBackend | null>(null);
+  const { showNotification } = useNotification();
   // HALLAZGO: aqui vivian `estadoCuenta` y `loadingEstadoCuenta`, con su `useEffect` que
   // pedia `GET /clients/:id/estado-cuenta` con `cacheTTL: 0` cada vez que se abria el modal.
   // Ninguno de los dos se LEIA en ningun sitio: el resultado se guardaba y se tiraba. O sea
@@ -111,6 +122,8 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
         try {
             const data = await clientesService.obtenerPorId(clientId);
             if (data) {
+                setClienteRaw(data);
+                setComentarios(construirComentarios(data));
                 // Adaptar data backend a UI
                 const fotos: string[] = Array.from(
                   new Set(
@@ -241,6 +254,13 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
                     estado: 'confirmado',
                     icono: <DollarSign className="w-5 h-5" />
                 })));
+                // Los abonos de la importacion viven en las cuotas, no en la
+                // tabla de pagos: se agregan aqui para que el historial los
+                // muestre con su fecha real.
+                const historicos = pagosHistoricosDeCuotas(data);
+                if (historicos.length) {
+                    setPagos(prev => unirPagosDelCliente(prev, historicos))
+                }
             }
         } catch (error) {
             console.error("Error cargando cliente full", error);
@@ -370,7 +390,7 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
               prestamos={prestamos}
               pagos={pagos}
               comentarios={comentarios}
-              onSaveNote={(note) => {
+              onSaveNote={async (note, prestamoId) => {
                 const rol = (rolUsuario || '').toLowerCase();
                 const autorNombre =
                   rol === 'admin' ? 'Administrador' :
@@ -386,16 +406,41 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
                   rol === 'coordinador' ? 'Coordinador' :
                   'Usuario';
 
+                // Persiste como linea `[fecha · autor] texto` dentro de las
+                // notas del credito elegido: el backend no tiene entidad de
+                // comentarios y esta es la via que ya existe y sobrevive a la
+                // recarga. Si el guardado falla NO se finge que quedo.
+                let guardado: { linea: string; prestamoEtiqueta: string };
+                try {
+                  if (!clienteRaw) throw new Error('sin datos del cliente');
+                  guardado = await agregarComentarioACredito(clienteRaw, prestamoId, autorNombre, note);
+                } catch (error) {
+                  console.error('No se pudo guardar el comentario', error);
+                  showNotification('error', 'El comentario no se pudo guardar en el crédito.', 'Error');
+                  return;
+                }
+                setClienteRaw((prev) => prev ? {
+                  ...prev,
+                  prestamos: (prev.prestamos ?? []).map((p) => p.id === prestamoId
+                    ? { ...p, notas: `${String(p.notas ?? '').trimEnd()}${p.notas?.trim() ? '\n' : ''}${guardado.linea}` }
+                    : p),
+                } : prev);
+
+                const etiqueta = guardado.prestamoEtiqueta;
                 const newComment: Comentario = {
-                  id: Math.random().toString(36).substr(2, 9),
+                  id: `nota-${prestamoId}-${Date.now()}`,
                   fecha: formatFechaBogota(new Date()),
                   autor: autorNombre,
                   rolAutor: rolEtiqueta,
-                  contenido: note,
+                  contenido: note.trim(),
                   tipo: 'observacion',
-                  avatarColor: 'bg-indigo-600'
+                  avatarColor: 'bg-indigo-600',
+                  prestamoId,
+                  prestamoEtiqueta: etiqueta,
+                  elemento: 'Comentario',
                 };
                 setComentarios(prev => [newComment, ...prev]);
+                showNotification('success', 'Comentario guardado en el crédito.', 'Listo');
               }}
             />
           </div>
