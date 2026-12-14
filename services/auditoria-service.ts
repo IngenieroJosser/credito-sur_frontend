@@ -22,6 +22,7 @@ export interface RegistroAuditoria {
   // Nullable: los procesos automaticos (mora, sincronizacion) no tienen
   // usuario detras; sin usuarioId el evento es una operacion del sistema.
   usuarioId: string | null;
+  rolUsuario?: string | null;
   usuario?: {
     nombres: string;
     apellidos: string;
@@ -82,8 +83,15 @@ export const auditoriaService = {
   /**
    * Obtener registros de auditoría con paginación real del backend
    */
-  async obtenerRegistrosPaginados(pagina: number = 1, limite: number = 50): Promise<RegistroAuditoriaPaginado> {
-    return apiRequest<RegistroAuditoriaPaginado>('GET', `/audit?pagina=${pagina}&limite=${limite}`);
+  async obtenerRegistrosPaginados(
+    pagina: number = 1, limite: number = 50,
+    filtros: { search?: string; nivel?: string; rutaId?: string } = {},
+  ): Promise<RegistroAuditoriaPaginado> {
+    const params = new URLSearchParams({ pagina: String(pagina), limite: String(limite) });
+    if (filtros.search) params.set('search', filtros.search);
+    if (filtros.nivel && filtros.nivel !== 'TODOS') params.set('nivel', filtros.nivel);
+    if (filtros.rutaId && filtros.rutaId !== 'Todas') params.set('rutaId', filtros.rutaId);
+    return apiRequest<RegistroAuditoriaPaginado>('GET', `/audit?${params}`);
   },
 
   /**

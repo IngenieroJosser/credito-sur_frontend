@@ -92,7 +92,7 @@ export default function DetalleReporteOperativoPage({
         <div className="px-6 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <Link 
+              <Link aria-label="Volver a reportes"
                 href="/coordinador/reportes" 
                 className="shrink-0 p-1.5 rounded-lg hover:bg-slate-100 transition-colors text-slate-500 hover:text-slate-900"
               >

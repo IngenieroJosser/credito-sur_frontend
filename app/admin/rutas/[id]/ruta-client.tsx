@@ -1236,7 +1236,7 @@ const RutaClientLoaded = ({
           }
           badge={
             <span
-              className={`px-3 py-1 rounded-full text-xs font-bold border ${riesgoBadgeClasses(nivelRiesgo)}`}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${riesgoBadgeClasses(nivelRiesgo)}`}
             >
               {riesgoOperativoLabel(nivelRiesgo)}
               <AyudaContextual
@@ -1329,6 +1329,7 @@ const RutaClientLoaded = ({
 
           <div className="mt-4 border-t border-slate-100 pt-4 flex flex-wrap items-center gap-2 overflow-x-auto pb-1">
             <button
+              aria-label="Ver ruta actual"
               onClick={() => {
                 setVistaRuta('ACTUAL')
               }}
@@ -1345,6 +1346,7 @@ const RutaClientLoaded = ({
             </button>
 
             <button
+              aria-label="Historial"
               onClick={() => setVistaRuta('HISTORIAL')}
 
               className={`px-4 py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
@@ -1359,6 +1361,7 @@ const RutaClientLoaded = ({
             </button>
 
             <button
+              aria-label="Mis clientes"
               onClick={() => {
                 setVistaRuta('MIS_CLIENTES')
               }}
@@ -1377,6 +1380,13 @@ const RutaClientLoaded = ({
             {!esDiaNoLaboral && !rutaCompletada && vistaRuta === 'ACTUAL' && (
               <button
                 type="button"
+                aria-label={isCheckingActivacion
+                  ? 'Comprobando...'
+                  : rutaActivadaHoy
+                    ? 'Jornada activada'
+                    : loadingActivacionHoy
+                      ? 'Activando...'
+                      : 'Activar jornada'}
                 onClick={handleActivarRuta}
                 disabled={isCheckingActivacion || loadingActivacionHoy || rutaActivadaHoy}
                 className={`px-4 py-2 border rounded-xl flex items-center gap-2 font-bold shadow-sm transition-colors ${
@@ -1402,6 +1412,7 @@ const RutaClientLoaded = ({
               vistaRuta === 'ACTUAL' && (
                 <div className="flex gap-2">
                   <button
+                    aria-label="Crear cliente"
                     onClick={() => {
                       if (!rutaOperable) return
                       setShowNewClientModal(true)
@@ -1417,6 +1428,7 @@ const RutaClientLoaded = ({
                   </button>
 
                   <button
+                    aria-label="Crear crédito"
                     onClick={() => {
                       if (!rutaOperable) return
 

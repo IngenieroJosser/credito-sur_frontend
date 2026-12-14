@@ -201,7 +201,7 @@ export default function ClienteDetallePage() {
         <div className="px-6 lg:px-8 py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-4">
-              <Link 
+              <Link aria-label="Volver a clientes"
                 href="/clientes" 
                 className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900"
               >

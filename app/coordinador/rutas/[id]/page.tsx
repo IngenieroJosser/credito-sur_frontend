@@ -1230,7 +1230,7 @@ const LegacyDetalleRutaPage = () => {
         <header className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <Link
+              <Link aria-label="Volver a rutas"
                 href="/coordinador/rutas"
                 className="shrink-0 p-2 bg-white rounded-full shadow-sm hover:bg-slate-100 transition-colors"
               >
@@ -1248,7 +1248,7 @@ const LegacyDetalleRutaPage = () => {
                   </h1>
 
                   <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold border ${riesgoBadgeClasses(rutaActual?.nivelRiesgo || '')}`}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${riesgoBadgeClasses(rutaActual?.nivelRiesgo || '')}`}
                   >
                     {riesgoOperativoLabel(rutaActual?.nivelRiesgo || '')}
                     <AyudaContextual

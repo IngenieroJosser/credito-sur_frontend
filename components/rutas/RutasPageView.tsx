@@ -984,7 +984,10 @@ export const RutasPageView = ({
         return ruta.estado === 'ACTIVA' && clientesOperativos > 0
       }).length
   const rutasPendientes = displayRutas.filter(estaPendienteDeActivacion).length
-  const totalClientes = displayRutas.reduce((acc, curr) => acc + curr.clientesAsignados, 0)
+  const totalClientes = displayRutas.reduce(
+    (acc, curr) => acc + Number(curr.clientesAsignados ?? 0),
+    0,
+  )
 
   const { objetivoTotalShown, porcentajeAvance } = useMemo(() => {
     if (esDiaNoLaboral) {
@@ -1495,6 +1498,7 @@ export const RutasPageView = ({
                           )}
                           {!readOnly && (
                             <Tooltip texto={ruta.estado === 'ACTIVA' ? 'Inhabilitar ruta' : 'Habilitar ruta'}><button
+                              aria-label={ruta.estado === 'ACTIVA' ? 'Inhabilitar ruta' : 'Habilitar ruta'}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 handleToggleEstado(ruta.id)
@@ -1703,6 +1707,7 @@ export const RutasPageView = ({
                               )}
                               {!readOnly && (
                                 <Tooltip texto={ruta.estado === 'ACTIVA' ? 'Inhabilitar ruta' : 'Habilitar ruta'}><button
+                                  aria-label={ruta.estado === 'ACTIVA' ? 'Inhabilitar ruta' : 'Habilitar ruta'}
                                   onClick={(e) => {
                                     e.stopPropagation()
                                     handleToggleEstado(ruta.id)
@@ -1873,6 +1878,7 @@ export const RutasPageView = ({
                       )}
                       {!readOnly && (
                         <Tooltip texto={ruta.estado === 'ACTIVA' ? 'Inhabilitar ruta' : 'Habilitar ruta'}><button
+                          aria-label={ruta.estado === 'ACTIVA' ? 'Inhabilitar ruta' : 'Habilitar ruta'}
                           onClick={(e) => {
                             e.stopPropagation()
                             handleToggleEstado(ruta.id)

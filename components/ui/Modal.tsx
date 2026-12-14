@@ -130,7 +130,12 @@ export const Modal: React.FC<ModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className={cn(CUERPO_HOJA_MODAL, bodyClassName ?? 'p-6')}>
+        <div
+          role="region"
+          aria-label={title}
+          tabIndex={0}
+          className={cn(CUERPO_HOJA_MODAL, 'focus-visible:outline-offset-[-2px] focus-visible:outline-blue-700', bodyClassName ?? 'p-6')}
+        >
           {children}
         </div>
 

@@ -79,7 +79,7 @@ export default function FloatingActionMenu({ actions }: FloatingActionMenuProps)
 
       <div
         ref={menuRef}
-        className="fixed right-4 z-[60] flex flex-col items-end gap-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:right-6 pointer-events-none"
+        className="fixed right-4 z-[60] flex flex-col items-end gap-4 bottom-[calc(7rem+env(safe-area-inset-bottom))] sm:right-6 lg:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] pointer-events-none"
       >
         <div
           id={menuId}

@@ -512,7 +512,7 @@ export default function DetalleCajaPage({ params }: { params: Promise<{ id: stri
               <div key={mov.id} className="p-4 hover:bg-slate-50 transition-colors flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className={`p-2 rounded-lg ${
-                    mov.tipo === 'INGRESO' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'
+                    mov.tipo === 'INGRESO' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'
                   }`}>
                     {mov.tipo === 'INGRESO' ? <TrendingUp className="h-5 w-5" /> : <TrendingDown className="h-5 w-5" />}
                   </div>

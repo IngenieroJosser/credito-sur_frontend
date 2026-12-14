@@ -47,6 +47,7 @@ import { aprobacionesService } from '@/services/aprobaciones-service'
 import { isTokenExpired } from '@/lib/auth/offlineAuth'
 import { formatRoleLabel } from '@/lib/display-labels'
 import SupervisorFloatingActionsGate from '@/components/dashboards/SupervisorFloatingActionsGate'
+import RegionesDesplazables from '@/components/a11y/RegionesDesplazables'
 import { cerrarSesion } from '@/services/autenticacion-service'
 import BotonAccion from '@/components/ui/BotonAccion'
 import type { SidebarModulo } from '@/lib/types/autenticacion-type'
@@ -762,6 +763,9 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
             <div className="flex items-center space-x-3">
               {showSidebar && (
                 <button
+                  type="button"
+                  aria-label={isMenuOpen ? 'Cerrar menú principal' : 'Abrir menú principal'}
+                  aria-expanded={isMenuOpen}
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
                   /*
                    * El menu movil: 44 px de area tactil.
@@ -811,6 +815,9 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
               {user && (
                 <div className="relative">
                   <button
+                    type="button"
+                    aria-label={showNotifications ? 'Cerrar notificaciones' : 'Abrir notificaciones'}
+                    aria-expanded={showNotifications}
                     onClick={() => setShowNotifications(!showNotifications)}
                     /* La campana medía 40 px (`p-2.5` + icono de 20). */
                     className="p-2.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all relative group min-h-11 min-w-11 inline-flex items-center justify-center"
@@ -1213,6 +1220,7 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
       </main>
 
       <SupervisorFloatingActionsGate />
+      <RegionesDesplazables />
 
       {/* Accesos rápidos de móvil */}
       {mostrarAccesosRapidos && (

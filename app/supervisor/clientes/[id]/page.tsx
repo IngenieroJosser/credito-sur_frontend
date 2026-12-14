@@ -412,7 +412,7 @@ export default function ClienteDetalleSupervisorPage() {
         <div className="px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <Link
+              <Link aria-label="Volver a clientes"
                 href="/supervisor/clientes"
                 className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900"
               >
@@ -1187,7 +1187,7 @@ export default function ClienteDetalleSupervisorPage() {
         </Portal>
       )}
 
-      <div className="fixed right-6 z-50 flex flex-col items-end gap-3 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] pointer-events-none">
+      <div className="fixed right-6 z-50 flex flex-col items-end gap-3 bottom-[calc(7rem+env(safe-area-inset-bottom))] lg:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] pointer-events-none">
         <div
           className={`flex flex-col gap-3 transition-all duration-200 origin-bottom-right ${
             isFabOpen ? 'scale-100 opacity-100 translate-y-0' : 'scale-95 opacity-0 translate-y-2 pointer-events-none'

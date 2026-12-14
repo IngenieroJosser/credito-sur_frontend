@@ -215,6 +215,8 @@ export default function RecuperarContrasenaPage() {
               />
               <button
                 type="button"
+                aria-label={verContrasena ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={verContrasena}
                 onClick={() => setVerContrasena(v => !v)}
                 className="absolute right-0 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 transition-colors"
               >

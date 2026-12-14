@@ -229,7 +229,7 @@ export default function ListaConflictos() {
             <div className="p-6 border-t border-slate-100 bg-slate-50 flex justify-between items-center">
                <div className="text-sm font-bold text-slate-500">
                   {selectedConflict.estadoResolucion !== "PENDIENTE" && (
-                     <span>Estado actual: <span className={selectedConflict.estadoResolucion === "RESUELTO" ? "text-green-600" : "text-slate-700"}>{selectedConflict.estadoResolucion}</span></span>
+                     <span>Estado actual: <span className={selectedConflict.estadoResolucion === "RESUELTO" ? "text-green-700" : "text-slate-700"}>{selectedConflict.estadoResolucion}</span></span>
                   )}
                </div>
               {selectedConflict.estadoResolucion === "PENDIENTE" && (

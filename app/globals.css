@@ -34,11 +34,13 @@
   --color-critica-fuerte: #991336;
 
   /* Solo primer plano: no oscurecer fondos ni bordes. */
+  --text-color-slate-300: #526179;
   --text-color-slate-400: #586981;
   --text-color-slate-500: #51617a;
   --text-color-gray-400: #606978;
   --text-color-emerald-600: #067455;
   --text-color-amber-600: #934800;
+  --text-color-orange-500: #bd4607;
   --text-color-orange-600: #b33e09;
   --text-color-rose-600: #be1745;
   --text-color-red-500: #bf2029;
@@ -866,4 +868,11 @@ details > summary::marker {
   select {
     font-size: 16px;
   }
+}
+
+/* Sonner `richColors` pinta el titulo del toast de error en #e60000 sobre
+   #fff0f0: 4,34:1, por debajo del 4,5:1 de WCAG para texto de 13 px. Se
+   oscurece solo el titulo; el resto del toast conserva sus colores. */
+body [data-sonner-toast][data-type='error'] [data-title] {
+  color: #991b1b;
 }

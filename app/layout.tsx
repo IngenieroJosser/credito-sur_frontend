@@ -81,6 +81,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               position="top-right"
               richColors
               closeButton
+              mobileOffset={{ top: '5rem' }}
               style={{ zIndex: TOAST_Z_INDEX }}
             />
           </NotificacionesProvider>
