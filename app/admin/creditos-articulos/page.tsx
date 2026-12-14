@@ -78,7 +78,11 @@ export default function CreditosArticulosPage() {
 
 function ListadoCreditosArticulos() {
   const pathname = usePathname()
-  const creditoEnURL = useSearchParams().get('credito')
+  const params = useSearchParams()
+  const creditoEnURL = params.get('credito')
+  // `?editar=1` lo ponen las rutas `…/editar` legacy: el expediente abre el
+  // modal de edición directo en vez de una página aparte.
+  const editarEnURL = params.get('editar') === '1'
   const { showNotification } = useNotification()
   const [searchTerm, setSearchTerm] = useState('')
   const [rutaFiltro, setRutaFiltro] = useState('todas')
@@ -97,6 +101,7 @@ function ListadoCreditosArticulos() {
     if (!creditoEnURL) return
     const url = new URL(window.location.href)
     url.searchParams.delete('credito')
+    url.searchParams.delete('editar')
     window.history.replaceState(null, '', url)
   }
 
@@ -812,6 +817,7 @@ function ListadoCreditosArticulos() {
         <DetallePrestamoModal
           key={detalleId}
           id={detalleId}
+          abrirEdicion={editarEnURL}
           onClose={cerrarExpediente}
           onUpdated={loadData}
         />

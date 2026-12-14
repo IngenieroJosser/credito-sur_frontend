@@ -9,6 +9,7 @@ import { CampoFecha } from '@/components/ui/CampoFecha'
 import FieldLabel from '@/components/ui/FieldLabel'
 import TipoCreditoIndicador from '@/components/creditos/TipoCreditoIndicador'
 import { Selector } from '@/components/ui/Selector'
+import { SelectorConBusqueda } from '@/components/ui/SelectorConBusqueda'
 import { Skeleton, SkeletonTexto } from '@/components/ui/Skeleton'
 import CabeceraModal from '@/components/ui/CabeceraModal'
 import { useAuth } from '@/hooks/useAuth'
@@ -522,6 +523,12 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const inicialPropuesta = esArticulo ? (nuevaInicial ?? credito?.cuotaInicial) : 0
   const totalRecibido = totalPagado != null && inicialPropuesta != null ? Number(totalPagado) + Number(inicialPropuesta) : null
   const tieneFechasProtegidas = Boolean(bloqueo || credito?.cuotasVencidas)
+  // La primera cuota que el tramo futuro puede mover: la primera sin
+  // protección —sin pagos, mora, prórroga ni vencida—, con la misma regla
+  // que `cuotaCorregible` usa para reconocer la protección.
+  const cuotaTramoFuturo = tieneFechasProtegidas
+    ? cuotasRegistradas.find((c) => Boolean(c.id) && !cuotaCorregible(c, hoyKey))
+    : undefined
   const filaEstadoComparar = plan?.estadoPropuesto && estado && plan.estadoPropuesto !== estado
     ? [['Estado', estados[estado] ?? estado, estados[plan.estadoPropuesto]]]
     : []
@@ -760,7 +767,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           proyectado={plan?.saldoPendiente !== undefined} />
                         {credito.saldoVencido != null && <ResumenImporte etiqueta="Saldo vencido registrado"
                           valor={formatoNumero(credito.saldoVencido)} />}
-                        {plan?.abonosHistoricos != null && <ResumenImporte etiqueta="Abonos anteriores al sistema"
+                        {plan?.abonosHistoricos != null && <ResumenImporte etiqueta="Abonos previos al sistema"
                           valor={formatoNumero(plan.abonosHistoricos)} proyectado />}
                         {plan?.pagosPosteriores != null && <ResumenImporte etiqueta="Pagos reales conservados"
                           valor={formatoNumero(plan.pagosPosteriores)} />}
@@ -828,19 +835,20 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         )}
                         {esArticulo && admin && !estadoCerrado && <div className="col-span-2 min-w-0">
                           <FieldLabel htmlFor={`${titulo}-articulo`}>Artículo entregado</FieldLabel>
-                          <Selector id={`${titulo}-articulo`} etiqueta="Artículo entregado"
+                          <SelectorConBusqueda id={`${titulo}-articulo`} etiqueta="Artículo entregado"
                             opciones={articulos.map((articulo) => ({
                               value: articulo.id,
-                              label: `${articulo.nombre} · stock ${articulo.stock}`,
+                              label: articulo.nombre,
+                              detalle: `stock ${articulo.stock} · ${articulo.categoria}`,
                             }))}
                             value={borrador.articulo}
                             disabled={articulos.length === 0 || guardando}
-                            placeholder={articulos.length === 0 ? 'Cargando artículos…' : 'Seleccionar artículo'}
+                            placeholder={articulos.length === 0 ? 'Cargando artículos…' : 'Escribe para buscar el artículo'}
                             className={estiloCampo(cambios.productoId !== undefined)}
                             onChange={(valor) => cambiar('articulo', valor)} />
                         </div>}
                         {articuloHistorico && <div className="col-span-2 min-w-0">
-                          <FieldLabel htmlFor={`${titulo}-abonos`}>Abonos anteriores al sistema (sin la inicial)</FieldLabel>
+                          <FieldLabel htmlFor={`${titulo}-abonos`} ayuda="abonosAnterioresAlSistema">Abonos previos al sistema (sin contar la inicial)</FieldLabel>
                           <input id={`${titulo}-abonos`} className={estiloCampo(Boolean(borrador.abonos))}
                             inputMode="numeric" value={borrador.abonos} onChange={e => cambiar('abonos', importeEditado(e.target.value))} />
                         </div>}
@@ -906,10 +914,25 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           </div>
                         </>}
                         {admin && tieneFechasProtegidas && <div className="col-span-2 min-w-0">
-                          <FieldLabel htmlFor={`${titulo}-primera-futura`}>Primer vencimiento del tramo futuro</FieldLabel>
-                          <CampoFecha id={`${titulo}-primera-futura`} etiqueta="Primer vencimiento del tramo futuro"
+                          <FieldLabel htmlFor={`${titulo}-primera-futura`} ayuda="vencimientoDelTramoFuturo">Vencimiento de la primera cuota sin protección</FieldLabel>
+                          {cuotaTramoFuturo && (
+                            <p className="mb-1 text-xs font-semibold text-slate-600">
+                              Será la cuota {cuotaTramoFuturo.numeroCuota}
+                              {cuotaTramoFuturo.fechaVencimiento
+                                ? ` · vence el ${fechaCorta(cuotaTramoFuturo.fechaVencimientoProrroga ?? cuotaTramoFuturo.fechaVencimiento)}`
+                                : ''}
+                            </p>
+                          )}
+                          <CampoFecha id={`${titulo}-primera-futura`} etiqueta="Vencimiento de la primera cuota sin protección"
                             className={cn(Boolean(cambios.fechaSiguienteCuota) && campoCambiado)}
                             value={borrador.primeraFutura} onChange={(valor) => cambiar('primeraFutura', valor)} />
+                          <p className="mt-1 text-xs text-slate-600">
+                            Es la fecha de la primera cuota que todavía se puede mover: la que no tiene
+                            pagos, mora ni prórroga. Las siguientes cuotas pendientes se recorren solas
+                            según la frecuencia (si es semanal y la mueves del 3 al 10 de mayo, la
+                            siguiente queda el 17). Las cuotas ya protegidas —pagadas, vencidas o con
+                            prórroga— conservan su fecha, y aquí solo cambian fechas, no valores.
+                          </p>
                         </div>}
                       </fieldset>
                       {errorParametros && <p id={`${titulo}-validacion`} role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">

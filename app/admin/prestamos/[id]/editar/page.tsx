@@ -1,10 +1,9 @@
 'use client'
 
 /**
- * @deprecated Pantalla legacy. La edición se hace desde el detalle del registro
- * (modal), que sí llama al backend. Esta página SIMULABA el guardado
- * ("Préstamo actualizado (Simulado)") sin persistir nada: un falso éxito. Se
- * redirige al detalle para no engañar.
+ * @deprecated Ya no hay página de edición: la edición se hace desde el
+ * expediente, que abre `EditarPrestamoModal`. Esta ruta solo redirige al
+ * detalle con `?editar=1` para que el modal de edición abra directo.
  */
 import { use, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -16,10 +15,8 @@ export default function EditarRedirect({
 }) {
   const router = useRouter()
   const { id } = use(params)
-
   useEffect(() => {
-    router.replace(`/prestamos/${id}`)
+    router.replace(`/prestamos/${id}?editar=1`)
   }, [router, id])
-
   return null
 }

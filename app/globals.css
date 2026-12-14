@@ -329,11 +329,16 @@ body {
   /*
     El acuse del toque: se hunde un poco mientras el dedo está encima.
 
-    Dos intensidades a propósito. Un objetivo pequeño —un botón, una pestaña,
-    una opción de menú— aguanta un 0.97 y se siente firme. Una superficie
-    grande —una tarjeta de cliente, una fila de la tabla— encogida un 3 % se
-    ve como un salto: para esas, 0.99 basta para decir «te oí» sin que la
-    pantalla pegue un brinco.
+    Tres intensidades, según lo que se pulsa:
+
+    - Controles discretos —botones, pestañas, opciones de menú, casillas—
+      aguantan un 0.97 y se sienten firmes.
+    - Superficies y enlaces —tarjetas, filas, `<a>`— van a 0.99: basta para
+      decir «te oí» sin que una superficie grande pegue un salto.
+    - `[tabindex='0']` quedó fuera a propósito: es el atributo de las regiones
+      desplazables (`RegionesDesplazables`) y de cualquier foco programable.
+      Escalar eso hacía que la tabla o tarjeta ENTERA brincara al arrastrarla
+      con el dedo, que es justo lo contrario de una respuesta al toque.
 
     `.cursor-pointer` está en la lista porque es el marcador que este proyecto
     usa de verdad para lo que se pulsa y no es un botón: medido, 50 usos
@@ -341,7 +346,6 @@ body {
     pulsables entran por ahí.
   */
   button:not(:disabled):not([aria-disabled='true']):active,
-  a[href]:active,
   summary:active,
   input[type='checkbox']:not(:disabled):active,
   input[type='radio']:not(:disabled):active,
@@ -350,11 +354,11 @@ body {
   [role='switch']:not([aria-disabled='true']):active,
   [role='tab']:not([aria-disabled='true']):active,
   [role='menuitem']:active,
-  [role='option']:active,
-  [tabindex='0']:active {
+  [role='option']:active {
     transform: scale(0.97);
   }
 
+  a[href]:active,
   .cursor-pointer:active {
     transform: scale(0.99);
   }
@@ -383,6 +387,7 @@ body {
       transform: scale(0.97);
     }
 
+    a[href]:active,
     .cursor-pointer:active {
       transform: scale(0.99);
     }

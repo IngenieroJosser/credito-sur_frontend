@@ -57,11 +57,15 @@ export type PrestamoDeCliente = {
   frecuenciaPago: string
   fechaInicio: string
   fechaFin: string
+  /** Notas/observaciones del credito; el portal las agrupa en Comentarios. */
+  notas?: string | null
   cuotas: CuotaOperativa[]
 }
 
 export type PagoDeCliente = {
   id: string
+  /** El credito al que aplico el pago; agrupa las notas en Comentarios. */
+  prestamoId?: string | null
   numeroPago: string | number
   fechaPago: string
   montoTotal: number | string
@@ -73,8 +77,22 @@ export type PagoDeCliente = {
    * eso. Se declara la forma igual porque las pantallas los leen (`detalles[0].cuota`), y
    * asi se ve que ese acceso es el que siempre acaba en el '1' por defecto.
    */
-  detalles: Array<{ cuota?: { numeroCuota?: number | null } | null }>
+  detalles: Array<{ cuota?: { id?: string | null; numeroCuota?: number | null } | null }>
   archivos?: ArchivoMultimediaPago[] | null
+  /** Nota que quedo al registrar el pago, si la hubo. */
+  notas?: string | null
+  numeroReferencia?: string | null
+}
+
+/** Una nota dejada en una visita de ruta; llega con `GET /clients/:id`. */
+export type VisitaConNotaDeCliente = {
+  id: string
+  prestamoId: string | null
+  estadoVisita: string
+  notas: string | null
+  fechaVisita: string
+  creadoEn: string
+  cobrador?: { nombres?: string | null; apellidos?: string | null } | null
 }
 
 export interface Cliente {
@@ -184,6 +202,8 @@ export interface Cliente {
    * que cuota fue cada pago; el portal acaba mostrando "cuota 1" en todos.
    */
   pagos?: PagoDeCliente[]
+  /** Visitas de ruta con nota; solo el detalle las trae. */
+  registrosVisitas?: VisitaConNotaDeCliente[]
 }
 
 export interface CrearClienteDto {
