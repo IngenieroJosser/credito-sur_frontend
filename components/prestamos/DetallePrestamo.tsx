@@ -1084,13 +1084,17 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
         abono (el pago real se corrige desde el historial de pagos). El cambio queda auditado.
       </p>
       <div className="mt-4 grid gap-3">
-        {editandoCuota.tieneAbono && (
-          <div className="block text-xs font-semibold text-slate-700">
-            Nueva fecha de pago / abono (opcional)
-            <CampoFecha value={editandoCuota.fechaAbono}
-              onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
-          </div>
-        )}
+        <div className="block text-xs font-semibold text-slate-700">
+          Nueva fecha de pago / abono (opcional)
+          <CampoFecha value={editandoCuota.fechaAbono}
+            disabled={!editandoCuota.tieneAbono}
+            onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
+          {!editandoCuota.tieneAbono && (
+            <span className="mt-1 block text-[11px] font-medium text-slate-500">
+              Esta cuota no tiene fecha de pago registrada; solo aplica en cartera importada.
+            </span>
+          )}
+        </div>
         <div className="block text-xs font-semibold text-slate-700">
           Nueva fecha de vencimiento (opcional)
           <CampoFecha value={editandoCuota.fecha}
