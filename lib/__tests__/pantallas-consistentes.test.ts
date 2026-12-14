@@ -198,7 +198,7 @@ describe('las pantallas se entienden y se usan con el dedo', () => {
      *
      * El tope baja cada vez que se convierte uno. Empezó en 57; cada conversión lo baja.
      */
-    const TOPE = 49
+    const TOPE = 44
 
     const centradosEnMovil = () => {
       const pendientes: string[] = []

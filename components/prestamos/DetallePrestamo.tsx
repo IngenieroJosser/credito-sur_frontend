@@ -1086,7 +1086,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
       <div className="mt-4 grid gap-3">
         {editandoCuota.tieneAbono && (
           <div className="block text-xs font-semibold text-slate-700">
-            Nueva fecha del abono (opcional)
+            Nueva fecha de pago / abono (opcional)
             <CampoFecha value={editandoCuota.fechaAbono}
               onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
           </div>
