@@ -1236,7 +1236,7 @@ const RutaClientLoaded = ({
           }
           badge={
             <span
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${riesgoBadgeClasses(nivelRiesgo)}`}
+              className={`inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold border ${riesgoBadgeClasses(nivelRiesgo)}`}
             >
               {riesgoOperativoLabel(nivelRiesgo)}
               <AyudaContextual

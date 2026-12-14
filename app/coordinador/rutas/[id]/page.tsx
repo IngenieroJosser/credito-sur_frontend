@@ -1238,7 +1238,7 @@ const LegacyDetalleRutaPage = () => {
               </Link>
 
               <div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <h1 className="text-3xl font-bold tracking-tight">
                     <span className="text-blue-600">Ruta </span>
 
@@ -1248,7 +1248,7 @@ const LegacyDetalleRutaPage = () => {
                   </h1>
 
                   <span
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${riesgoBadgeClasses(rutaActual?.nivelRiesgo || '')}`}
+                    className={`inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold border ${riesgoBadgeClasses(rutaActual?.nivelRiesgo || '')}`}
                   >
                     {riesgoOperativoLabel(rutaActual?.nivelRiesgo || '')}
                     <AyudaContextual

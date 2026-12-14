@@ -90,7 +90,7 @@ export default function AyudaContextual({
         className={cn(
           // `align-middle` y el margen porque casi siempre va justo detrás de
           // un rótulo, dentro del mismo párrafo.
-          'relative ml-1 inline-flex shrink-0 items-center justify-center rounded-full align-middle',
+          'sin-objetivo-tactil relative ml-1 inline-flex shrink-0 items-center justify-center rounded-full align-middle',
           'bg-sky-50 text-primary transition-colors duration-150 ease-out',
           'hover:bg-sky-100 hover:text-primary-dark',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1',
