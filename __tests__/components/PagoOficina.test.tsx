@@ -271,7 +271,7 @@ describe('registro en lote', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Abono' }))
     fireEvent.change(screen.getByLabelText(/Monto del registro 2 \(COP\)/), { target: { value: '20000' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar 2 registros' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar 1 pago y 1 abono' }))
     await waitFor(() => expect(registrar).toHaveBeenCalledTimes(2))
 
     expect(registrar.mock.calls[0][0]).toEqual(expect.objectContaining({
@@ -293,14 +293,14 @@ describe('registro en lote', () => {
 
     // Dos PAGOs de la cuota (12.000 c/u): el segundo es el que falla.
     fireEvent.click(screen.getByRole('button', { name: /Agregar otro/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar 2 registros' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar 2 pagos' }))
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(registrar).toHaveBeenCalledTimes(2)
     expect(screen.getByText('Registrado')).toBeInTheDocument()
 
     // Reintentar: la fila exitosa no se reenvía; la fallida conserva su llave.
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar 2 registros' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar 2 pagos' }))
     await waitFor(() => expect(registrar).toHaveBeenCalledTimes(3))
     expect(registrar.mock.calls[2][0].idempotencyKey).toBe(registrar.mock.calls[1][0].idempotencyKey)
     expect(registrar.mock.calls[2][0].prestamoId).toBe('ART-050')
@@ -320,7 +320,7 @@ describe('registro en lote', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Abono' }))
     fireEvent.change(screen.getByLabelText(/Monto del registro 2 \(COP\)/), { target: { value: '10000' } })
 
-    expect(screen.getByRole('button', { name: 'Registrar 2 registros' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Registrar 1 pago y 1 abono' })).toBeDisabled()
     expect(screen.getByText(/supera el saldo pendiente/)).toBeInTheDocument()
   })
 })

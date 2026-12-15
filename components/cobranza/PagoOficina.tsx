@@ -15,7 +15,6 @@ import {
 } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Selector } from '@/components/ui/Selector'
-import Cifra from '@/components/ui/Cifra'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { PIE_HOJA_MODAL } from '@/lib/ui/hoja-modal'
@@ -270,6 +269,17 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   const loteValido =
     !!credito && filas.length > 0 && filas.every((_, i) => filaLoteValida(i)) && sumaLote <= saldo + 1
 
+  // El botón dice qué se va a registrar, no «registros»: 2 pagos, 3 abonos,
+  // o la mezcla exacta («1 pago y 2 abonos»).
+  const etiquetaLote = (() => {
+    const pagos = filas.filter((f) => f.tipo === 'PAGO').length
+    const abonos = filas.length - pagos
+    const partes: string[] = []
+    if (pagos > 0) partes.push(`${pagos} ${pagos === 1 ? 'pago' : 'pagos'}`)
+    if (abonos > 0) partes.push(`${abonos} ${abonos === 1 ? 'abono' : 'abonos'}`)
+    return partes.length > 0 ? `Registrar ${partes.join(' y ')}` : 'Registrar'
+  })()
+
   const activarLote = () => {
     setVarios(true)
     setFilas([nuevaFilaLote(hoyBogota)])
@@ -508,9 +518,9 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
               type="button"
               onClick={varios ? () => setVarios(false) : activarLote}
               disabled={enviando}
-              className="text-xs font-bold text-primary underline-offset-2 hover:underline disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-50 sm:min-h-0 sm:py-1.5"
             >
-              {varios ? '← Volver al registro de a uno' : '¿Varios pagos del mismo crédito? Registrar en lote'}
+              {varios ? 'Volver al registro de a uno' : '¿Varios pagos del mismo crédito? Registrar en lote'}
             </button>
           </div>
 
@@ -520,7 +530,12 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             <div className="overflow-hidden rounded-xl border border-slate-200">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 bg-slate-50 px-4 py-3">
                 <span className="text-sm font-semibold text-slate-600">Saldo pendiente</span>
-                <Cifra valor={Number(credito.montoPendiente)} tamano="grande" as="span" className="font-black text-primary" />
+                {/* Cifra no va aquí: su contenedor `container-type` dentro de
+                    un flex se sale del hueco. Fila de ancho completo: un span
+                    con tamaño fijo no necesita medir el contenedor. */}
+                <span className="text-lg font-black tabular-nums text-primary sm:text-xl">
+                  {formatCurrency(Number(credito.montoPendiente))}
+                </span>
               </div>
               <dl className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 <DatoDeResumen etiqueta="Ruta" valor={credito.rutaNombre || '—'} />
@@ -767,9 +782,11 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
               />
             </div>
 
-            <div className="flex items-baseline justify-between rounded-xl bg-slate-50 px-4 py-3">
+            <div className="flex items-baseline justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3">
               <span className="text-sm font-semibold text-slate-600">Total del lote</span>
-              <Cifra valor={Number.isFinite(sumaLote) ? sumaLote : 0} tamano="grande" as="span" className="font-black text-primary" />
+              <span className="text-lg font-black tabular-nums text-primary sm:text-xl">
+                {formatCurrency(Number.isFinite(sumaLote) ? sumaLote : 0)}
+              </span>
             </div>
             {credito && sumaLote > saldo + 1 && (
               <p role="alert" className="flex items-start gap-1.5 text-sm font-medium text-rose-700">
@@ -824,7 +841,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
                 : varios
                   ? resumenLote
                     ? 'Lote registrado'
-                    : `Registrar ${filas.length} ${filas.length === 1 ? 'registro' : 'registros'}`
+                    : etiquetaLote
                   : modo === 'ABONO' ? 'Registrar abono en efectivo' : 'Registrar pago en efectivo'}
             </button>
           </footer>
