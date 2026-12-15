@@ -9,7 +9,7 @@ import {
   Database, Download,
   Cloud, CloudOff, Trash2
 } from 'lucide-react'
-import { formatCurrency } from '@/lib/utils'
+import { cn, formatCurrency } from '@/lib/utils'
 import { useOffline } from '@/hooks/useOffline'
 import { usePermission } from '@/hooks/usePermission'
 import { apiRequest } from '@/lib/api/api'
@@ -19,6 +19,7 @@ import type { OfflineQueueItem, SyncMeta } from '@/lib/offline/offlineDb'
 import ListaConflictos from '@/components/conflictos/ListaConflictos'
 import BotonAccion from '@/components/ui/BotonAccion'
 import Tooltip from '@/components/ui/Tooltip'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 
 /**
  * Un trabajo de la cola del servidor, tal como lo lista
@@ -508,7 +509,7 @@ const SyncStatusPage = () => {
               ) : (
                 <div className="p-4 md:p-6">
                   <div className="mb-4">{renderServerQueuePanel()}</div>
-                  <div className="overflow-x-auto -mx-4 md:-mx-6">
+                  <div className="overflow-x-auto hidden md:block -mx-4 md:-mx-6">
                     <table className="w-full text-left">
                       <thead>
                         <tr className="bg-slate-50/50">
@@ -587,6 +588,17 @@ const SyncStatusPage = () => {
                       </tbody>
                     </table>
                   </div>
+                  {/* Móvil: cada operación de la cola es una tarjeta */}
+                  <div className="md:hidden -mx-4 md:-mx-6 divide-y divide-slate-100">
+                    {queueItems.map((item) => (
+                      <TarjetaOperacionCola
+                        key={item.id}
+                        item={item}
+                        onReintentar={() => handleRetry(item.id)}
+                        onEliminar={() => handleRemove(item.id)}
+                      />
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -601,3 +613,65 @@ const SyncStatusPage = () => {
 }
 
 export default SyncStatusPage
+
+/**
+ * Tarjeta móvil de una operación de la cola offline: descripción y tipo
+ * arriba, fecha/monto/estado siempre visibles, error al final; reintentar y
+ * eliminar van en el menú de tres puntos.
+ */
+function TarjetaOperacionCola({
+  item, onReintentar, onEliminar,
+}: {
+  item: OfflineQueueItem
+  onReintentar: () => void
+  onEliminar: () => void
+}) {
+  const acciones = [
+    ...(item.status === 'failed'
+      ? [{ etiqueta: 'Reintentar', icono: <RefreshCw className="h-4 w-4" />, onClick: onReintentar }]
+      : []),
+    { etiqueta: 'Eliminar', icono: <Trash2 className="h-4 w-4" />, onClick: onEliminar, peligrosa: true },
+  ]
+  return (
+    <article className="px-4 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-bold text-slate-900 truncate">{item.description}</div>
+          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{item.type}</div>
+        </div>
+        <MenuAcciones etiqueta={`Acciones de ${item.description}`} acciones={acciones} />
+      </div>
+
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Fecha</div>
+          <div className="font-bold text-slate-900 text-sm">
+            {new Date(item.createdAt).toLocaleString('es-CO', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' })}
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          {item.amount ? (
+            <div className="font-black text-slate-900 tabular-nums">{formatCurrency(item.amount)}</div>
+          ) : (
+            <div className="text-slate-400">-</div>
+          )}
+          <span className={cn(
+            'inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider',
+            item.status === 'pending' ? 'text-amber-600' :
+            item.status === 'syncing' ? 'text-blue-600' :
+            item.status === 'failed' ? 'text-rose-600' : 'text-emerald-600'
+          )}>
+            {item.status === 'pending' && <Clock className="w-3 h-3" />}
+            {item.status === 'syncing' && <RefreshCw className="w-3 h-3 animate-spin" />}
+            {item.status === 'failed' && <AlertTriangle className="w-3 h-3" />}
+            {item.status === 'pending' ? 'Pendiente' : item.status === 'syncing' ? 'Enviando' : item.status === 'failed' ? 'Fallido' : 'Completado'}
+          </span>
+        </div>
+      </div>
+
+      {item.lastError && (
+        <p className="mt-2 text-xs text-rose-500 truncate">{item.lastError}</p>
+      )}
+    </article>
+  )
+}

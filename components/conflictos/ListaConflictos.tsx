@@ -2,7 +2,9 @@
 
 import { mensajeDeError } from '@/lib/mensaje-de-error';
 import { useState, useEffect } from "react";
-import { AlertTriangle, CheckCircle, XCircle, Eye, AlertCircle, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle, XCircle, Eye, AlertCircle, RefreshCw, ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+import MenuAcciones from "@/components/ui/MenuAcciones";
 import { apiRequest } from "@/lib/api/api";
 import { toast } from "sonner";
 import { SkeletonTabla } from '@/components/ui/Skeleton'
@@ -107,7 +109,8 @@ export default function ListaConflictos() {
             <p className="text-slate-500 mt-1">Todos los dispositivos están sincronizados correctamente.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-xs">
                 <tr>
@@ -174,6 +177,13 @@ export default function ListaConflictos() {
                 ))}
               </tbody>
             </table>
+          </div>
+          {/* Móvil: cada conflicto es una tarjeta; el detalle va en el menú */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {conflictos.map((c) => (
+              <TarjetaConflicto key={c.id} conflicto={c} getMethodColor={getMethodColor} onVer={() => setSelectedConflict(c)} />
+            ))}
+          </div>
           </div>
         )}
       </div>
@@ -253,5 +263,79 @@ export default function ListaConflictos() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Tarjeta móvil de un conflicto de sincronización: entidad y operación con
+ * color arriba, fecha y error siempre visibles, estado con badge, cobrador y
+ * código HTTP al desplegar; la acción va en el menú de tres puntos.
+ */
+function TarjetaConflicto({
+  conflicto: c, getMethodColor, onVer,
+}: {
+  conflicto: SyncConflict
+  getMethodColor: (method: string) => string
+  onVer: () => void
+}) {
+  const [abierta, setAbierta] = useState(false)
+  return (
+    <article className="px-4 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-bold text-slate-900 capitalize truncate">{c.entidad}</div>
+          <span className={cn("inline-flex items-center px-2 py-0.5 mt-1 rounded-md text-[10px] font-bold border", getMethodColor(c.operacion))}>
+            {c.operacion}
+          </span>
+        </div>
+        <div className="flex flex-col items-end gap-1.5 shrink-0">
+          {c.estadoResolucion === "PENDIENTE" && (
+            <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200">Pendiente</span>
+          )}
+          {c.estadoResolucion === "RESUELTO" && (
+            <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-green-100 text-green-700 border border-green-200">Resuelto</span>
+          )}
+          {c.estadoResolucion === "DESCARTADO" && (
+            <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">Descartado</span>
+          )}
+          <MenuAcciones
+            etiqueta="Acciones del conflicto"
+            acciones={[{ etiqueta: "Ver detalles y resolver", icono: <Eye className="w-4 h-4" />, onClick: onVer }]}
+          />
+        </div>
+      </div>
+
+      <div className="mt-3 text-xs font-bold text-slate-700">{new Date(c.creadoEn).toLocaleString("es-CO")}</div>
+
+      <div className="mt-1 flex items-center gap-2 text-xs text-red-600">
+        <AlertCircle className="w-4 h-4 shrink-0" />
+        <span className="truncate">{c.errorMotivo}</span>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setAbierta((v) => !v)}
+        aria-expanded={abierta}
+        className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-accion transition-colors min-h-[32px]"
+      >
+        {abierta ? "Ver menos" : "Ver más detalles"}
+        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", abierta && "rotate-180")} />
+      </button>
+
+      {abierta && (
+        <div className="mt-2 space-y-2 border-t border-slate-100 pt-3 text-sm">
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500">Cobrador</span>
+            <span className="font-bold text-slate-700 text-right">
+              {c.creadoPor ? `${c.creadoPor.nombres} ${c.creadoPor.apellidos}` : "Desconocido"}
+            </span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500">Código HTTP</span>
+            <span className="font-bold text-slate-700 tabular-nums">{c.statusCode}</span>
+          </div>
+        </div>
+      )}
+    </article>
   );
 }
