@@ -8,12 +8,13 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  Plus,
   RefreshCw,
+  Trash2,
   UserRound,
 } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Selector } from '@/components/ui/Selector'
-import Cifra from '@/components/ui/Cifra'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { PIE_HOJA_MODAL } from '@/lib/ui/hoja-modal'
@@ -33,6 +34,22 @@ type ModoRegistro = 'PAGO' | 'ABONO'
 
 /** El mismo mínimo de abono que exige el backend y el modal del cobrador. */
 const MONTO_MINIMO_ABONO_COP = 1000
+
+/** Una fila del registro en lote: un pago o un abono con su propia fecha. */
+type FilaLote = {
+  id: string
+  tipo: 'PAGO' | 'ABONO'
+  monto: string
+  fecha: string
+}
+
+let contadorFilasLote = 0
+const nuevaFilaLote = (fecha: string): FilaLote => ({
+  id: `lote-${++contadorFilasLote}`,
+  tipo: 'PAGO',
+  monto: '',
+  fecha,
+})
 
 const CAMPO =
   'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:bg-slate-50 disabled:text-slate-400'
@@ -107,6 +124,21 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   const [confirmacion, setConfirmacion] = useState<{ pendiente: boolean; saldoNuevo?: number } | null>(null)
   const envio = useRef(false)
   const intento = useRef<{ firma: string; llave: string } | null>(null)
+
+  /* ── Registro en lote ──────────────────────────────────────────────────
+   * Para cartera importada la oficina reconstruye el historial real del
+   * cliente: varios pagos/abonos del MISMO crédito, cada uno con su fecha.
+   * Se envían en secuencia por el mismo POST /payments —cada fila lleva su
+   * propia llave de idempotencia— así un fallo a la mitad no pierde lo ya
+   * registrado ni duplica nada al reintentar.
+   */
+  const [varios, setVarios] = useState(false)
+  const [filas, setFilas] = useState<FilaLote[]>([])
+  const [pasoLote, setPasoLote] = useState<number | null>(null)
+  const [errorLote, setErrorLote] = useState('')
+  const [resumenLote, setResumenLote] = useState<{ registrados: number; pendientes: number; total: number; saldoNuevo?: number } | null>(null)
+  const [resultadosLote, setResultadosLote] = useState<Record<number, 'ok' | 'pendiente'>>({})
+  const llavesLote = useRef(new Map<string, { firma: string; llave: string }>())
 
   useEffect(() => {
     let vigente = true
@@ -200,6 +232,126 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
     }
   }
 
+  /* ── Lógica del lote ─────────────────────────────────────────────────── */
+
+  // La cuota del plan que cubre un PAGO dentro del lote. Se recorta al saldo
+  // inicial igual que el registro de a uno; si no hay cuota en el listado, el
+  // pago cubre el saldo completo.
+  const montoCuotaPlan = credito
+    ? Math.min(Math.trunc(Number(credito.valorCuota) || 0) || Math.trunc(credito.montoPendiente), Math.trunc(credito.montoPendiente))
+    : 0
+
+  // Lo que una fila enviaría de verdad: un PAGO manda la cuota recortada al
+  // saldo que quede estimado después de las filas anteriores; un ABONO manda
+  // el importe escrito.
+  const montoEfectivoFilaEn = (fila: FilaLote, indice: number): number => {
+    if (fila.tipo === 'PAGO') {
+      const previos = filas.slice(0, indice).reduce((s, f, j) => {
+        if (f.tipo === 'PAGO') return s + Math.min(montoCuotaPlan, Math.max(0, saldo - s))
+        const v = parseCOPInputToNumber(f.monto)
+        return s + (v ?? 0)
+      }, 0)
+      return Math.min(montoCuotaPlan, Math.max(0, saldo - previos))
+    }
+    return parseCOPInputToNumber(fila.monto) ?? Number.NaN
+  }
+
+  const filaLoteValida = (indice: number): boolean => {
+    const fila = filas[indice]
+    if (!fila) return false
+    const monto = montoEfectivoFilaEn(fila, indice)
+    if (!Number.isSafeInteger(monto) || monto < 1) return false
+    if (fila.tipo === 'ABONO' && monto < MONTO_MINIMO_ABONO_COP) return false
+    return true
+  }
+
+  const sumaLote = filas.reduce((s, f, i) => s + (filaLoteValida(i) ? montoEfectivoFilaEn(f, i) : 0), 0)
+  const loteValido =
+    !!credito && filas.length > 0 && filas.every((_, i) => filaLoteValida(i)) && sumaLote <= saldo + 1
+
+  // El botón dice qué se va a registrar, no «registros»: 2 pagos, 3 abonos,
+  // o la mezcla exacta («1 pago y 2 abonos»).
+  const etiquetaLote = (() => {
+    const pagos = filas.filter((f) => f.tipo === 'PAGO').length
+    const abonos = filas.length - pagos
+    const partes: string[] = []
+    if (pagos > 0) partes.push(`${pagos} ${pagos === 1 ? 'pago' : 'pagos'}`)
+    if (abonos > 0) partes.push(`${abonos} ${abonos === 1 ? 'abono' : 'abonos'}`)
+    return partes.length > 0 ? `Registrar ${partes.join(' y ')}` : 'Registrar'
+  })()
+
+  const activarLote = () => {
+    setVarios(true)
+    setFilas([nuevaFilaLote(hoyBogota)])
+    setErrorLote('')
+    setResumenLote(null)
+    setResultadosLote({})
+    setPasoLote(null)
+    llavesLote.current.clear()
+  }
+
+  const agregarFilaLote = () => setFilas((prev) => [...prev, nuevaFilaLote(hoyBogota)])
+  const quitarFilaLote = (id: string) => setFilas((prev) => (prev.length > 1 ? prev.filter((f) => f.id !== id) : prev))
+  const cambiarFilaLote = (id: string, cambios: Partial<FilaLote>) =>
+    setFilas((prev) => prev.map((f) => (f.id === id ? { ...f, ...cambios } : f)))
+
+  async function registrarLote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!credito || !loteValido || envio.current) return
+    envio.current = true
+    if (enviandoRef) enviandoRef.current = true
+    setEnviando(true)
+    setErrorLote('')
+    setResumenLote(null)
+    // Los resultados se acumulan en local además del estado: `setState` no se
+    // ve dentro del mismo ciclo, y el resumen necesita el conteo real.
+    const resultados: Record<number, 'ok' | 'pendiente'> = { ...resultadosLote }
+    let ultimoSaldo: number | undefined
+    try {
+      for (const [indice, fila] of filas.entries()) {
+        if (resultados[indice]) continue
+        const montoTotal = montoEfectivoFilaEn(fila, indice)
+        setPasoLote(indice)
+        const pago = {
+          clienteId: cliente.id, prestamoId: credito.id, montoTotal,
+          metodoPago: MetodoPago.EFECTIVO, tipoRegistro: fila.tipo,
+          notas: notas.trim() || undefined,
+          fechaPago: puedeFechar && fila.fecha && fila.fecha !== hoyBogota ? fila.fecha : undefined,
+        }
+        const firma = JSON.stringify(pago)
+        let llave = llavesLote.current.get(fila.id)
+        if (!llave || llave.firma !== firma) {
+          llave = { firma, llave: crypto.randomUUID() }
+          llavesLote.current.set(fila.id, llave)
+        }
+        const resultado = await pagosService.registrarPago({ ...pago, idempotencyKey: llave.llave })
+        if (!resultado.esOffline && !resultado.pago) throw new Error('No se recibió confirmación del pago.')
+        if (!resultado.esOffline) ultimoSaldo = resultado.descomposicion?.saldoNuevo
+        resultados[indice] = resultado.esOffline ? 'pendiente' : 'ok'
+        setResultadosLote({ ...resultados })
+      }
+      const valores = Object.values(resultados)
+      setResumenLote({
+        registrados: valores.filter((r) => r === 'ok').length,
+        pendientes: valores.filter((r) => r === 'pendiente').length,
+        total: sumaLote,
+        saldoNuevo: ultimoSaldo,
+      })
+      onRegistrado?.()
+    } catch (error) {
+      setResultadosLote({ ...resultados })
+      setErrorLote(mensajeDeError(error, 'No se pudo registrar uno de los pagos.', { operacionFinanciera: true }))
+      // Lo que ya entró sí cuenta: se refresca el detalle aunque el lote
+      // quedó a medias.
+      if (Object.values(resultados).includes('ok')) onRegistrado?.()
+    } finally {
+      envio.current = false
+      if (enviandoRef) enviandoRef.current = false
+      setEnviando(false)
+      setPasoLote(null)
+    }
+  }
+
   // Clases del cuerpo que se desplaza: el contenido de arriba se mueve y el
   // pie con las acciones se queda fijo abajo. El relleno y el espacio son más
   // cortos en el móvil, donde cada píxel vertical cuenta.
@@ -260,6 +412,36 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             Este cliente no tiene créditos activos o en mora con saldo pendiente.
           </p>
         </div>
+      ) : resumenLote ? (
+        <div className={cuerpoQueDesplaza}>
+          {tarjetaDelCliente}
+          <div
+            role="status"
+            className={cn(
+              'space-y-3 rounded-xl border px-4 py-5',
+              resumenLote.pendientes > 0 ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50',
+            )}
+          >
+            <p className={cn('flex items-center gap-2 text-sm font-bold', resumenLote.pendientes > 0 ? 'text-amber-800' : 'text-emerald-800')}>
+              {resumenLote.pendientes > 0 ? <Clock size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />}
+              {resumenLote.registrados} {resumenLote.registrados === 1 ? 'registro enviado' : 'registros enviados'}
+              {resumenLote.pendientes > 0 ? ` · ${resumenLote.pendientes} pendiente(s) de sincronización` : ''}
+            </p>
+            <p className="break-words text-sm text-slate-600">
+              {credito?.numeroPrestamo} · Total {formatCurrency(resumenLote.total)}
+            </p>
+            {typeof resumenLote.saldoNuevo === 'number' && Number.isFinite(resumenLote.saldoNuevo) && (
+              <p className="text-sm text-slate-600">
+                Saldo restante: <span className="font-bold text-slate-900">{formatCurrency(resumenLote.saldoNuevo)}</span>
+              </p>
+            )}
+            {onCancelar && (
+              <button type="button" className={cn(BOTON_SECUNDARIO, 'w-full sm:w-auto')} onClick={onCancelar}>
+                Cerrar
+              </button>
+            )}
+          </div>
+        </div>
       ) : confirmacion ? (
         <div className={cuerpoQueDesplaza}>
           {tarjetaDelCliente}
@@ -292,7 +474,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
           </div>
         </div>
       ) : (
-        <form className="flex min-h-0 flex-1 flex-col" onSubmit={registrar}>
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={varios ? registrarLote : registrar}>
           <div className={cuerpoQueDesplaza}>
             {tarjetaDelCliente}
           {/* Selección del crédito: primero el artículo o tipo de crédito, y
@@ -328,13 +510,32 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             />
           </div>
 
+          {/* Lote: varios pagos/abonos del mismo crédito, cada uno con su
+              fecha. Es el caso de la cartera importada, donde la oficina
+              reconstruye el historial real del cliente. */}
+          <div>
+            <button
+              type="button"
+              onClick={varios ? () => setVarios(false) : activarLote}
+              disabled={enviando}
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-50 sm:min-h-0 sm:py-1.5"
+            >
+              {varios ? 'Volver al registro de a uno' : '¿Varios pagos del mismo crédito? Registrar en lote'}
+            </button>
+          </div>
+
           {/* Resumen de la operación. Una sola tarjeta, sin repetir bordes ni
               iconos: el saldo pendiente manda y el resto es contexto. */}
           {credito && (
             <div className="overflow-hidden rounded-xl border border-slate-200">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 bg-slate-50 px-4 py-3">
                 <span className="text-sm font-semibold text-slate-600">Saldo pendiente</span>
-                <Cifra valor={Number(credito.montoPendiente)} tamano="grande" as="span" className="font-black text-primary" />
+                {/* Cifra no va aquí: su contenedor `container-type` dentro de
+                    un flex se sale del hueco. Fila de ancho completo: un span
+                    con tamaño fijo no necesita medir el contenedor. */}
+                <span className="text-lg font-black tabular-nums text-primary sm:text-xl">
+                  {formatCurrency(Number(credito.montoPendiente))}
+                </span>
               </div>
               <dl className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 <DatoDeResumen etiqueta="Ruta" valor={credito.rutaNombre || '—'} />
@@ -344,6 +545,8 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             </div>
           )}
 
+          {!varios ? (
+          <>
           {/* Forma de registro. Un PAGO cubre la cuota del crédito y su
               importe no se toca; un ABONO es un importe libre desde el mínimo,
               igual que el modal del cobrador en la calle. */}
@@ -455,6 +658,161 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
               onChange={(e) => setNotas(e.target.value)}
             />
           </div>
+          </>
+          ) : (
+          <>
+          {/* Lote: una fila por cada pago/abono del historial. Todas van al
+              crédito elegido arriba; cada una lleva su tipo, su monto y su
+              fecha. Los PAGO mandan la cuota del plan; los ABONO, importe libre. */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Registros a enviar ({filas.length})
+              </p>
+              <button
+                type="button"
+                onClick={agregarFilaLote}
+                disabled={enviando || !!resumenLote}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50 sm:min-h-0"
+              >
+                <Plus size={14} aria-hidden /> Agregar otro
+              </button>
+            </div>
+
+            {!credito && (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                Elige primero el crédito: todos los registros del lote van a ese mismo crédito.
+              </p>
+            )}
+
+            {filas.map((fila, indice) => {
+              const hecha = resultadosLote[indice]
+              const monto = montoEfectivoFilaEn(fila, indice)
+              const abonoCorto =
+                fila.tipo === 'ABONO' && Number.isSafeInteger(monto) && monto > 0 && monto < MONTO_MINIMO_ABONO_COP
+              return (
+                <div
+                  key={fila.id}
+                  className={cn(
+                    'rounded-xl border p-3',
+                    hecha ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200',
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    <div className="w-28 shrink-0 sm:w-32">
+                      <Selector<'PAGO' | 'ABONO'>
+                        etiqueta={`Tipo del registro ${indice + 1}`}
+                        value={fila.tipo}
+                        disabled={enviando || !!hecha}
+                        opciones={[
+                          { value: 'PAGO', label: 'Pago' },
+                          { value: 'ABONO', label: 'Abono' },
+                        ]}
+                        onChange={(tipo) => cambiarFilaLote(fila.id, { tipo, monto: '' })}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      {fila.tipo === 'PAGO' ? (
+                        <p className="flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700">
+                          {Number.isFinite(monto) && monto > 0 ? formatCurrency(monto) : '—'}
+                          <span className="ml-2 text-[11px] font-medium text-slate-400">cuota del plan</span>
+                        </p>
+                      ) : (
+                        <input
+                          aria-label={`Monto del registro ${indice + 1} (COP)`}
+                          className={cn(CAMPO, 'pl-8 text-base font-semibold tabular-nums')}
+                          inputMode="numeric"
+                          placeholder="0"
+                          disabled={enviando || !!hecha}
+                          value={fila.monto}
+                          onChange={(e) => cambiarFilaLote(fila.id, { monto: formatCOPInputValue(e.target.value) })}
+                        />
+                      )}
+                    </div>
+                    {filas.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label={`Quitar registro ${indice + 1}`}
+                        disabled={enviando || !!hecha}
+                        onClick={() => quitarFilaLote(fila.id)}
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 sm:min-h-0 sm:min-w-0"
+                      >
+                        <Trash2 size={16} aria-hidden />
+                      </button>
+                    )}
+                  </div>
+                  {fila.tipo === 'ABONO' && (
+                    <p className={cn('mt-1.5 text-xs font-bold', abonoCorto ? 'text-rose-700' : 'text-slate-500')}>
+                      Mínimo permitido: {formatCurrency(MONTO_MINIMO_ABONO_COP)}
+                    </p>
+                  )}
+                  {puedeFechar && (
+                    <div className="mt-2">
+                      <CampoFecha
+                        etiqueta={`Fecha del registro ${indice + 1}`}
+                        className={cn(CAMPO, 'font-semibold')}
+                        value={fila.fecha}
+                        max={hoyBogota}
+                        disabled={enviando || !!hecha}
+                        onChange={(valor) => cambiarFilaLote(fila.id, { fecha: valor })}
+                      />
+                    </div>
+                  )}
+                  {hecha && (
+                    <p className="mt-1.5 text-xs font-bold text-emerald-700">
+                      {hecha === 'ok' ? 'Registrado' : 'Pendiente de sincronización'}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+
+            {/* La nota es una sola para todo el lote: suele contar lo mismo
+                («pago según tarjeta»). */}
+            <div>
+              <FieldLabel htmlFor={`${idFormulario}-nota-lote`}>Nota del lote (opcional, se repite en cada registro)</FieldLabel>
+              <textarea
+                id={`${idFormulario}-nota-lote`}
+                className={cn(CAMPO, 'resize-none')}
+                rows={2}
+                value={notas}
+                disabled={enviando}
+                placeholder="Observación que aplica a todos los registros (opcional)"
+                onChange={(e) => setNotas(e.target.value)}
+              />
+            </div>
+
+            <div className="flex items-baseline justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3">
+              <span className="text-sm font-semibold text-slate-600">Total del lote</span>
+              <span className="text-lg font-black tabular-nums text-primary sm:text-xl">
+                {formatCurrency(Number.isFinite(sumaLote) ? sumaLote : 0)}
+              </span>
+            </div>
+            {credito && sumaLote > saldo + 1 && (
+              <p role="alert" className="flex items-start gap-1.5 text-sm font-medium text-rose-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                El total del lote supera el saldo pendiente del crédito ({formatCurrency(saldo)}).
+              </p>
+            )}
+            {pasoLote !== null && !resumenLote && (
+              <p role="status" className="flex items-center gap-2 text-sm font-medium text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                Enviando registro {pasoLote + 1} de {filas.length}…
+              </p>
+            )}
+            {errorLote && (
+              <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <span>
+                  {errorLote}
+                  {Object.values(resultadosLote).includes('ok') &&
+                    ' Los registros ya marcados como registrados quedaron guardados; corrige y reintenta desde el que falló.'}
+                </span>
+              </p>
+            )}
+          </div>
+          </>
+          )}
 
           {errorPago ? (
             <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">
@@ -472,9 +830,19 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
                 Cancelar
               </button>
             )}
-            <button type="submit" className={BOTON_PRINCIPAL} disabled={!montoValido || enviando}>
+            <button
+              type="submit"
+              className={BOTON_PRINCIPAL}
+              disabled={enviando || (varios ? !loteValido || !!resumenLote : !montoValido)}
+            >
               {enviando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Banknote size={18} aria-hidden />}
-              {enviando ? 'Registrando…' : modo === 'ABONO' ? 'Registrar abono en efectivo' : 'Registrar pago en efectivo'}
+              {enviando
+                ? 'Registrando…'
+                : varios
+                  ? resumenLote
+                    ? 'Lote registrado'
+                    : etiquetaLote
+                  : modo === 'ABONO' ? 'Registrar abono en efectivo' : 'Registrar pago en efectivo'}
             </button>
           </footer>
         </form>

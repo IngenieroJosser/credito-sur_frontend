@@ -240,3 +240,87 @@ describe('la fecha en que se recibio el dinero', () => {
     expect(registrar.mock.calls[0][0].fechaPago).toBe('2026-12-08')
   })
 })
+
+/**
+ * Registro en lote: varios pagos/abonos del MISMO crédito, cada uno con su
+ * fecha — el caso de la cartera importada, donde la oficina reconstruye el
+ * historial real del cliente. Se envían en secuencia por el mismo endpoint,
+ * cada fila con su llave de idempotencia.
+ */
+describe('registro en lote', () => {
+  beforeEach(() => window.localStorage.clear())
+
+  const abrirLote = async () => {
+    consultar.mockResolvedValue(unaPagina([prestamo('ART-050', 'ACTIVO', { valorCuota: 12000 })]))
+    render(<PagoOficinaModal cliente={cliente} onClose={jest.fn()} />)
+    const enlace = await screen.findByRole('button', { name: /Registrar en lote/ })
+    fireEvent.click(enlace)
+    await screen.findByText(/Registros a enviar/)
+  }
+
+  it('envía varios registros del mismo crédito en secuencia, cada uno con su llave', async () => {
+    registrar
+      .mockResolvedValueOnce({ esOffline: false, pago: { id: 'p1' }, descomposicion: { saldoNuevo: 38000 } } as Awaited<ReturnType<typeof registrar>>)
+      .mockResolvedValueOnce({ esOffline: false, pago: { id: 'p2' }, descomposicion: { saldoNuevo: 18000 } } as Awaited<ReturnType<typeof registrar>>)
+    await abrirLote()
+
+    // Fila 1: PAGO con la cuota del plan (12.000). Fila 2: se agrega y pasa a ABONO.
+    fireEvent.click(screen.getByRole('button', { name: /Agregar otro/ }))
+    const tipo2 = screen.getByRole('combobox', { name: 'Tipo del registro 2' })
+    fireEvent.click(tipo2)
+    fireEvent.click(await screen.findByRole('option', { name: 'Abono' }))
+    fireEvent.change(screen.getByLabelText(/Monto del registro 2 \(COP\)/), { target: { value: '20000' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar 1 pago y 1 abono' }))
+    await waitFor(() => expect(registrar).toHaveBeenCalledTimes(2))
+
+    expect(registrar.mock.calls[0][0]).toEqual(expect.objectContaining({
+      prestamoId: 'ART-050', montoTotal: 12000, tipoRegistro: 'PAGO',
+    }))
+    expect(registrar.mock.calls[1][0]).toEqual(expect.objectContaining({
+      prestamoId: 'ART-050', montoTotal: 20000, tipoRegistro: 'ABONO',
+    }))
+    expect(registrar.mock.calls[0][0].idempotencyKey).not.toBe(registrar.mock.calls[1][0].idempotencyKey)
+    expect(await screen.findByText('2 registros enviados')).toBeInTheDocument()
+  })
+
+  it('si un registro falla a la mitad, conserva lo ya enviado y reintenta solo el que falló', async () => {
+    registrar
+      .mockResolvedValueOnce({ esOffline: false, pago: { id: 'p1' }, descomposicion: { saldoNuevo: 38000 } } as Awaited<ReturnType<typeof registrar>>)
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockResolvedValueOnce({ esOffline: false, pago: { id: 'p2' }, descomposicion: { saldoNuevo: 18000 } } as Awaited<ReturnType<typeof registrar>>)
+    await abrirLote()
+
+    // Dos PAGOs de la cuota (12.000 c/u): el segundo es el que falla.
+    fireEvent.click(screen.getByRole('button', { name: /Agregar otro/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar 2 pagos' }))
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(registrar).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Registrado')).toBeInTheDocument()
+
+    // Reintentar: la fila exitosa no se reenvía; la fallida conserva su llave.
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar 2 pagos' }))
+    await waitFor(() => expect(registrar).toHaveBeenCalledTimes(3))
+    expect(registrar.mock.calls[2][0].idempotencyKey).toBe(registrar.mock.calls[1][0].idempotencyKey)
+    expect(registrar.mock.calls[2][0].prestamoId).toBe('ART-050')
+    expect(await screen.findByText('2 registros enviados')).toBeInTheDocument()
+  })
+
+  it('el total del lote no puede superar el saldo del crédito', async () => {
+    consultar.mockResolvedValue(unaPagina([prestamo('ART-051', 'ACTIVO', { valorCuota: 12000, montoPendiente: 15000 })]))
+    render(<PagoOficinaModal cliente={cliente} onClose={jest.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Registrar en lote/ }))
+    await screen.findByText(/Registros a enviar/)
+
+    // Un PAGO (12.000) + un ABONO de 10.000 = 22.000 > saldo 15.000.
+    fireEvent.click(screen.getByRole('button', { name: /Agregar otro/ }))
+    const tipo2 = screen.getByRole('combobox', { name: 'Tipo del registro 2' })
+    fireEvent.click(tipo2)
+    fireEvent.click(await screen.findByRole('option', { name: 'Abono' }))
+    fireEvent.change(screen.getByLabelText(/Monto del registro 2 \(COP\)/), { target: { value: '10000' } })
+
+    expect(screen.getByRole('button', { name: 'Registrar 1 pago y 1 abono' })).toBeDisabled()
+    expect(screen.getByText(/supera el saldo pendiente/)).toBeInTheDocument()
+  })
+})
