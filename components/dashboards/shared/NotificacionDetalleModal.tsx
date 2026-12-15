@@ -1383,18 +1383,17 @@ export default function NotificacionDetalleModal({
                       className="w-full bg-white border border-blue-200 text-slate-900 rounded-xl px-4 py-2 text-base font-black outline-none focus:ring-2 focus:ring-blue-500/20"
                     />
                   ) : (
-                    <p className="text-3xl font-black text-slate-900 tabular-nums tracking-tight">
-                      {(() => {
-                        const val = Number(
-                          editedDetails?.valorArticulo ||
-                            safeMeta?.valorArticulo ||
-                            editedDetails?.monto ||
-                            safeMeta?.monto ||
-                            0,
-                        )
-                        return formatCurrency(isNaN(val) ? 0 : val)
-                      })()}
-                    </p>
+                    <Cifra
+                      valor={Number(
+                        editedDetails?.valorArticulo ||
+                          safeMeta?.valorArticulo ||
+                          editedDetails?.monto ||
+                          safeMeta?.monto ||
+                          0,
+                      )}
+                      tamano="enorme"
+                      className="font-black text-slate-900 tracking-tight"
+                    />
                   )}
                 </div>
 

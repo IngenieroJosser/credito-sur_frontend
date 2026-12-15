@@ -365,29 +365,33 @@ function CuentasVencidasContent() {
         </div>
 
         {/* ── Métricas ── */}
-        <div className="grid grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {[
             {
               label: 'Capital Vencido',
               value: formatCurrency(totales.totalVencido),
+              cifra: totales.totalVencido,
               icon: <TrendingDown className="h-5 w-5 text-rose-600" />,
               bg: 'bg-rose-50',
             },
             {
               label: 'Días Prom. Vencido',
               value: `${totales.diasPromedioVencimiento} días`,
+              cifra: null,
               icon: <Clock className="h-5 w-5 text-amber-600" />,
               bg: 'bg-amber-50',
             },
             {
               label: 'Total Contratos',
               value: String(cuentas.length),
+              cifra: null,
               icon: <Archive className="h-5 w-5 text-slate-600" />,
               bg: 'bg-slate-100',
             },
             {
               label: 'Capital Visible',
               value: formatCurrency(totalCapital),
+              cifra: totalCapital,
               icon: <DollarSign className="h-5 w-5 text-blue-600" />,
               bg: 'bg-blue-50',
             },
@@ -396,12 +400,16 @@ function CuentasVencidasContent() {
               key={m.label}
               className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4"
             >
-              <div className={cn('p-2.5 rounded-xl', m.bg)}>{m.icon}</div>
-              <div>
+              <div className={cn('p-2.5 rounded-xl shrink-0', m.bg)}>{m.icon}</div>
+              <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                   {m.label}
                 </p>
-                <p className="text-xl font-black text-slate-900 mt-0.5">{m.value}</p>
+                {m.cifra != null ? (
+                  <Cifra valor={m.cifra} tamano="grande" className="font-black text-slate-900 mt-0.5" />
+                ) : (
+                  <p className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">{m.value}</p>
+                )}
               </div>
             </div>
           ))}

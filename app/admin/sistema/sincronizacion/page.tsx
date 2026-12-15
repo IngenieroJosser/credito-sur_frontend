@@ -211,7 +211,7 @@ const SyncStatusPage = () => {
           */}
         </div>
 
-        <div className="grid grid-cols-4 gap-2 mt-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
           <div className="bg-white border border-slate-200 rounded-lg p-2 text-center">
             <div className="text-sm font-black text-slate-900">{serverQueueCounts?.waiting ?? 0}</div>
             <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pendientes</div>
@@ -230,7 +230,7 @@ const SyncStatusPage = () => {
           </div>
         </div>
 
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3 hidden md:block overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-slate-500">
@@ -347,6 +347,23 @@ const SyncStatusPage = () => {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Móvil: cada evento de la réplica es una tarjeta que se despliega */}
+        <div className="mt-3 md:hidden space-y-2">
+          {(serverQueueJobs || []).length === 0 && (
+            <div className="py-3 text-center text-slate-400 font-bold text-xs">Sin eventos recientes</div>
+          )}
+          {(serverQueueJobs || []).map((j) => (
+            <TarjetaTrabajoCola
+              key={`${j.state}-${j.id}`}
+              trabajo={j}
+              expandido={expandedServerJobId === String(j.id)}
+              onToggle={() =>
+                setExpandedServerJobId((prev) => (prev === String(j.id) ? null : String(j.id)))
+              }
+            />
+          ))}
         </div>
       </div>
     )
@@ -673,5 +690,85 @@ function TarjetaOperacionCola({
         <p className="mt-2 text-xs text-rose-500 truncate">{item.lastError}</p>
       )}
     </article>
+  )
+}
+
+const ESTILO_ESTADO_COLA: Record<TrabajoDeCola['state'], { clase: string; etiqueta: string }> = {
+  failed: { clase: 'bg-rose-100 text-rose-700 border-rose-200', etiqueta: 'FAILED' },
+  delayed: { clase: 'bg-amber-100 text-amber-700 border-amber-200', etiqueta: 'DELAYED' },
+  active: { clase: 'bg-sky-100 text-sky-700 border-sky-200', etiqueta: 'ACTIVE' },
+  waiting: { clase: 'bg-slate-100 text-slate-700 border-slate-200', etiqueta: 'WAITING' },
+}
+
+/**
+ * Tarjeta móvil de un evento de la réplica al espejo: estado con color y
+ * evento arriba, intentos y hora siempre visibles; el detalle (error,
+ * stacktrace, payload) se despliega al tocarla — igual que la fila
+ * expandible de la tabla de escritorio.
+ */
+function TarjetaTrabajoCola({
+  trabajo: j, expandido, onToggle,
+}: {
+  trabajo: TrabajoDeCola
+  expandido: boolean
+  onToggle: () => void
+}) {
+  const estado = ESTILO_ESTADO_COLA[j.state] ?? ESTILO_ESTADO_COLA.waiting
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={expandido}
+      className="w-full text-left bg-white border border-slate-200 rounded-xl p-3"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-bold text-slate-900">#{String(j.id)}</div>
+          {(j.model || j.action) && (
+            <div className="text-[10px] text-slate-500 font-black uppercase tracking-wider truncate">
+              {j.model || '—'} {j.action ? `/${j.action}` : ''}
+            </div>
+          )}
+        </div>
+        <span className={cn('px-2 py-0.5 rounded-md border text-[10px] font-black shrink-0', estado.clase)}>
+          {estado.etiqueta}
+        </span>
+      </div>
+
+      <div className="mt-1.5 text-[11px] text-slate-500 truncate">
+        {j.failedReason || j.name}
+      </div>
+
+      <div className="mt-2 flex items-center justify-between text-[11px] font-bold">
+        <span className="text-slate-500">Intentos: <span className="text-slate-900">{j.attemptsMade ?? '-'}</span></span>
+        <span className="text-slate-500">
+          {j.timestamp
+            ? formatHoraBogota(j.timestamp, { hour: '2-digit', minute: '2-digit', hour12: true })
+            : '-'}
+        </span>
+      </div>
+
+      {expandido && (
+        <div className="mt-2 border-t border-slate-100 pt-2 space-y-2">
+          {j.failedReason && (
+            <div className="text-[11px] font-bold text-rose-700 whitespace-pre-wrap">{j.failedReason}</div>
+          )}
+          {Array.isArray(j.stacktrace) && j.stacktrace.length > 0 && (
+            <div>
+              <div className="text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1">Stacktrace</div>
+              <pre className="text-[10px] text-slate-700 whitespace-pre-wrap">{j.stacktrace.join('\n')}</pre>
+            </div>
+          )}
+          {typeof j.data !== 'undefined' && (
+            <div>
+              <div className="text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1">Payload</div>
+              <pre className="text-[10px] text-slate-800 bg-slate-50 border border-slate-200 rounded-md p-2 overflow-x-auto">
+                {JSON.stringify(j.data, null, 2)}
+              </pre>
+            </div>
+          )}
+        </div>
+      )}
+    </button>
   )
 }

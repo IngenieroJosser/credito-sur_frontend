@@ -583,18 +583,22 @@ export default function CuentasMoraFeature() {
         </div>
 
         {/* Metricas */}
-        <div className="grid grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {[
-            { label: 'Interes de Mora', value: formatCurrency(totalMora), icon: <DollarSign className="h-5 w-5 text-rose-600" />, bg: 'bg-rose-50' },
-            { label: 'Deuda Total Cartera', value: formatCurrency(totalDeuda), icon: <AlertCircle className="h-5 w-5 text-amber-600" />, bg: 'bg-amber-50' },
-            { label: 'Clientes Afectados', value: String(clientesAfectados), icon: <User className="h-5 w-5 text-sky-600" />, bg: 'bg-sky-50' },
-            { label: 'Clientes Criticos', value: String(clientesCriticos), icon: <Flame className="h-5 w-5 text-rose-700" />, bg: 'bg-rose-100' },
+            { label: 'Interes de Mora', value: formatCurrency(totalMora), cifra: totalMora, icon: <DollarSign className="h-5 w-5 text-rose-600" />, bg: 'bg-rose-50' },
+            { label: 'Deuda Total Cartera', value: formatCurrency(totalDeuda), cifra: totalDeuda, icon: <AlertCircle className="h-5 w-5 text-amber-600" />, bg: 'bg-amber-50' },
+            { label: 'Clientes Afectados', value: String(clientesAfectados), cifra: null, icon: <User className="h-5 w-5 text-sky-600" />, bg: 'bg-sky-50' },
+            { label: 'Clientes Criticos', value: String(clientesCriticos), cifra: null, icon: <Flame className="h-5 w-5 text-rose-700" />, bg: 'bg-rose-100' },
           ].map(m => (
             <div key={m.label} className="bg-white/80 backdrop-blur-sm p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
-              <div className={cn('p-2.5 rounded-xl', m.bg)}>{m.icon}</div>
-              <div>
+              <div className={cn('p-2.5 rounded-xl shrink-0', m.bg)}>{m.icon}</div>
+              <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{m.label}</p>
-                <p className="text-xl font-black text-slate-900 mt-0.5">{isStatsLoading ? '—' : m.value}</p>
+                {m.cifra != null ? (
+                  <Cifra valor={m.cifra} tamano="grande" className="font-black text-slate-900 mt-0.5" />
+                ) : (
+                  <p className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">{isStatsLoading ? '—' : m.value}</p>
+                )}
               </div>
             </div>
           ))}
