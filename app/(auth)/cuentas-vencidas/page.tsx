@@ -42,6 +42,7 @@ import {
   TrendingDown,
   Gavel,
   CalendarX,
+  ChevronDown,
 } from 'lucide-react'
 import { formatCurrency, cn } from '@/lib/utils'
 import { ExportButton } from '@/components/ui/ExportButton'
@@ -364,29 +365,33 @@ function CuentasVencidasContent() {
         </div>
 
         {/* ── Métricas ── */}
-        <div className="grid grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {[
             {
               label: 'Capital Vencido',
               value: formatCurrency(totales.totalVencido),
+              cifra: totales.totalVencido,
               icon: <TrendingDown className="h-5 w-5 text-rose-600" />,
               bg: 'bg-rose-50',
             },
             {
               label: 'Días Prom. Vencido',
               value: `${totales.diasPromedioVencimiento} días`,
+              cifra: null,
               icon: <Clock className="h-5 w-5 text-amber-600" />,
               bg: 'bg-amber-50',
             },
             {
               label: 'Total Contratos',
               value: String(cuentas.length),
+              cifra: null,
               icon: <Archive className="h-5 w-5 text-slate-600" />,
               bg: 'bg-slate-100',
             },
             {
               label: 'Capital Visible',
               value: formatCurrency(totalCapital),
+              cifra: totalCapital,
               icon: <DollarSign className="h-5 w-5 text-blue-600" />,
               bg: 'bg-blue-50',
             },
@@ -395,12 +400,16 @@ function CuentasVencidasContent() {
               key={m.label}
               className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4"
             >
-              <div className={cn('p-2.5 rounded-xl', m.bg)}>{m.icon}</div>
-              <div>
+              <div className={cn('p-2.5 rounded-xl shrink-0', m.bg)}>{m.icon}</div>
+              <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                   {m.label}
                 </p>
-                <p className="text-xl font-black text-slate-900 mt-0.5">{m.value}</p>
+                {m.cifra != null ? (
+                  <Cifra valor={m.cifra} tamano="grande" className="font-black text-slate-900 mt-0.5" />
+                ) : (
+                  <p className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">{m.value}</p>
+                )}
               </div>
             </div>
           ))}
@@ -518,7 +527,7 @@ function CuentasVencidasContent() {
         ) : viewMode === 'list' ? (
           /* ── LISTA ── */
           <div className="bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200 shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-500">
-            <div className="overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="text-xs text-slate-500 uppercase bg-slate-50/50 border-b border-slate-200">
                   <tr>
@@ -602,6 +611,22 @@ function CuentasVencidasContent() {
                   })}
                 </tbody>
               </table>
+            </div>
+            {/* Móvil: cada cuenta vencida es una tarjeta; lo secundario se despliega */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {cuentasPagina.map((c) => {
+                const severidad = severidadVencida(c.diasVencidos)
+                return (
+                  <TarjetaCuentaVencida
+                    key={c.id}
+                    cuenta={c}
+                    severidad={severidad}
+                    puedeGestionar={puedeGestionar}
+                    esContador={esContador}
+                    onAccion={() => handleAccion(c)}
+                  />
+                )
+              })}
             </div>
             <Paginador
               pagina={paginaSegura}
@@ -772,6 +797,91 @@ function CuentasVencidasContent() {
         />
       )}
     </div>
+  )
+}
+
+/**
+ * Tarjeta móvil de una cuenta vencida: préstamo y cliente arriba con sus
+ * badges de color, saldo y días de vencido siempre visibles, y el resto
+ * (fecha de vencimiento, ruta, monto original) se despliega.
+ */
+function TarjetaCuentaVencida({
+  cuenta, severidad, puedeGestionar, esContador, onAccion,
+}: {
+  cuenta: CuentaVencida
+  severidad: ReturnType<typeof severidadVencida>
+  puedeGestionar: boolean
+  esContador: boolean
+  onAccion: () => void
+}) {
+  const [abierta, setAbierta] = useState(false)
+  return (
+    <article className="px-4 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-black text-slate-900 truncate">{cuenta.numeroPrestamo}</div>
+          <div className="text-sm text-slate-600 font-medium truncate">{cuenta.cliente.nombre}</div>
+          <div className="text-xs text-slate-400 truncate">{cuenta.ruta || 'Sin ruta'}</div>
+        </div>
+        <div className="flex flex-col items-end gap-1.5 shrink-0">
+          <span className={cn('px-2.5 py-1 rounded-full text-[10px] font-black border', severidad.badge)}>
+            {severidad.label}
+          </span>
+          {getEstadoBadge(cuenta.estado)}
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Saldo pendiente</div>
+          <div className="font-black text-slate-900 text-lg tabular-nums">{formatCurrency(cuenta.saldoPendiente)}</div>
+        </div>
+        <div className="text-right shrink-0">
+          <div className="px-2 py-0.5 bg-rose-50 text-rose-700 rounded-full text-xs font-black border border-rose-100 inline-block">
+            {cuenta.diasVencidos}d vencido
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setAbierta((v) => !v)}
+        aria-expanded={abierta}
+        className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-primary transition-colors min-h-[32px]"
+      >
+        {abierta ? 'Ver menos' : 'Ver más detalles'}
+        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', abierta && 'rotate-180')} />
+      </button>
+
+      {abierta && (
+        <div className="mt-2 space-y-2 border-t border-slate-100 pt-3 text-sm">
+          <div className="flex items-center gap-1.5 text-slate-600">
+            <Calendar className="h-3.5 w-3.5 text-slate-400" />
+            <span className="text-slate-500">Venció:</span>
+            <span className="font-bold text-slate-700">{formatFechaBogota(cuenta.fechaVencimiento)}</span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500">Monto original</span>
+            <span className="font-bold text-slate-700 tabular-nums">{formatCurrency(cuenta.montoOriginal)}</span>
+          </div>
+        </div>
+      )}
+
+      {puedeGestionar && (
+        <button
+          onClick={onAccion}
+          className={cn(
+            'mt-3 w-full py-2.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 shadow-sm min-h-[44px]',
+            esContador
+              ? 'bg-accion text-white hover:bg-accion-fuerte'
+              : 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-600 hover:text-white hover:border-rose-600',
+          )}
+        >
+          {esContador ? <Archive className="h-3.5 w-3.5" /> : <Gavel className="h-3.5 w-3.5" />}
+          {esContador ? 'Procesar Castigo' : 'Gestionar Cuenta'}
+        </button>
+      )}
+    </article>
   )
 }
 

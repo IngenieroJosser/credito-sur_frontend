@@ -6,6 +6,7 @@ import { useReportesCoordinador } from '@/hooks/useReportesCoordinador'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { BarChart3, DollarSign, FilePlus, MapPin, TrendingUp, Users, Eye } from 'lucide-react'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 import { cn, formatCurrency } from '@/lib/utils'
 import { ExportButton } from '@/components/ui/ExportButton'
 import { TimeFilter, TimeFilterPeriod } from '@/components/ui/TimeFilter'
@@ -217,7 +218,8 @@ const ReportesOperativosSupervisorPage = () => {
               Desglose por Ruta
             </h3>
           </div>
-          <div className="overflow-x-auto">
+          <div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="text-xs text-slate-500 uppercase bg-slate-50/50 font-bold">
                 <tr>
@@ -285,6 +287,17 @@ const ReportesOperativosSupervisorPage = () => {
                 ))}
               </tbody>
             </table>
+          </div>
+          {/* Móvil: cada ruta es una tarjeta; el detalle va en el menú */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {rendimientoRutas.map((item, idx) => (
+              <TarjetaRutaOperativa
+                key={item.id ?? idx}
+                item={item}
+                onVer={() => router.push(`/supervisor/rutas/${item.id}`)}
+              />
+            ))}
+          </div>
           </div>
         </section>
 
@@ -361,3 +374,61 @@ const ReportesOperativosSupervisorPage = () => {
 }
 
 export default ReportesOperativosSupervisorPage
+
+/**
+ * Tarjeta móvil del desglose por ruta: ruta y cobrador arriba, badge de
+ * eficiencia con su barra, recaudado/meta y nuevos siempre visibles; la
+ * acción va en el menú de tres puntos.
+ */
+function TarjetaRutaOperativa({
+  item, onVer,
+}: {
+  item: import('@/services/reportes-coordinador-service').RoutePerformance
+  onVer: () => void
+}) {
+  return (
+    <article className="px-4 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-bold text-slate-900 truncate">{item.ruta}</div>
+          <div className="text-xs text-slate-500 truncate">{item.cobrador}</div>
+        </div>
+        <div className="flex flex-col items-end gap-1.5 shrink-0">
+          <span className={cn(
+            'text-xs font-bold px-2 py-0.5 rounded-full border',
+            COLOR_DE_ETIQUETA[nivelDeEficiencia(item.eficiencia)],
+          )}>
+            {textoDeEficiencia(item.eficiencia)}
+          </span>
+          <MenuAcciones
+            etiqueta={`Acciones de ${item.ruta}`}
+            acciones={[{ etiqueta: 'Ver detalles', icono: <Eye className="h-4 w-4" />, onClick: onVer }]}
+          />
+        </div>
+      </div>
+
+      <div className="mt-3 w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+        <div
+          className={cn('h-full rounded-full transition-all duration-500', COLOR_DE_BARRA[nivelDeEficiencia(item.eficiencia)])}
+          style={{ width: `${anchoDeBarraDeEficiencia(item.eficiencia)}%` }}
+        />
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="bg-slate-50 p-3 rounded-xl min-w-0">
+          <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Recaudado</p>
+          <p className="font-black text-slate-900 tabular-nums">{formatCurrency(item.recaudado)}</p>
+        </div>
+        <div className="bg-slate-50 p-3 rounded-xl min-w-0">
+          <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Meta</p>
+          <p className="font-black text-slate-700 tabular-nums">{formatCurrency(item.meta)}</p>
+        </div>
+      </div>
+
+      <div className="mt-2 flex gap-4 text-xs text-slate-600 font-medium">
+        <span>Préstamos nuevos: <b className="text-slate-800">{item.nuevosPrestamos}</b></span>
+        <span>Clientes nuevos: <b className="text-slate-800">{item.nuevosClientes}</b></span>
+      </div>
+    </article>
+  )
+}

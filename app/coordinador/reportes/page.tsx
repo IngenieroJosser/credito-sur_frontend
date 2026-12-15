@@ -12,7 +12,8 @@ import DetalleReporteOperativoModal from '@/components/reportes/DetalleReporteOp
 import { TimeFilter, TimeFilterPeriod } from '@/components/ui/TimeFilter'
 import { useReportesCoordinador } from '@/hooks/useReportesCoordinador'
 import { toast } from 'sonner'
-import { Skeleton, SkeletonTabla } from '@/components/ui/Skeleton'
+import { Skeleton, SkeletonTabla } from '@/components/ui/Skeleton'
+
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import {
   nivelDeEficiencia,
@@ -20,6 +21,7 @@ import {
 } from '@/lib/eficiencia-de-recaudo'
 
 import Cifra from '@/components/ui/Cifra'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 /**
  * Los colores de cada nivel. Los cortes 80 y 60 estaban escritos aqui y en las
  * otras dos pantallas de reporte; ahora salen de `lib/eficiencia-de-recaudo`.
@@ -209,7 +211,8 @@ const ReportesCoordinador = () => {
           <div className="px-6 py-4 bg-slate-50 border-b border-slate-200">
             <h3 className="font-bold text-slate-800">Rendimiento Detallado de Cobradores</h3>
           </div>
-          <div className="overflow-x-auto">
+          <div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-50/50 text-xs text-slate-400 uppercase font-bold">
                 <tr>
@@ -266,6 +269,19 @@ const ReportesCoordinador = () => {
               </tbody>
             </table>
           </div>
+          {/* Móvil: cada ruta es una tarjeta; el detalle va en el menú */}
+          {rendimientoRutas.length > 0 && (
+            <div className="md:hidden divide-y divide-slate-100">
+              {rendimientoRutas.map((r) => (
+                <TarjetaRendimientoRuta
+                  key={r.id}
+                  ruta={r}
+                  onVer={() => setReporteAVisualizar(r.id)}
+                />
+              ))}
+            </div>
+          )}
+          </div>
         </section>
         </ContenidoPorPeriodo>
 
@@ -281,3 +297,61 @@ const ReportesCoordinador = () => {
 }
 
 export default ReportesCoordinador
+
+/**
+ * Tarjeta móvil del rendimiento de una ruta: ruta y cobrador arriba, badge de
+ * eficiencia con color, recaudado y meta siempre visibles; el detalle va en
+ * el menú de tres puntos.
+ */
+function TarjetaRendimientoRuta({
+  ruta, onVer,
+}: {
+  ruta: import('@/services/reportes-coordinador-service').RoutePerformance
+  onVer: () => void
+}) {
+  return (
+    <article className="px-4 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-bold text-slate-900 truncate">{ruta.ruta}</div>
+          <div className="text-xs text-slate-500 truncate">{ruta.cobrador}</div>
+        </div>
+        <span className={cn(
+          "px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0",
+          COLOR_DE_ETIQUETA[nivelDeEficiencia(ruta.eficiencia)]
+        )}>
+          {textoDeEficiencia(ruta.eficiencia)}
+        </span>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="bg-slate-50 p-3 rounded-xl min-w-0">
+          <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Recaudado</p>
+          <p className="font-black text-slate-900 tabular-nums">{formatCurrency(ruta.recaudado)}</p>
+        </div>
+        <div className="bg-slate-50 p-3 rounded-xl min-w-0">
+          <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Meta</p>
+          <p className="font-black text-slate-700 tabular-nums">{formatCurrency(ruta.meta)}</p>
+        </div>
+      </div>
+
+      <div className="mt-2 flex gap-4 text-xs text-slate-600 font-medium">
+        <span>Préstamos nuevos: <b className="text-slate-800">{ruta.nuevosPrestamos}</b></span>
+        <span>Clientes nuevos: <b className="text-slate-800">{ruta.nuevosClientes}</b></span>
+      </div>
+
+      {ruta.montoNuevosPrestamos > 0 && (
+        <div className="mt-2 text-xs text-slate-600 font-medium">
+          Monto préstamos nuevos: <b className="text-slate-800 tabular-nums">{formatCurrency(ruta.montoNuevosPrestamos)}</b>
+        </div>
+      )}
+
+      <div className="mt-3 flex justify-end">
+        <MenuAcciones
+          etiqueta={`Acciones de ${ruta.ruta}`}
+          acciones={[{ etiqueta: 'Ver detalles', icono: <Eye className="h-4 w-4" />, onClick: onVer }]}
+        />
+      </div>
+    </article>
+  )
+}

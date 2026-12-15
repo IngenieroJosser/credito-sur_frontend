@@ -4,7 +4,7 @@ import { formatFechaBogota } from '@/lib/format-date'
 
 import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
-import { Archive, Search, Filter, RefreshCw, RotateCcw, Trash2, Eye, MapPin } from 'lucide-react'
+import { Archive, Search, Filter, RefreshCw, RotateCcw, Trash2, Eye, MapPin, ChevronDown } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { useAuth } from '@/hooks/useAuth'
@@ -24,6 +24,7 @@ import { SkeletonTabla } from '@/components/ui/Skeleton'
 import BotonAccion from '@/components/ui/BotonAccion'
 import { Selector } from '@/components/ui/Selector'
 import Tooltip from '@/components/ui/Tooltip'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
 
 interface ArchivedItem {
@@ -345,7 +346,8 @@ export default function ArchivadosPage() {
             </div>
 
           ) : filteredItems.length > 0 ? (
-            <div className="overflow-x-auto">
+            <div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="text-xs text-slate-500 uppercase bg-slate-50/50 border-b border-slate-200">
                   <tr>
@@ -455,6 +457,32 @@ export default function ArchivadosPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+            {/* Móvil: cada elemento archivado es una tarjeta; acciones en menú */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {itemsPagina.map((item) => (
+                <TarjetaArchivada
+                  key={item.id}
+                  item={item}
+                  puedeEliminarDefinitivo={puedeEliminarDefinitivo}
+                  onVer={() => {
+                    if (item.tipo === 'cliente') setDetalleClienteId(item.entidadId)
+                    else if (item.tipo === 'prestamo') setDetallePrestamoId(item.entidadId)
+                    else if (item.tipo === 'producto') setDetalleProductoId(item.entidadId)
+                  }}
+                  onRestaurar={() => {
+                    setSelectedItem(item)
+                    setMotivoRestauracion('')
+                    setIsRestoreModalOpen(true)
+                  }}
+                  onEliminar={() => {
+                    setSelectedDeleteItem(item)
+                    setIsDeleteModalOpen(true)
+                  }}
+                />
+              ))}
+            </div>
+            <div>
               <Paginador
                 pagina={paginaSeguraArchivados}
                 totalPaginas={totalPaginasArchivados}
@@ -462,6 +490,7 @@ export default function ArchivadosPage() {
                 resumen={`${filteredItems.length} elemento(s) archivado(s)`}
                 className="px-6 pb-4"
               />
+            </div>
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center py-24 px-4 text-center animate-in fade-in zoom-in-95 duration-500">
@@ -600,5 +629,89 @@ export default function ArchivadosPage() {
         />
       )}
     </div>
+  )
+}
+
+/**
+ * Tarjeta móvil de un elemento archivado: nombre y tipo con color arriba,
+ * fecha de eliminación siempre visible, motivo/eliminado por/ruta al
+ * desplegar, y las acciones (ver, restaurar, eliminar) en menú de tres puntos.
+ */
+function TarjetaArchivada({
+  item, puedeEliminarDefinitivo, onVer, onRestaurar, onEliminar,
+}: {
+  item: ArchivedItem
+  puedeEliminarDefinitivo: boolean
+  onVer: () => void
+  onRestaurar: () => void
+  onEliminar: () => void
+}) {
+  const [abierta, setAbierta] = useState(false)
+  const acciones = [
+    { etiqueta: 'Ver detalles', icono: <Eye className="h-4 w-4" />, onClick: onVer },
+    { etiqueta: 'Restaurar', icono: <RotateCcw className="h-4 w-4" />, onClick: onRestaurar },
+    ...(item.tipo !== 'usuario' && puedeEliminarDefinitivo
+      ? [{ etiqueta: 'Eliminar definitivamente', icono: <Trash2 className="h-4 w-4" />, onClick: onEliminar, peligrosa: true }]
+      : []),
+  ]
+  return (
+    <article className="px-4 py-4">
+      <div className="flex items-start gap-3">
+        <div className={cn(
+          "w-10 h-10 rounded-xl flex items-center justify-center text-xs font-bold shadow-sm border border-slate-200 shrink-0",
+          item.tipo === 'cliente' && "bg-blue-50 text-blue-700",
+          item.tipo === 'prestamo' && "bg-emerald-50 text-emerald-700",
+          item.tipo === 'usuario' && "bg-amber-50 text-amber-700"
+        )}>
+          {item.nombre.charAt(0)}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="font-bold text-slate-900 truncate">{item.nombre}</div>
+          <span className={cn(
+            "inline-flex items-center px-2 py-0.5 mt-1 rounded-full text-[10px] font-bold tracking-wide uppercase border",
+            item.tipo === 'cliente' && "bg-blue-50 text-blue-700 border-blue-100",
+            item.tipo === 'prestamo' && "bg-emerald-50 text-emerald-700 border-emerald-100",
+            item.tipo === 'usuario' && "bg-amber-50 text-amber-700 border-amber-100"
+          )}>
+            {item.tipo.charAt(0).toUpperCase() + item.tipo.slice(1)}
+          </span>
+        </div>
+        <MenuAcciones etiqueta={`Acciones de ${item.nombre}`} acciones={acciones} />
+      </div>
+
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Fecha eliminación</div>
+          <div className="font-bold text-slate-900 text-sm tabular-nums">{formatFechaBogota(item.fechaEliminacion)}</div>
+        </div>
+        <div className="text-right shrink-0 min-w-0">
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Eliminado por</div>
+          <div className="font-bold text-slate-700 text-sm truncate">{item.usuarioEliminador}</div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setAbierta((v) => !v)}
+        aria-expanded={abierta}
+        className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-primary transition-colors min-h-[32px]"
+      >
+        {abierta ? 'Ver menos' : 'Ver más detalles'}
+        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', abierta && 'rotate-180')} />
+      </button>
+
+      {abierta && (
+        <div className="mt-2 space-y-2 border-t border-slate-100 pt-3 text-sm">
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500">Ruta</span>
+            <span className="font-bold text-slate-700 text-right">{item.ruta || '—'}</span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500">Motivo completo</span>
+            <span className="font-bold text-slate-700 text-right">{item.motivo || '—'}</span>
+          </div>
+        </div>
+      )}
+    </article>
   )
 }

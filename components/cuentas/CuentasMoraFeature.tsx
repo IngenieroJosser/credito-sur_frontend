@@ -23,7 +23,8 @@ import { usePageFocusRefresh } from '@/hooks/usePageFocusRefresh'
 import {
   AlertCircle, User,
   CheckCircle, AlertTriangle, LayoutGrid, List, RefreshCw,
-  Clock, Timer, DollarSign, CircleDot, Flame, Zap, ShieldAlert
+  Clock, Timer, DollarSign, CircleDot, Flame, Zap, ShieldAlert,
+  ChevronDown
 } from 'lucide-react'
 import { formatCurrency, cn } from '@/lib/utils'
 import { ExportButton } from '@/components/ui/ExportButton'
@@ -40,6 +41,7 @@ import { SkeletonTarjetas } from '@/components/ui/Skeleton'
 import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 import Tooltip from '@/components/ui/Tooltip'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 
 type NivelRiesgo = 'VERDE' | 'LEVE' | 'PRECAUCION' | 'ROJO' | 'LISTA_NEGRA'
 type EstadoPrestamo = 'EN_MORA' | 'INCUMPLIDO' | 'PERDIDA'
@@ -273,6 +275,95 @@ function GracePeriodBadge({ fechaVencimiento, montoMora, fechaProrroga, diasPror
 
 // ── Componente principal exportable ──────────────────────────────────────────
 
+/**
+ * Tarjeta móvil de una cuenta en mora (vista lista).
+ * Lo importante va siempre visible —cliente, nivel de mora con color, deuda y
+ * mora— y el resto (ruta/cobrador, plazo, detalle de mora) se despliega.
+ * Las acciones van en el menú de tres puntos.
+ */
+function TarjetaCuentaMora({
+  cuenta, nivel, cfg, cuotasVencidas, puedeVerPerfil, onVerPerfil,
+}: {
+  cuenta: CuentaMora
+  nivel: NivelMoraKey
+  cfg: { badge: string; bar: string; icon: string } | undefined
+  cuotasVencidas: number
+  puedeVerPerfil: boolean
+  onVerPerfil: () => void
+}) {
+  const [abierta, setAbierta] = useState(false)
+  return (
+    <article className="px-4 py-4">
+      <div className="flex items-start gap-3">
+        <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200 font-bold shrink-0">
+          {cuenta.cliente.nombre.charAt(0)}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="font-bold text-slate-900 truncate">{cuenta.cliente.nombre}</div>
+          <div className="text-xs text-slate-500 font-mono truncate">{cuenta.cliente.documento}</div>
+        </div>
+        <span className={cn('px-2.5 py-1 rounded-full text-[10px] font-black border inline-flex items-center gap-1.5 shrink-0', cfg?.badge)}>
+          <NivelIcon nivel={nivel} className="h-3 w-3" />
+          {NIVEL_LABEL[nivel] ?? nivel}
+        </span>
+        {puedeVerPerfil && (
+          <MenuAcciones
+            etiqueta={`Acciones de ${cuenta.cliente.nombre}`}
+            acciones={[{ etiqueta: 'Ver perfil', icono: <User className="h-4 w-4" />, onClick: onVerPerfil }]}
+          />
+        )}
+      </div>
+
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Deuda total</div>
+          <div className="font-black text-slate-900 text-lg tabular-nums">{formatCurrency(cuenta.montoTotalDeuda)}</div>
+        </div>
+        <div className="text-right shrink-0">
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{cuenta.diasMora}d en mora</div>
+          <div className="text-xs font-bold text-slate-600">{cuotasVencidas} cuota{cuotasVencidas !== 1 ? 's' : ''} vencida{cuotasVencidas !== 1 ? 's' : ''}</div>
+        </div>
+      </div>
+
+      {cuenta.montoMora > 0 && (
+        <div className="mt-2 text-sm font-black text-rose-600 tabular-nums">
+          Mora asignada: {formatCurrency(cuenta.montoMora)}
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setAbierta((v) => !v)}
+        aria-expanded={abierta}
+        className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-primary transition-colors min-h-[32px]"
+      >
+        {abierta ? 'Ver menos' : 'Ver más detalles'}
+        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', abierta && 'rotate-180')} />
+      </button>
+
+      {abierta && (
+        <div className="mt-2 space-y-2 border-t border-slate-100 pt-3 text-sm">
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500">Ruta</span>
+            <span className="font-bold text-slate-700 text-right">{cuenta.ruta || 'Sin ruta'}</span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-500">Cobrador</span>
+            <span className="font-bold text-slate-700 text-right">{cuenta.cobrador || 'Sin cobrador'}</span>
+          </div>
+          <GracePeriodBadge
+            fechaVencimiento={cuenta.fechaVencimiento}
+            montoMora={cuenta.montoMora}
+            fechaProrroga={cuenta.fechaProrroga}
+            diasProrroga={cuenta.diasProrroga}
+            tieneProrroga={cuenta.tieneProrroga}
+          />
+        </div>
+      )}
+    </article>
+  )
+}
+
 export default function CuentasMoraFeature() {
   const { can, rol } = usePermission()
 
@@ -492,18 +583,22 @@ export default function CuentasMoraFeature() {
         </div>
 
         {/* Metricas */}
-        <div className="grid grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {[
-            { label: 'Interes de Mora', value: formatCurrency(totalMora), icon: <DollarSign className="h-5 w-5 text-rose-600" />, bg: 'bg-rose-50' },
-            { label: 'Deuda Total Cartera', value: formatCurrency(totalDeuda), icon: <AlertCircle className="h-5 w-5 text-amber-600" />, bg: 'bg-amber-50' },
-            { label: 'Clientes Afectados', value: String(clientesAfectados), icon: <User className="h-5 w-5 text-sky-600" />, bg: 'bg-sky-50' },
-            { label: 'Clientes Criticos', value: String(clientesCriticos), icon: <Flame className="h-5 w-5 text-rose-700" />, bg: 'bg-rose-100' },
+            { label: 'Interes de Mora', value: formatCurrency(totalMora), cifra: totalMora, icon: <DollarSign className="h-5 w-5 text-rose-600" />, bg: 'bg-rose-50' },
+            { label: 'Deuda Total Cartera', value: formatCurrency(totalDeuda), cifra: totalDeuda, icon: <AlertCircle className="h-5 w-5 text-amber-600" />, bg: 'bg-amber-50' },
+            { label: 'Clientes Afectados', value: String(clientesAfectados), cifra: null, icon: <User className="h-5 w-5 text-sky-600" />, bg: 'bg-sky-50' },
+            { label: 'Clientes Criticos', value: String(clientesCriticos), cifra: null, icon: <Flame className="h-5 w-5 text-rose-700" />, bg: 'bg-rose-100' },
           ].map(m => (
             <div key={m.label} className="bg-white/80 backdrop-blur-sm p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
-              <div className={cn('p-2.5 rounded-xl', m.bg)}>{m.icon}</div>
-              <div>
+              <div className={cn('p-2.5 rounded-xl shrink-0', m.bg)}>{m.icon}</div>
+              <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{m.label}</p>
-                <p className="text-xl font-black text-slate-900 mt-0.5">{isStatsLoading ? '—' : m.value}</p>
+                {m.cifra != null ? (
+                  <Cifra valor={m.cifra} tamano="grande" className="font-black text-slate-900 mt-0.5" />
+                ) : (
+                  <p className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">{isStatsLoading ? '—' : m.value}</p>
+                )}
               </div>
             </div>
           ))}
@@ -597,7 +692,7 @@ export default function CuentasMoraFeature() {
 
           /* LISTA */
           <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-500">
-            <div className="overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="text-xs text-slate-500 uppercase bg-slate-50/50 border-b border-slate-200">
                   <tr>
@@ -681,6 +776,25 @@ export default function CuentasMoraFeature() {
                   })}
                 </tbody>
               </table>
+            </div>
+            {/* Móvil: cada cuenta es una tarjeta; lo secundario se despliega */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {cuentasPagina.map(cuenta => {
+                const nivel = (cuenta.etiquetaMora || calcularNivelMora(cuenta)) as NivelMoraKey
+                const cfg = NIVEL_COLORS[nivel]
+                const cuotasVencidasUI = Number(cuenta.cuotasVencidas || 0)
+                return (
+                  <TarjetaCuentaMora
+                    key={cuenta.id}
+                    cuenta={cuenta}
+                    nivel={nivel}
+                    cfg={cfg}
+                    cuotasVencidas={cuotasVencidasUI}
+                    puedeVerPerfil={puedeVerPerfil}
+                    onVerPerfil={() => handleVerCliente(cuenta.cliente.id || cuenta.clienteId)}
+                  />
+                )
+              })}
             </div>
             <Paginador
               pagina={paginaSegura}

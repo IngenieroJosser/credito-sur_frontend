@@ -893,7 +893,10 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
              </div>
           </div>
 
-          <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between h-28 min-w-0">
+          {/* h-28 fijo desbordaba: «Gestionar en Cuentas en Mora» parte en
+              dos líneas y el contenido ya no cabe en 112px. min-h deja que
+              la tarjeta crezca sin cambiar el alto en escritorio. */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between min-h-28 min-w-0">
             <div className="flex items-start justify-between gap-2 min-w-0">
               <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest inline-flex items-center gap-1 min-w-0 leading-tight">
                 {/* El texto va en su propio span con min-w-0: como item flex
@@ -907,7 +910,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
             <p className="text-2xl font-black text-rose-600 tracking-tight">—</p>
             <div className="min-w-0">
               <span className="text-[10px] font-bold text-slate-500 block">Días en mora: {datos.diasMora}</span>
-              <span className="text-[10px] font-medium text-slate-400 break-words">Gestionar en Cuentas en Mora</span>
+              <span className="text-[10px] font-medium text-slate-400 break-words leading-snug">Gestionar en Cuentas en Mora</span>
             </div>
           </div>
         </div>
@@ -1485,41 +1488,44 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
 
       {/* Tabs de Navegación */}
       <div className="border-b border-slate-200">
-        <nav className="flex space-x-8">
+        {/* En móvil las tres pestañas no caben (~500px en ~340px útiles):
+            la barra se desliza en horizontal y cada pestaña conserva su
+            ancho para que el icono SVG no se aplaste. */}
+        <nav className="flex space-x-4 overflow-x-auto sm:space-x-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             onClick={() => setActiveTab('cuotas')}
             className={cn(
-              "py-4 px-1 inline-flex items-center gap-2 border-b-2 font-bold text-sm transition-colors",
+              "py-4 px-1 inline-flex shrink-0 items-center gap-2 border-b-2 font-bold text-sm whitespace-nowrap transition-colors",
               activeTab === 'cuotas'
                 ? "border-slate-900 text-slate-900"
                 : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
             )}
           >
-            <Calendar className="h-4 w-4" />
+            <Calendar className="h-4 w-4 shrink-0" />
             Plan de Pagos
           </button>
           <button
             onClick={() => setActiveTab('info')}
             className={cn(
-              "py-4 px-1 inline-flex items-center gap-2 border-b-2 font-bold text-sm transition-colors",
+              "py-4 px-1 inline-flex shrink-0 items-center gap-2 border-b-2 font-bold text-sm whitespace-nowrap transition-colors",
               activeTab === 'info'
                 ? "border-slate-900 text-slate-900"
                 : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
             )}
           >
-            <FileText className="h-4 w-4" />
+            <FileText className="h-4 w-4 shrink-0" />
             Detalles y Garantía
           </button>
           <button
             onClick={() => setActiveTab('documentos')}
             className={cn(
-              "py-4 px-1 inline-flex items-center gap-2 border-b-2 font-bold text-sm transition-colors",
+              "py-4 px-1 inline-flex shrink-0 items-center gap-2 border-b-2 font-bold text-sm whitespace-nowrap transition-colors",
               activeTab === 'documentos'
                 ? "border-slate-900 text-slate-900"
                 : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
             )}
           >
-            <ImageIcon className="h-4 w-4" />
+            <ImageIcon className="h-4 w-4 shrink-0" />
             Documentos ({prestamo.fotos?.length || 0})
           </button>
         </nav>
