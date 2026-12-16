@@ -45,7 +45,8 @@ import Tooltip from '@/components/ui/Tooltip'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { useBorradorDeFormulario } from '@/hooks/useBorradorDeFormulario'
 import { EstadoAprobacion } from '@/types/enums'
-import { NivelRiesgo } from '@/types/enums'
+import { NivelRiesgo } from '@/types/enums'
+
 import { BARRA_DE_ARRASTRE, FONDO_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 
 /**
@@ -113,6 +114,9 @@ export default function NuevoClienteModal({
     referencia2Telefono: cliente?.referencia2Telefono || '',
     enListaNegra: cliente?.enListaNegra || false,
   })
+  // Motivo de la restricción: solo se exige al AGREGAR a la lista negra;
+  // quitarla no lo necesita. El backend lo guarda en `razonListaNegra`.
+  const [razonListaNegra, setRazonListaNegra] = useState('')
 
   /**
    * Lo escrito sobrevive a una recarga.
@@ -247,6 +251,21 @@ export default function NuevoClienteModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+
+    // La lista negra no viaja en la edición del cliente (el backend la
+    // descarta en PUT): se aplica por su propio endpoint, que exige motivo
+    // y queda auditado. Si se va a activar hay que justificarlo aquí.
+    const activaListaNegra =
+      esEdicion && !!cliente?.id && formulario.enListaNegra && !cliente.enListaNegra
+    if (activaListaNegra && razonListaNegra.trim().length < 10) {
+      showNotification(
+        'warning',
+        'Escribe el motivo de la restricción (mínimo 10 caracteres) para agregar al cliente a la lista negra.',
+        'Falta el motivo',
+      )
+      return
+    }
+
     setIsSubmitting(true)
 
     // Preparar arreglo de archivos
@@ -306,7 +325,6 @@ export default function NuevoClienteModal({
       referencia1Telefono: formulario.referencia1Telefono || undefined,
       referencia2Nombre: formulario.referencia2Nombre || undefined,
       referencia2Telefono: formulario.referencia2Telefono || undefined,
-      enListaNegra: formulario.enListaNegra,
       creadoPorId: esEdicion ? undefined : currentUser?.id || undefined,
     }
 
@@ -331,6 +349,32 @@ export default function NuevoClienteModal({
         resultado = await clientesService.actualizar(cliente.id, payload)
       } else {
         resultado = await clientesService.crear(payload)
+      }
+
+      // La restricción de crédito va por sus endpoints propios: el alta
+      // exige motivo, cambia el nivel de riesgo a LISTA_NEGRA y bloquea
+      // créditos nuevos; la baja recalcula el riesgo real del cliente.
+      // Si falla, los datos del cliente ya quedaron guardados: se avisa
+      // aparte en vez de perder el cambio en silencio.
+      if (esEdicion && cliente?.id) {
+        const estabaEnLista = cliente.enListaNegra || false
+        try {
+          if (formulario.enListaNegra && !estabaEnLista) {
+            await clientesService.agregarListaNegra(cliente.id, {
+              razon: razonListaNegra.trim(),
+              agregadoPorId: currentUser?.id || '',
+            })
+          } else if (!formulario.enListaNegra && estabaEnLista) {
+            await clientesService.removerListaNegra(cliente.id)
+          }
+        } catch (listaNegraError) {
+          console.error('[NuevoClienteModal] Lista negra:', listaNegraError)
+          showNotification(
+            'warning',
+            'Los datos del cliente se guardaron, pero la lista negra no se actualizó. Vuelve a intentarlo.',
+            'Lista negra',
+          )
+        }
       }
 
       /*
@@ -702,28 +746,69 @@ export default function NuevoClienteModal({
               </div>
 
               {esEdicion && (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between">
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-700">Lista Negra</p>
-                    <p className="text-xs text-slate-500">
-                      Activa o desactiva la restricción para este cliente
-                    </p>
-                  </div>
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  {/*
+                   * Toda la fila es el control: con el dedo es más fácil
+                   * apuntar a «Lista Negra + descripción» que al interruptor
+                   * de 24px que había antes. `role="switch"` lo anuncia como
+                   * lo que es, no como un botón cualquiera.
+                   */}
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={formulario.enListaNegra}
                     onClick={() =>
                       setFormulario((prev) => ({ ...prev, enListaNegra: !prev.enListaNegra }))
                     }
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${
-                      formulario.enListaNegra ? 'bg-rose-500' : 'bg-slate-300'
-                    }`}
+                    className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
                   >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-slate-700">Lista Negra</span>
+                      <span className="block text-xs font-medium text-slate-500">
+                        {formulario.enListaNegra
+                          ? 'Activa: no se le pueden crear ni aprobar créditos'
+                          : 'Activa o desactiva la restricción para este cliente'}
+                      </span>
+                    </span>
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        formulario.enListaNegra ? 'translate-x-6' : 'translate-x-1'
+                      aria-hidden="true"
+                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                        formulario.enListaNegra ? 'bg-rose-500' : 'bg-slate-300'
                       }`}
-                    />
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
+                          formulario.enListaNegra ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </span>
                   </button>
+
+                  {/* El motivo solo se pide al activar: es lo que queda
+                      citado en el historial y en la auditoría. */}
+                  {formulario.enListaNegra && !cliente?.enListaNegra && (
+                    <div className="mt-3">
+                      <label
+                        htmlFor="motivo-lista-negra"
+                        className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500"
+                      >
+                        Motivo de la restricción
+                      </label>
+                      <textarea
+                        id="motivo-lista-negra"
+                        value={razonListaNegra}
+                        onChange={(e) => setRazonListaNegra(e.target.value)}
+                        rows={2}
+                        minLength={10}
+                        maxLength={500}
+                        placeholder="Ej: cliente reportado como moroso reincidente por otra entidad"
+                        className={CLASE_CAMPO}
+                      />
+                      <p className="mt-1 text-xs font-medium text-slate-400">
+                        Mínimo 10 caracteres. Queda registrado quién lo agregó y cuándo.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
