@@ -11,7 +11,6 @@ import type { OfflineRuta } from '@/lib/offline/offlineDb'
 import { useState, ChangeEvent, FormEvent, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { usePageFocusRefresh } from '@/hooks/usePageFocusRefresh'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   MapPin,

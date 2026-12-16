@@ -1282,7 +1282,7 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
              * un rol con muchos módulos (super admin) o con un módulo poco
              * frecuente no llega a él desde aquí abajo. Este botón abre el
              * mismo cajón lateral del botón hamburguesa, así que siempre hay
-             * una salida a TODO el menú sin importar el rol.
+             * una salida a cualquier módulo sin importar el rol.
              */}
             <button
               type="button"
