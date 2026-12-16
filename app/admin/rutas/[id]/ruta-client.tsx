@@ -1,6 +1,7 @@
 'use client'
 
 import Tooltip from '@/components/ui/Tooltip'
+import BotonVistaRuta from '@/components/rutas/BotonVistaRuta'
 import { datosParaRegistro, estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import { Skeleton, SkeletonTablero } from '@/components/ui/Skeleton'
@@ -1328,54 +1329,33 @@ const RutaClientLoaded = ({
           {/* Botones de Acción y Navegación (Estilo Cobrador) */}
 
           <div className="mt-4 border-t border-slate-100 pt-4 flex flex-wrap items-center gap-2 overflow-x-auto pb-1">
-            <button
-              aria-label="Ver ruta actual"
+            <BotonVistaRuta
+              activo={vistaRuta === 'ACTUAL'}
               onClick={() => {
                 setVistaRuta('ACTUAL')
               }}
-
-              className={`px-4 py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
-                vistaRuta === 'ACTUAL'
-                  ? 'bg-primary text-white border-primary'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
+              icono={<MapPin className="h-4 w-4" />}
             >
-              <MapPin className="h-4 w-4" />
+              Ver Ruta Actual
+            </BotonVistaRuta>
 
-              <span>Ver Ruta Actual</span>
-            </button>
-
-            <button
-              aria-label="Historial"
+            <BotonVistaRuta
+              activo={vistaRuta === 'HISTORIAL'}
               onClick={() => setVistaRuta('HISTORIAL')}
-
-              className={`px-4 py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
-                vistaRuta === 'HISTORIAL'
-                  ? 'bg-primary text-white border-primary'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
+              icono={<History className="h-4 w-4" />}
             >
-              <History className="h-4 w-4" />
+              Historial
+            </BotonVistaRuta>
 
-              <span>Historial</span>
-            </button>
-
-            <button
-              aria-label="Mis clientes"
+            <BotonVistaRuta
+              activo={vistaRuta === 'MIS_CLIENTES'}
               onClick={() => {
                 setVistaRuta('MIS_CLIENTES')
               }}
-
-              className={`px-4 py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
-                vistaRuta === 'MIS_CLIENTES'
-                  ? 'bg-primary text-white border-primary'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
+              icono={<User className="h-4 w-4" />}
             >
-              <User className="h-4 w-4" />
-
-              <span>Mis clientes</span>
-            </button>
+              Mis clientes
+            </BotonVistaRuta>
 
             {!esDiaNoLaboral && !rutaCompletada && vistaRuta === 'ACTUAL' && (
               <button
