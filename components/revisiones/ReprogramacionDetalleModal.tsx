@@ -26,8 +26,10 @@ import { formatCurrency } from '@/lib/utils'
 import { aprobacionesService, type ApprovalContext } from '@/services/aprobaciones-service'
 import { Skeleton, SkeletonTexto } from '@/components/ui/Skeleton'
 import Tooltip from '@/components/ui/Tooltip'
-import { useModalDialog } from '@/hooks/use-modal-dialog'
+import { useModalDialog } from '@/hooks/use-modal-dialog'
+
 import { BARRA_DE_ARRASTRE, FONDO_HOJA_MODAL } from '@/lib/ui/hoja-modal'
+import { humanizeEnumLabel } from '@/lib/display-labels'
 
 export interface ReprogramacionData {
   id: string
@@ -142,10 +144,7 @@ function humanizeToken(value: string | null | undefined, fallback = '—') {
   const raw = String(value || '').trim()
   if (!raw) return fallback
 
-  return raw
-    .toLowerCase()
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase())
+  return humanizeEnumLabel(raw) || fallback
 }
 
 function formatTipoCredito(value: string | null | undefined) {
@@ -488,7 +487,7 @@ export default function ReprogramacionDetalleModal({
       <div className="space-y-3">
         {context.referencias.map((referencia) => (
           <div key={referencia.tipo} className="rounded-2xl border border-slate-200 bg-white p-4">
-            <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">{referencia.tipo.replace(/_/g, ' ')}</p>
+            <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">{humanizeEnumLabel(referencia.tipo)}</p>
             <p className="text-sm font-black text-slate-900 mt-1">{referencia.nombre || '—'}</p>
             {referencia.telefono && (
               <p className="text-xs font-bold text-slate-500 mt-1 flex items-center gap-1">

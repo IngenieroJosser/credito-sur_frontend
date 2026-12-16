@@ -13,7 +13,7 @@ import Cifra from '@/components/ui/Cifra'
 import CampoFecha from '@/components/ui/CampoFecha'
 import { Modal } from '@/components/ui/Modal'
 import AyudaContextual from '@/components/ui/AyudaContextual'
-import { estadoVisitaClasses } from '@/lib/display-labels'
+import { estadoVisitaClasses, humanizeEnumLabel } from '@/lib/display-labels'
 import {
   describirArticuloDelCredito,
   tituloDelCredito,
@@ -251,7 +251,7 @@ function CeldaGestionRuta({ cuota }: Readonly<{ cuota: CuotaUI }>) {
         "w-fit px-2 py-0.5 rounded-full text-[10px] font-black tracking-wide uppercase border",
         estadoVisitaClasses(estadoVisita)
       )}>
-        {estadoVisita.replace(/_/g, ' ')}
+        {humanizeEnumLabel(estadoVisita)}
       </span>
       {estadoVisita === 'ausente' && cuota.notasVisita ? (
         <span className="text-[10px] font-semibold text-slate-500 max-w-[160px] truncate">
@@ -404,7 +404,7 @@ function ResumenVisitaCuota({ cuota }: Readonly<{ cuota: CuotaUI }>) {
         "text-[10px] font-black uppercase tracking-wide",
         esAusente ? 'text-rose-700' : 'text-slate-600'
       )}>
-        Gestión ruta: {String(cuota.estadoVisita).replace(/_/g, ' ').toLowerCase()}
+        Gestión ruta: {humanizeEnumLabel(cuota.estadoVisita)}
       </p>
       {cuota.notasVisita ? (
         <p className="mt-0.5 text-[11px] font-semibold text-slate-600">
@@ -1154,7 +1154,7 @@ function EncabezadoCliente({ prestamo, isArticle, articuloDelCredito, estadoPres
               </div>
            </div>
            <span className={cn("px-4 py-1.5 rounded-full text-xs font-black tracking-widest uppercase border", getEstadoColor(estadoPrestamoUI))}>
-              {estadoPrestamoUI === 'PENDIENTE_APROBACION' ? 'Pendiente de Aprobación' : (String(estadoPrestamoUI || '')).replace(/_/g, ' ')}
+              {estadoPrestamoUI === 'PENDIENTE_APROBACION' ? 'Pendiente de Aprobación' : humanizeEnumLabel(estadoPrestamoUI)}
            </span>
         </div>
 

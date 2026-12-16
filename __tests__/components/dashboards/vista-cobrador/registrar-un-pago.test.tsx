@@ -222,6 +222,6 @@ describe('VistaCobrador: registrar un pago', () => {
     await waitFor(() => expect(screen.getByText('Error')).toBeInTheDocument())
     expect(screen.getByText('sin conexión')).toBeInTheDocument()
     // El pago no se dio por hecho: la fila sigue pendiente y sin recaudo.
-    expect(screen.getByText('pendiente')).toBeInTheDocument()
+    expect(screen.getByText('Pendiente')).toBeInTheDocument()
   })
 })

@@ -19,6 +19,7 @@ import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
 import { Selector } from '@/components/ui/Selector'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import { formatRoleLabel, humanizeEnumLabel } from '@/lib/display-labels'
 
 // Aqui habia dos copias de las utilidades de dinero, con un comentario que
 // decia «sin importar las del lib para evitar circularidades». No habia
@@ -40,7 +41,7 @@ function formatFechaEventoDeuda(fecha: string): string {
 }
 
 function getTipoEventoLabel(tipoReferencia: string): string {
-  return String(tipoReferencia || '').replace(/_/g, ' ')
+  return humanizeEnumLabel(tipoReferencia)
 }
 
 // ─── Modal de Abono ─────────────────────────────────────────────────────────
@@ -217,7 +218,7 @@ function DetalleDeudaModal({ cobrador, onClose }: DetalleDeudaModalProps) {
           <div className="min-w-0">
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Detalle de deuda</p>
             <h3 className="text-base sm:text-lg font-black text-slate-900 mt-0.5 truncate">{cobrador.nombreCobrador}</h3>
-            <p className="text-xs font-bold text-slate-500 mt-1">{cobrador.rol.replace('_', ' ')} · {cobrador.totalEventos} evento(s)</p>
+            <p className="text-xs font-bold text-slate-500 mt-1">{formatRoleLabel(cobrador.rol)} · {cobrador.totalEventos} evento(s)</p>
           </div>
           <Tooltip texto="Cerrar">
             <button onClick={onClose} className="shrink-0 p-2 hover:bg-slate-100 rounded-full transition-colors shrink-0"
@@ -456,7 +457,18 @@ export default function DeudorasCobradorCard() {
             aria-expanded={expanded}
             className="flex flex-1 items-center gap-3 text-left min-w-0"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-rose-50 text-rose-600 border border-rose-100 shrink-0">
+            {/*
+              * El icono cambia con el estado: rosa cuando hay deudas que
+              * saldar, esmeralda cuando el equipo esta al dia. Antes era
+              * siempre rosa -un escudo de alerta- y sin deudas la tarjeta
+              * parecia reportar un problema que no existia.
+              */}
+            <div className={cn(
+              "flex h-9 w-9 items-center justify-center rounded-full border shrink-0",
+              !loading && deudoresActivos.length === 0
+                ? "bg-emerald-50 text-emerald-600 border-emerald-100"
+                : "bg-rose-50 text-rose-600 border-rose-100",
+            )}>
               <ShieldAlert className="h-4 w-4" />
             </div>
             <div className="text-left">
@@ -467,8 +479,8 @@ export default function DeudorasCobradorCard() {
                 {loading
                   ? 'Calculando...'
                   : deudoresActivos.length === 0
-                  ? 'Sin deudas pendientes'
-                  : `${deudoresActivos.length} colaborador(es) · Total: ${formatCurrency(totalGlobal)}`}
+                  ? 'Todos los cobradores están al día'
+                  : `${deudoresActivos.length} colaborador(es) deben · Total: ${formatCurrency(totalGlobal)}`}
               </p>
             </div>
           </button>
@@ -550,7 +562,7 @@ export default function DeudorasCobradorCard() {
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-black text-slate-900 truncate">{d.nombreCobrador}</p>
                             <p className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">
-                              {d.rol.replace('_', ' ')} · {d.totalEventos} evento(s)
+                              {formatRoleLabel(d.rol)} · {d.totalEventos} evento(s)
                             </p>
                           </div>
                         </div>

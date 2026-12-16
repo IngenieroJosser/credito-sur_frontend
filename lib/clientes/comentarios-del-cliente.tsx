@@ -2,6 +2,7 @@
 
 import { DollarSign } from 'lucide-react';
 import { formatFechaBogota } from '@/lib/format-date';
+import { humanizeEnumLabel } from '@/lib/display-labels';
 import { prestamosService } from '@/services/prestamos-service';
 import type {
   Cliente as ClienteBackend,
@@ -10,11 +11,15 @@ import type {
 } from '@/services/clientes-service';
 import type { Comentario, Pago } from '@/components/cliente/DetalleCliente';
 
-/** "Nevera duplex · ACTIVO": con lo que se reconoce el credito en Comentarios. */
+/** Grupo de Comentarios para lo que no pertenece a un credito concreto. */
+const ETIQUETA_GENERAL_CLIENTE = 'General del cliente'
+
+/** "Nevera duplex · En mora": con lo que se reconoce el credito en Comentarios. */
 export const etiquetaPrestamoDe = (p: PrestamoDeCliente): string => {
   const producto = p.producto?.nombre?.trim()
     || (p.tipoPrestamo === 'ARTICULO' ? 'Artículo' : 'Préstamo')
-  const estado = String(p.estado ?? '').trim()
+  // El estado llega como enum («EN_MORA»): se muestra en español, nunca crudo.
+  const estado = humanizeEnumLabel(p.estado)
   return estado ? `${producto} · ${estado}` : producto
 }
 
@@ -121,8 +126,52 @@ export function construirComentarios(data: ClienteBackend): Comentario[] {
       tipo: 'visita',
       avatarColor: 'bg-blue-600',
       prestamoId: v.prestamoId,
-      prestamoEtiqueta: p ? etiquetaPrestamoDe(p) : 'Cliente',
-      elemento: `Visita ${v.fechaVisita} · ${String(v.estadoVisita ?? '').replace(/_/g, ' ')}`,
+      prestamoEtiqueta: p ? etiquetaPrestamoDe(p) : ETIQUETA_GENERAL_CLIENTE,
+      elemento: `Visita ${v.fechaVisita} · ${humanizeEnumLabel(v.estadoVisita)}`,
+    })
+  }
+  /*
+   * Pagos que no se pudieron atar a un credito de la lista (prestamoId vacio
+   * o el credito ya no esta entre los del cliente): antes se perdian en
+   * silencio. Se muestran en el grupo general del cliente.
+   */
+  const conNota = new Set(
+    items.filter((c) => c.id.startsWith('pago-nota-')).map((c) => c.id.slice('pago-nota-'.length)),
+  )
+  for (const pg of data.pagos ?? []) {
+    if (conNota.has(pg.id) || !pg.notas?.trim()) continue
+    const p = prestamos.find((x) => x.id === pg.prestamoId)
+    items.push({
+      id: `pago-nota-${pg.id}`,
+      fecha: formatFechaHora(pg.fechaPago),
+      autor: `Pago ${pg.numeroPago}`,
+      rolAutor: 'Pago registrado',
+      contenido: pg.notas.trim(),
+      tipo: 'observacion',
+      avatarColor: 'bg-emerald-600',
+      prestamoId: p?.id ?? null,
+      prestamoEtiqueta: p ? etiquetaPrestamoDe(p) : ETIQUETA_GENERAL_CLIENTE,
+      elemento: `Pago ${pg.numeroPago}`,
+      pagoId: pg.id,
+    })
+  }
+  /*
+   * Situaciones del cliente que no pertenecen a un credito concreto: la
+   * restriccion de credito (lista negra) es la principal. Se muestra como
+   * estado actual, no como historial.
+   */
+  if (data.enListaNegra) {
+    items.push({
+      id: 'situacion-lista-negra',
+      fecha: data.fechaListaNegra ?? data.actualizadoEn ?? '',
+      autor: 'Sistema',
+      rolAutor: 'Estado del cliente',
+      contenido: `Cliente en lista negra${data.razonListaNegra ? `: ${data.razonListaNegra}` : '.'}`,
+      tipo: 'incidencia',
+      avatarColor: 'bg-rose-600',
+      prestamoId: null,
+      prestamoEtiqueta: ETIQUETA_GENERAL_CLIENTE,
+      elemento: 'Restricción de crédito',
     })
   }
   const ts = (f: string) => {

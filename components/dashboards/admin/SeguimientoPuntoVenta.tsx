@@ -39,6 +39,7 @@ import { CampoFecha } from '@/components/ui/CampoFecha'
 import Tooltip from '@/components/ui/Tooltip'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import Cifra from '@/components/ui/Cifra'
+import { humanizeEnumLabel } from '@/lib/display-labels'
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
@@ -142,7 +143,7 @@ const estadoCfg = (estado: string) => {
       }
     default:
       return {
-        label: (estado || 'Desconocido').replace(/_/g, ' '),
+        label: humanizeEnumLabel(estado || 'DESCONOCIDO'),
         bg: 'bg-slate-50',
         text: 'text-slate-500',
         border: 'border-slate-200',

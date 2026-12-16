@@ -9,6 +9,7 @@ import {
   puntoDeRiesgoSegunValor,
   riesgoClienteBadgeClasses,
   riesgoClienteLabel,
+  humanizeEnumLabel,
 } from '@/lib/display-labels'
 import Paginador from '@/components/ui/Paginador'
 import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
@@ -244,7 +245,7 @@ function ListadoCreditosArticulos() {
       case 'EN_MORA': return 'En Mora'
       case 'PAGADO': return 'Pagado'
       case 'INCUMPLIDO': return 'Incumplido'
-      default: return (estado || 'Sin estado').replace(/_/g, ' ')
+      default: return humanizeEnumLabel(estado || 'SIN_ESTADO')
     }
   }
 

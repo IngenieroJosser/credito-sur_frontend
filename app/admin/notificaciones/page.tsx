@@ -38,6 +38,7 @@ import { CapaAccion } from '@/components/ui/PantallaCarga'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Selector } from '@/components/ui/Selector'
 import Tooltip from '@/components/ui/Tooltip'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
 
 // MOCKS ELIMINADOS - La aplicación solo funciona con datos reales del backend
@@ -854,11 +855,16 @@ export default function NotificacionesPage() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1">
+                      {/*
+                        * Escritorio: acciones a la vista. Movil: las mismas
+                        * acciones dentro del menu de tres puntos para no llenar
+                        * la fila de botones pequenos.
+                        */}
+                      <div className="hidden sm:flex items-center gap-1">
                         <Tooltip texto="Ver detalles">
                           <button aria-label="Ver detalle"
                             onClick={() => handleOpenDetail(notif)}
-                            className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"
+                            className="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"
                           >
                             <Eye className="h-4 w-4" />
                           </button>
@@ -876,12 +882,40 @@ export default function NotificacionesPage() {
                                  console.error('Error marcando notificación:', error)
                                }
                              }}
-                             className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"
+                             className="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"
                              title="Marcar como leída"
                            >
                              <CheckCircle2 className="h-4 w-4" />
                            </BotonAccion>
                          )}
+                      </div>
+                      <div className="sm:hidden">
+                        <MenuAcciones
+                          etiqueta={`Acciones de la notificación ${notif.titulo}`}
+                          acciones={[
+                            {
+                              etiqueta: 'Ver detalles',
+                              icono: <Eye className="h-4 w-4" />,
+                              onClick: () => handleOpenDetail(notif),
+                            },
+                            ...(!notif.leida
+                              ? [{
+                                  etiqueta: 'Marcar como leída',
+                                  icono: <CheckCircle2 className="h-4 w-4" />,
+                                  onClick: async () => {
+                                    try {
+                                      await notificacionesService.marcarComoLeida(notif.id)
+                                      setNotificacionesState((prev) =>
+                                        prev.map((n) => (n.id === notif.id ? { ...n, leida: true } : n))
+                                      )
+                                    } catch (error) {
+                                      console.error('Error marcando notificación:', error)
+                                    }
+                                  },
+                                }]
+                              : []),
+                          ]}
+                        />
                       </div>
                     </div>
                   </div>

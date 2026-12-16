@@ -18,6 +18,8 @@ import { SkeletonTabla } from '@/components/ui/Skeleton'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { Modal } from '@/components/ui/Modal'
 import CambiosCliente from '@/components/auditoria/CambiosCliente'
+import CambiosGenerales from '@/components/auditoria/CambiosGenerales'
+import { formatRoleLabel, humanizeEnumLabel } from '@/lib/display-labels'
 import Tooltip from '@/components/ui/Tooltip'
 
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
@@ -117,10 +119,14 @@ const AuditoriaSistemaPage = () => {
         usuario: r.usuario
           ? `${r.usuario.nombres} ${r.usuario.apellidos}`
           : r.usuarioId || 'Sistema',
-        rol: r.rolUsuario || r.usuario?.rol || (r.usuarioId ? 'DESCONOCIDO' : 'SISTEMA'),
-        frase: r.frase || r.accion.replace(/_/g, ' '),
+        // El rol se muestra con su nombre en español («Super Administrador»),
+        // nunca el enum crudo con guiones bajos.
+        rol: formatRoleLabel(r.rolUsuario || r.usuario?.rol || (r.usuarioId ? 'DESCONOCIDO' : 'SISTEMA')),
+        frase: r.frase || humanizeEnumLabel(r.accion),
         accion: r.accion,
-        modulo: r.entidad,
+        // La entidad llega como enum o texto suelto («PRESTAMO», 'Prestamo'):
+        // se muestra en español, nunca en mayusculas.
+        modulo: humanizeEnumLabel(r.entidad) || r.entidad,
         // El nombre de la entidad ("Crédito P-0012 — Juan Pérez") antes que
         // el UUID; el endpoint sigue teniendo prioridad porque describe la
         // operación real invocada.
@@ -625,7 +631,7 @@ const AuditoriaSistemaPage = () => {
                     {selectedLog.modulo} <span className="text-slate-300">/</span>{' '}
                     {selectedLog.frase}
                   </p>
-                  <p className="text-xs text-slate-400 font-mono">{selectedLog.accion}</p>
+                  <p className="text-xs text-slate-400 font-medium">{humanizeEnumLabel(selectedLog.accion)}</p>
                 </div>
               </div>
 
@@ -647,11 +653,30 @@ const AuditoriaSistemaPage = () => {
               {selectedLog.accion === 'ACTUALIZAR_CLIENTE' ? (
                 <CambiosCliente registro={selectedLog.registro} />
               ) : (
-                <>
+                <CambiosGenerales registro={selectedLog.registro} />
+              )}
+
+              {/*
+                * El JSON crudo sigue disponible, pero como opcion técnica:
+                * el usuario normal lee los cambios en la vista amigable de
+                * arriba; el detalle completo queda a un clic para soporte.
+                */}
+              {[
+                selectedLog.registro.valoresAnteriores,
+                selectedLog.registro.valoresNuevos,
+                selectedLog.registro.cambios,
+              ].some((v) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0) && (
+              <details className="group rounded-xl border border-slate-200 bg-slate-50/60">
+                <summary className="cursor-pointer select-none px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between hover:text-slate-700 transition-colors">
+                  Ver datos técnicos (JSON)
+                  <span className="text-slate-400 group-open:rotate-180 transition-transform" aria-hidden>▾</span>
+                </summary>
+                <div className="px-4 pb-4 space-y-4">
                   {renderJsonAuditoria('Valores anteriores', selectedLog.registro.valoresAnteriores)}
                   {renderJsonAuditoria('Valores nuevos', selectedLog.registro.valoresNuevos)}
                   {renderJsonAuditoria('Cambios', selectedLog.registro.cambios)}
-                </>
+                </div>
+              </details>
               )}
             </div>
         </Modal>
