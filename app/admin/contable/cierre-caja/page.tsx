@@ -293,21 +293,31 @@ export default function CierreCajaPage() {
   }, [showHistorialModal, filtroTipo, soloRutas, estadoFiltro, fechaInicio, fechaFin])
 
   const saldoSistema = useMemo(() => {
-    // `Caja` ya declara los cuatro alias del saldo: el `any` no hacia falta.
-    const caja = selectedRutaCaja
-    // Sin `cajaSaldo`: ese nombre es de otra respuesta (contabilidad-service.ts:81),
-    // no de `Caja`. Era un eslabon que no podia resolver nunca.
-    const rawSaldo =
-      arqueoPreview?.saldoEsperado ?? caja?.saldo ?? caja?.saldoActual ?? caja?.saldoCaja
-    return parseSaldoCaja(rawSaldo)
-  }, [selectedRutaCaja, arqueoPreview])
+    /*
+     * Solo `arqueoPreview.saldoEsperado`: es el saldo en libros que usa el
+     * backend para el faltante/sobrante. `caja.saldo` es OTRO dato (saldo
+     * actual de la caja) y mostrarlo mientras llega el preview hacia que el
+     * "Saldo Esperado" y la diferencia cambiaran solos — el mismo bug de
+     * métricas mezcladas que el de clientes operativos en la ruta.
+     * Mientras no llega: null → la vista pinta «…».
+     */
+    const rawSaldo = arqueoPreview?.saldoEsperado
+    return rawSaldo == null ? null : parseSaldoCaja(rawSaldo)
+  }, [arqueoPreview])
 
   const real = form.efectivoContado ? parseCOPInputToNumber(form.efectivoContado) : 0
-  const diferencia = form.efectivoContado
+  /*
+   * `ingresosHoyCalc`/`egresosHoyCalc` son el efectivo físico de la caja
+   * principal (ledger del día). `resumen.ingresosHoy`/`egresosHoy` son OTRAS
+   * métricas (ingreso de cartera devengado / egresos operativos): pintar la
+   * segunda bajo la etiqueta "Efectivo recibido/retirado hoy" mostraba un
+   * número que cambiaba solo al llegar el cálculo. Mientras es null → «…».
+   */
+  const ingresosHoy = ingresosHoyCalc
+  const egresosHoy = egresosHoyCalc
+  const diferencia = form.efectivoContado && saldoSistema != null
     ? parseCOPInputToNumber(form.efectivoContado) - saldoSistema
-    : 0
-  const ingresosHoy = useMemo(() => ingresosHoyCalc ?? (resumen ? resumen.ingresosHoy : 0), [ingresosHoyCalc, resumen])
-  const egresosHoy = useMemo(() => egresosHoyCalc ?? (resumen ? resumen.egresosHoy : 0), [egresosHoyCalc, resumen])
+    : null
 
   const formatTipoDiferencia = (tipo?: string | null) => {
     switch (tipo) {
@@ -916,7 +926,10 @@ export default function CierreCajaPage() {
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-emerald-600 uppercase mb-1">Efectivo recibido hoy</div>
-                  <div className="flex items-baseline gap-0.5 font-bold text-slate-900"><span>+</span><Cifra valor={Math.abs(Number(ingresosHoy || 0))} tamano="grande" as="span" className="font-bold text-slate-900" /></div>
+                  <div className="flex items-baseline gap-0.5 font-bold text-slate-900">
+                    <span>+</span>
+                    {ingresosHoy == null ? '…' : <Cifra valor={Math.abs(Number(ingresosHoy))} tamano="grande" as="span" className="font-bold text-slate-900" />}
+                  </div>
                 </div>
               </div>
               <div className="bg-rose-50 p-5 rounded-3xl border border-rose-100 shadow-sm flex items-center gap-4">
@@ -926,7 +939,7 @@ export default function CierreCajaPage() {
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-rose-600 uppercase mb-1">Efectivo retirado hoy</div>
                   <div className="text-xl font-bold text-slate-900 truncate">
-                    <MoneyAmount value={egresosHoy} meaning="expense" amountClassName="text-xl font-bold text-slate-900" />
+                    {egresosHoy == null ? '…' : <MoneyAmount value={egresosHoy} meaning="expense" amountClassName="text-xl font-bold text-slate-900" />}
                   </div>
                 </div>
               </div>
@@ -1043,7 +1056,7 @@ export default function CierreCajaPage() {
                         aria-busy={cargandoPreview}
                         className={`text-lg font-bold text-slate-900 bg-slate-50 p-3 rounded-xl border border-slate-200 ${cargandoPreview ? 'animate-pulse' : ''}`}
                       >
-                        {formatCurrency(saldoSistema)}
+                        {saldoSistema == null ? '…' : formatCurrency(saldoSistema)}
                       </div>
                       {cargandoPreview ? (
                         <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-slate-500">
@@ -1076,7 +1089,7 @@ export default function CierreCajaPage() {
                       </p>
                     </div>
 
-                    {form.efectivoContado && (
+                    {diferencia != null && (
                       <div className={cn(
                         "p-4 rounded-xl border flex items-start gap-3 transition-all",
                         diferencia === 0 
@@ -1124,7 +1137,7 @@ export default function CierreCajaPage() {
                   </button>
                   <button
                     onClick={() => setStep(2)}
-                    disabled={loading || !selectedRutaCaja || !form.efectivoContado || Boolean(arqueoPreview?.arqueoExistente)}
+                    disabled={loading || cargandoPreview || !selectedRutaCaja || !form.efectivoContado || !arqueoPreview || Boolean(arqueoPreview?.arqueoExistente)}
                     className="inline-flex items-center gap-2 rounded-2xl bg-accion px-6 py-3 text-sm font-bold text-white hover:bg-accion-fuerte transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-blue-200"
                   >
                     {arqueoPreview?.arqueoExistente ? 'Arqueo ya realizado' : loading ? 'Procesando...' : 'Continuar a Confirmación'}
@@ -1167,7 +1180,7 @@ export default function CierreCajaPage() {
                 </div>
                 <div className="flex justify-between items-center py-3 border-b border-slate-100">
                   <span className="text-slate-500 font-medium text-sm">Saldo Esperado</span>
-                  <span className="font-bold text-slate-900">{formatCurrency(Math.abs(Number(saldoSistema || 0)))}</span>
+                  <span className="font-bold text-slate-900">{saldoSistema == null ? '…' : formatCurrency(Math.abs(Number(saldoSistema)))}</span>
                 </div>
                 <div className="flex justify-between items-center py-3 border-b border-slate-100">
                   <span className="text-slate-500 font-medium text-sm">Efectivo Contado</span>
@@ -1177,13 +1190,15 @@ export default function CierreCajaPage() {
                   <span className="text-slate-500 font-medium text-sm">Diferencia</span>
                   <span className={cn(
                     "font-bold px-3 py-1 rounded-lg",
-                    diferencia === 0 
-                      ? "bg-emerald-100 text-emerald-700" 
-                      : diferencia > 0 
-                        ? "bg-blue-100 text-blue-700" 
-                        : "bg-rose-100 text-rose-700"
+                    diferencia == null
+                      ? "bg-slate-100 text-slate-500"
+                      : diferencia === 0
+                        ? "bg-emerald-100 text-emerald-700"
+                        : diferencia > 0
+                          ? "bg-blue-100 text-blue-700"
+                          : "bg-rose-100 text-rose-700"
                   )}>
-                    <MoneyAmount value={diferencia} amountClassName="font-bold" />
+                    {diferencia == null ? '…' : <MoneyAmount value={diferencia} amountClassName="font-bold" />}
                   </span>
                 </div>
                 
