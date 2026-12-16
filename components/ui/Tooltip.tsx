@@ -181,7 +181,11 @@ export default function Tooltip({
           'aria-describedby': visible ? id : undefined,
           onMouseEnter: (evento: React.MouseEvent<HTMLElement>) => {
             propio<React.MouseEvent>('onMouseEnter')?.(evento)
-            mostrar(evento.currentTarget)
+            // En táctil el navegador sintetiza mouseenter al tocar: sin este
+            // freno, un simple tap abría la hoja de ayuda ENCIMA del modal
+            // que el mismo toque acababa de abrir. En dedo solo cuenta el
+            // toque largo de `onTouchStart`.
+            if (!punteroGrueso) mostrar(evento.currentTarget)
           },
           onMouseLeave: (evento: React.MouseEvent) => {
             propio<React.MouseEvent>('onMouseLeave')?.(evento)
@@ -189,7 +193,10 @@ export default function Tooltip({
           },
           onFocus: (evento: React.FocusEvent<HTMLElement>) => {
             propio<React.FocusEvent>('onFocus')?.(evento)
-            mostrar(evento.currentTarget)
+            // En táctil el foco llega con el toque, no con el teclado: si la
+            // ayuda se abriera aquí, un simple tap mostraría la hoja encima
+            // del modal que el mismo toque acaba de abrir.
+            if (!punteroGrueso) mostrar(evento.currentTarget)
           },
           onBlur: (evento: React.FocusEvent) => {
             propio<React.FocusEvent>('onBlur')?.(evento)

@@ -141,6 +141,8 @@ export interface Comentario {
   pagoId?: string;
 }
 
+const COMENTARIOS_VISIBLES_POR_GRUPO = 4
+
 function textoCuotasVencidasPendientes(total: number | null): string {
   if (total === null) return 'Vencimientos no disponibles'
   if (total === 1) return '1 cuota vencida pendiente'
@@ -194,6 +196,9 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
   const [pagoADetalle, setPagoADetalle] = useState<Pago | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [isZoomed, setIsZoomed] = useState(false);
+  // Grupos de comentarios desplegados: un crédito con decenas de notas no
+  // debe estirar la pestaña; se ven las primeras y el resto bajo demanda.
+  const [gruposComentariosAbiertos, setGruposComentariosAbiertos] = useState<Set<string>>(new Set());
 
   const fotosArr = cliente.fotos ?? [];
 
@@ -732,13 +737,13 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                     key={prestamo.id}
                     className="group p-6 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-md transition-all duration-300 bg-white/50"
                   >
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-start gap-4">
-                        <div className="p-3 rounded-xl bg-slate-100 text-slate-600 border border-slate-200">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="flex items-start gap-4 min-w-0">
+                        <div className="p-3 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
                           {prestamo.icono}
                         </div>
-                        <div>
-                          <div className="flex items-center gap-3 mb-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2">
                             <h3 className="font-bold text-slate-900">
                               {prestamo.producto}
                             </h3>
@@ -748,7 +753,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                               {(prestamo.estado || "ACTIVO").replace("_", " ")}
                             </span>
                           </div>
-                          <div className="flex items-center gap-4 text-sm text-slate-500 mb-4 font-medium">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500 mb-4 font-medium">
                             <span className="flex items-center gap-1">
                               <Calendar className="w-3.5 h-3.5" />
                               {formatFecha(prestamo.fechaInicio)} -{" "}
@@ -785,7 +790,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex gap-6 text-sm">
+                          <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm">
                             <div>
                               <p className="text-slate-400 text-xs font-bold uppercase tracking-wider">
                                 Cuotas Pagadas
@@ -817,7 +822,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                         </div>
                       </div>
 
-                      <div className="text-right">
+                      <div className="sm:text-right shrink-0">
                         <Cifra
                           valor={prestamo.montoTotal}
                           tamano="grande"
@@ -828,7 +833,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                         </p>
                         <button
                           onClick={() => setIdPrestamoAVer(prestamo.id)}
-                          className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all text-sm font-bold shadow-sm"
+                          className="px-4 py-2 min-h-[44px] bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all text-sm font-bold shadow-sm"
                         >
                           Ver Detalles
                         </button>
@@ -854,19 +859,23 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-3">
+              {/*
+                Mismo alto acotado que la lista de préstamos: con muchos
+                pagos la pestaña estiraba el modal hasta hacerlo inusable.
+              */}
+              <div className="max-h-[32rem] space-y-3 overflow-y-auto pr-1">
                 {pagos.map((pago) => (
                   <div
                     key={pago.id}
                     className="group p-5 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-sm transition-all duration-200 bg-white/50"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-4">
-                        <div className="p-3 rounded-xl bg-slate-100 text-slate-600 border border-slate-200">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className="p-3 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
                           {pago.icono}
                         </div>
-                        <div>
-                          <div className="flex items-center gap-3 mb-1">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                             <h3 className="font-bold text-slate-900">
                               Pago #{pago.id}
                             </h3>
@@ -882,7 +891,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                               {pago.estado.toUpperCase()}
                             </span>
                           </div>
-                          <div className="flex items-center gap-4 text-sm text-slate-500 font-medium">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500 font-medium">
                             <span>{formatFechaHoraBogota(pago.fecha)}</span>
                             <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs rounded-md font-bold border border-slate-200">
                               {String(pago.cuota).includes(',') ? 'Cuotas' : 'Cuota'} {pago.cuota}
@@ -897,8 +906,8 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-6">
-                        <div className="text-right">
+                      <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6 shrink-0">
+                        <div className="text-left sm:text-right">
                           <p className="text-xl font-bold text-slate-900">
                             {formatCurrency(pago.monto)}
                           </p>
@@ -908,7 +917,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                         </div>
                         <button aria-label="Abrir en una pestaña nueva"
                           onClick={() => setPagoADetalle(pago)}
-                          className="p-2 text-slate-400 hover:text-slate-900 transition-colors"
+                          className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-900 transition-colors"
                         >
                           <ExternalLink className="w-5 h-5" />
                         </button>
@@ -946,12 +955,26 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                   Sin comentarios ni notas registradas en los créditos del cliente.
                 </p>
               ) : (
-              <div className="space-y-8">
-                {agruparComentariosPorCredito(comentarios).map((grupo) => (
+              /*
+               * Alto acotado con scroll propio, igual que Préstamos y Pagos:
+               * con muchos créditos y notas la pestaña estiraba el modal sin
+               * fin. Cada grupo cita su crédito y muestra cuántas notas trae;
+               * las que pasan de COMENTARIOS_VISIBLES_POR_GRUPO se despliegan
+               * con "Ver más" en vez de apilarse todas.
+               */
+              <div className="max-h-[32rem] space-y-8 overflow-y-auto pr-1">
+                {agruparComentariosPorCredito(comentarios).map((grupo) => {
+                  const abierto = gruposComentariosAbiertos.has(grupo.id);
+                  const visibles = abierto ? grupo.items : grupo.items.slice(0, COMENTARIOS_VISIBLES_POR_GRUPO);
+                  const ocultos = grupo.items.length - visibles.length;
+                  return (
                   <section key={grupo.id}>
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                      <h3 className="text-sm font-black uppercase tracking-widest text-slate-500">
+                      <h3 className="text-sm font-black uppercase tracking-widest text-slate-500 flex items-center gap-2">
                         {grupo.etiqueta}
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold normal-case tracking-normal">
+                          {grupo.items.length} {grupo.items.length === 1 ? 'nota' : 'notas'}
+                        </span>
                       </h3>
                       {grupo.prestamoId && (
                         <button type="button"
@@ -962,7 +985,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                       )}
                     </div>
                     <div className="space-y-6">
-                {grupo.items.map((comentario) => (
+                {visibles.map((comentario) => (
                   <div key={comentario.id} className="flex gap-4">
                     <div
                       className={`w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center text-white text-sm font-bold shadow-md ${comentario.avatarColor}`}
@@ -1025,8 +1048,27 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                   </div>
                 ))}
                     </div>
+                    {ocultos > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGruposComentariosAbiertos((prev) => {
+                            const next = new Set(prev)
+                            if (abierto) next.delete(grupo.id)
+                            else next.add(grupo.id)
+                            return next
+                          })
+                        }
+                        className="mt-3 text-xs font-bold text-blue-700 hover:text-blue-900 hover:underline"
+                      >
+                        {abierto
+                          ? 'Ver menos'
+                          : `Ver ${ocultos} ${ocultos === 1 ? 'nota más' : 'notas más'}`}
+                      </button>
+                    )}
                   </section>
-                ))}
+                  )
+                })}
               </div>
               )}
             </div>
