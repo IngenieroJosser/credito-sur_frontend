@@ -821,6 +821,8 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           <div className="min-w-0">
                             <FieldLabel htmlFor={`${titulo}-inicial`} ayuda="cuotaInicialDeArticulo">Cuota inicial (COP)</FieldLabel>
                             <input id={`${titulo}-inicial`} className={estiloCampo(nuevaInicial !== undefined)} inputMode="numeric" value={borrador.inicial}
+                              disabled={!admin}
+                              title={!admin ? 'Solo Admin y Super Administrador pueden corregir la cuota inicial.' : undefined}
                               onChange={(evento) => cambiar('inicial', importeEditado(evento.target.value))} />
                           </div>
                         ) : (
