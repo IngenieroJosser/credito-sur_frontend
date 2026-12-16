@@ -116,6 +116,7 @@ import { CampoFecha } from '@/components/ui/CampoFecha'
 import Tooltip from '@/components/ui/Tooltip'
 import CabeceraModal, { tonosModal } from '@/components/ui/CabeceraModal'
 import MenuAcciones from '@/components/ui/MenuAcciones'
+import Paginador from '@/components/ui/Paginador'
 
 // --- TIPOS DE DATOS ---
 // Definimos la estructura de nuestras "Cajas".
@@ -1021,6 +1022,23 @@ const ModuloContableContent = () => {
   })
 
   /*
+   * En el telefono la lista de movimientos se pagina: antes se pintaban
+   * todos los registros en tarjetas y la seccion se volvia interminable.
+   * El escritorio conserva la tabla completa.
+   */
+  const MOVIMIENTOS_POR_PAGINA_MOVIL = 10
+  const totalPaginasMovimientos = Math.max(1, Math.ceil(movimientosFiltrados.length / MOVIMIENTOS_POR_PAGINA_MOVIL))
+  const paginaMovimientos = Math.min(currentPageMovimientos + 1, totalPaginasMovimientos)
+  const movimientosMoviles = movimientosFiltrados.slice(
+    (paginaMovimientos - 1) * MOVIMIENTOS_POR_PAGINA_MOVIL,
+    paginaMovimientos * MOVIMIENTOS_POR_PAGINA_MOVIL,
+  )
+
+  useEffect(() => {
+    setCurrentPageMovimientos(0)
+  }, [busqueda, filtroTipo, filtroOrigen, filtroEstado, filtroRuta])
+
+  /*
    * Todo lo que la tabla de escritorio y las tarjetas del telefono muestran
    * de un movimiento se deriva aqui una sola vez: si cada vista repitiera el
    * calculo, la version movil se desincronizaria de la de escritorio.
@@ -1705,9 +1723,9 @@ const ModuloContableContent = () => {
               </table>
             </div>
 
-            {/* Tarjetas - móvil: cada movimiento es una tarjeta, sin scroll horizontal */}
-            <div className="md:hidden divide-y divide-slate-100 max-h-[520px] overflow-y-auto custom-scrollbar">
-              {movimientosFiltrados.map((m) => {
+            {/* Tarjetas - móvil: cada movimiento es una tarjeta, paginadas de a 10 */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {movimientosMoviles.map((m) => {
                 const d = datosMovimiento(m)
                 return (
                   <article key={m.id} className="p-4 space-y-3">
@@ -1806,6 +1824,16 @@ const ModuloContableContent = () => {
                 <p className="px-4 py-8 text-center text-sm font-medium text-slate-500">
                   No se encontraron movimientos registrados
                 </p>
+              )}
+              {movimientosFiltrados.length > 0 && (
+                <div className="px-4 py-3">
+                  <Paginador
+                    pagina={paginaMovimientos}
+                    totalPaginas={totalPaginasMovimientos}
+                    onCambiar={(p) => setCurrentPageMovimientos(p - 1)}
+                    resumen={`${movimientosFiltrados.length} movimientos`}
+                  />
+                </div>
               )}
             </div>
 
