@@ -11,7 +11,6 @@ import type { OfflineRuta } from '@/lib/offline/offlineDb'
 import { useState, ChangeEvent, FormEvent, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { usePageFocusRefresh } from '@/hooks/usePageFocusRefresh'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   MapPin,
@@ -74,6 +73,7 @@ import { estaPendienteDeActivacion } from '@/lib/rutas/pendiente-de-activacion'
 import { SkeletonTablero } from '@/components/ui/Skeleton'
 import { Selector } from '@/components/ui/Selector'
 import Tooltip from '@/components/ui/Tooltip'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 
@@ -1502,67 +1502,53 @@ export const RutasPageView = ({
 
                       <div className="flex items-center gap-2">
                         {/* Botones de acción (siempre visibles) */}
+                        {/*
+                         * Acciones en menú de tres puntos: en el teléfono
+                         * los botones sueltos de icono dependían del tooltip
+                         * (toque largo) para saber qué hacían, y uno usaba
+                         * `title` nativo que en móvil ni se lee bien.
+                         */}
                         <div className="flex items-center gap-1">
-                          {!readOnly && (
-                            <Tooltip texto="Editar">
-                              <button aria-label="Editar"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handleEditClick(ruta)
-                                }}
-                                className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all"
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </button>
-                            </Tooltip>
-                          )}
-                          {!readOnly && (
-                            <Tooltip texto={ruta.estado === 'ACTIVA' ? 'Inhabilitar ruta' : 'Habilitar ruta'}><button
-                              aria-label={ruta.estado === 'ACTIVA' ? 'Inhabilitar ruta' : 'Habilitar ruta'}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleToggleEstado(ruta.id)
-                              }}
-                              className={cn(
-                                'p-2 rounded-lg transition-all',
-                                ruta.estado === 'ACTIVA'
-                                  ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
-                                  : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50',
-                              )}
-                            >
-                              {ruta.estado === 'ACTIVA' ? (
-                                <Trash2 className="h-4 w-4" />
-                              ) : (
-                                <CheckCircle2 className="h-4 w-4" />
-                              )}
-                            </button></Tooltip>
-                          )}
-                          <Link
-                            href={`${rutasBasePath}/${ruta.id}`}
-                            className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
-                            title="Ver detalle"
+                          <button
+                            type="button"
                             onClick={(e) => {
-                              e.preventDefault()
                               e.stopPropagation()
                               router.push(`${rutasBasePath}/${ruta.id}`)
                             }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-colors min-h-[40px]"
                           >
                             <Eye className="h-4 w-4" />
-                          </Link>
-                          {showRecolectar && (
-                            <Tooltip texto="Recolectar Dinero">
-                              <button aria-label="Recolectar dinero"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handleRecolectarDinero(ruta)
-                                }}
-                                disabled={processingTransfer}
-                                className="p-2 text-white bg-accion hover:bg-accion-fuerte rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-accion/30"
-                              >
-                                <Wallet className="h-4 w-4" />
-                              </button>
-                            </Tooltip>
-                          )}
+                            Ver
+                          </button>
+                          <MenuAcciones
+                            etiqueta={`Acciones de la ruta ${ruta.nombre || ruta.id}`}
+                            acciones={[
+                              ...(!readOnly
+                                ? [{
+                                    etiqueta: 'Editar ruta',
+                                    icono: <Pencil className="h-4 w-4" />,
+                                    onClick: () => handleEditClick(ruta),
+                                  }]
+                                : []),
+                              ...(!readOnly
+                                ? [{
+                                    etiqueta: ruta.estado === 'ACTIVA' ? 'Inhabilitar ruta' : 'Habilitar ruta',
+                                    icono: ruta.estado === 'ACTIVA'
+                                      ? <Trash2 className="h-4 w-4" />
+                                      : <CheckCircle2 className="h-4 w-4" />,
+                                    peligrosa: ruta.estado === 'ACTIVA',
+                                    onClick: () => handleToggleEstado(ruta.id),
+                                  }]
+                                : []),
+                              ...(showRecolectar
+                                ? [{
+                                    etiqueta: 'Recolectar dinero',
+                                    icono: <Wallet className="h-4 w-4" />,
+                                    onClick: () => handleRecolectarDinero(ruta),
+                                  }]
+                                : []),
+                            ]}
+                          />
                         </div>
                       </div>
                     </div>

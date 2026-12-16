@@ -1277,6 +1277,24 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
                 </span>
               </Link>
             ))}
+            {/*
+             * «Menú» como cuarto acceso: los tres de arriba son atajos, pero
+             * un rol con muchos módulos (super admin) o con un módulo poco
+             * frecuente no llega a él desde aquí abajo. Este botón abre el
+             * mismo cajón lateral del botón hamburguesa, así que siempre hay
+             * una salida a cualquier módulo sin importar el rol.
+             */}
+            <button
+              type="button"
+              onClick={() => setIsMenuOpen(true)}
+              aria-label="Abrir menú completo"
+              className="flex flex-col items-center px-2 py-1 rounded-xl transition-all group"
+            >
+              <div className="p-2 rounded-lg text-gray-500 group-hover:bg-gray-100 transition-all">
+                <Menu className="h-5 w-5" />
+              </div>
+              <span className="text-xs mt-1 text-gray-600">Menú</span>
+            </button>
           </div>
         </div>
       )}

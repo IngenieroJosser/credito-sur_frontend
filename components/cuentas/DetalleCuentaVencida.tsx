@@ -148,7 +148,7 @@ export default function DetalleCuentaVencida({
         <div className="fixed left-0 right-0 top-0 -z-10 m-auto h-[310px] w-[310px] rounded-full bg-slate-900 opacity-10 blur-[100px]" />
       </div>
 
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/80 backdrop-blur-sm">
+      <header className="sticky top-16 z-10 border-b border-slate-200 bg-white/80 backdrop-blur-sm">
         <div className="px-6 py-4 lg:px-8">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">

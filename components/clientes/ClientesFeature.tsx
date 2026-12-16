@@ -58,6 +58,7 @@ import { WifiOff } from 'lucide-react'
 import { ExportButton } from '@/components/ui/ExportButton'
 import { exportService } from '@/services/export-service'
 import Tooltip from '@/components/ui/Tooltip'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 import Insignia from '@/components/ui/Insignia'
 import {
   estadoDeEnvioDeCliente,
@@ -1396,56 +1397,50 @@ export default function ClientesFeature({
                         {formatCurrency(cliente.montoTotal)}
                       </div>
                     )}
-                    <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                      <button aria-label="Ver detalle"
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="Ver detalle"
                         onClick={(e) => {
                           e.stopPropagation()
                           setSelectedClientId(cliente.id)
                           setIsDetailsModalOpen(true)
                         }}
-                        className="p-2 text-slate-400"
+                        className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 transition-colors min-h-[44px]"
                       >
-                        <Eye className="h-5 w-5" />
+                        <Eye className="h-4 w-4" />
+                        Ver detalle
                       </button>
-                      {cobraEnOficina && (
-                        <Tooltip texto="Registrar un pago recibido en la oficina">
-<button
-                            type="button"
-                            aria-label="Registrar pago en oficina"
-                            onClick={(e) => { e.stopPropagation(); setClienteParaCobro(cliente) }}
-                            className="flex min-h-[44px] min-w-[44px] items-center justify-center p-2 text-slate-400"
-                          >
-                            <Banknote className="h-5 w-5" />
-                          </button>
-                        </Tooltip>
-                      )}
-                      {puedeEditar && (
-                        <Tooltip texto="Editar cliente">
-                          <button aria-label="Editar cliente"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setClientToEdit(cliente)
-                              setIsEditModalOpen(true)
-                            }}
-                            className="p-2 text-slate-400"
-                          >
-                            <Pencil className="h-5 w-5" />
-                          </button>
-                        </Tooltip>
-                      )}
-                      {puedeEliminar && (
-                        <Tooltip texto="Archivar cliente">
-                          <button aria-label="Archivar cliente"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleDeleteClick(cliente)
-                            }}
-                            className="p-2 text-slate-400"
-                          >
-                            <Trash2 className="h-5 w-5" />
-                          </button>
-                        </Tooltip>
-                      )}
+                      <MenuAcciones
+                        etiqueta={`Acciones del cliente ${cliente.nombres || ''} ${cliente.apellidos || ''}`}
+                        acciones={[
+                          ...(cobraEnOficina
+                            ? [{
+                                etiqueta: 'Registrar pago en oficina',
+                                icono: <Banknote className="h-4 w-4" />,
+                                onClick: () => setClienteParaCobro(cliente),
+                              }]
+                            : []),
+                          ...(puedeEditar
+                            ? [{
+                                etiqueta: 'Editar cliente',
+                                icono: <Pencil className="h-4 w-4" />,
+                                onClick: () => {
+                                  setClientToEdit(cliente)
+                                  setIsEditModalOpen(true)
+                                },
+                              }]
+                            : []),
+                          ...(puedeEliminar
+                            ? [{
+                                etiqueta: 'Archivar cliente',
+                                icono: <Trash2 className="h-4 w-4" />,
+                                peligrosa: true,
+                                onClick: () => handleDeleteClick(cliente),
+                              }]
+                            : []),
+                        ]}
+                      />
                     </div>
                   </div>
                 </div>

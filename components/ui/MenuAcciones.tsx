@@ -51,7 +51,12 @@ export default function MenuAcciones({ acciones, etiqueta = 'Acciones', classNam
         aria-label={etiqueta}
         aria-haspopup="menu"
         aria-expanded={abierto}
-        onClick={() => setAbierto((v) => !v)}
+        onClick={(e) => {
+          // Dentro de una tarjeta que navega al pulsarla (listados), abrir
+          // el menú no debe disparar esa navegación.
+          e.stopPropagation()
+          setAbierto((v) => !v)
+        }}
         className="p-2.5 -m-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
       >
         <MoreVertical className="h-5 w-5" />
@@ -66,7 +71,8 @@ export default function MenuAcciones({ acciones, etiqueta = 'Acciones', classNam
               key={accion.etiqueta}
               type="button"
               role="menuitem"
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation()
                 setAbierto(false)
                 accion.onClick()
               }}
