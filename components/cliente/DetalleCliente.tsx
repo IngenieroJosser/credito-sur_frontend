@@ -22,6 +22,7 @@ import {
   Camera,
   Image as ImageIcon,
   Map as MapIcon,
+  X,
 } from "lucide-react";
 import { formatCurrency, resolveMediaUrl } from "@/lib/utils";
 import DetallePrestamoModal from "@/components/prestamos/DetallePrestamoModal";
@@ -194,6 +195,10 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
   const [creditoDeNota, setCreditoDeNota] = useState("");
   const [idPrestamoAVer, setIdPrestamoAVer] = useState<string | null>(null);
   const [pagoADetalle, setPagoADetalle] = useState<Pago | null>(null);
+  // Los abonos de la importacion historica no tienen `Pago` detras: su id es
+  // `hist-<cuotaId>` y GET /payments/:id devuelve 404. Se abre un resumen
+  // propio en vez del modal de detalle, que para ellos siempre fallaba.
+  const [pagoHistorico, setPagoHistorico] = useState<Pago | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [isZoomed, setIsZoomed] = useState(false);
   // Grupos de comentarios desplegados: un crédito con decenas de notas no
@@ -877,7 +882,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                             <h3 className="font-bold text-slate-900">
-                              Pago #{pago.id}
+                              {pago.id.startsWith('hist-') ? 'Pago importado' : `Pago #${pago.id}`}
                             </h3>
                             <span
                               className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
@@ -916,7 +921,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                           </p>
                         </div>
                         <button aria-label="Abrir en una pestaña nueva"
-                          onClick={() => setPagoADetalle(pago)}
+                          onClick={() => (pago.id.startsWith('hist-') ? setPagoHistorico(pago) : setPagoADetalle(pago))}
                           className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-900 transition-colors"
                         >
                           <ExternalLink className="w-5 h-5" />
@@ -1360,6 +1365,58 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
           id={idPrestamoAVer}
           onClose={() => setIdPrestamoAVer(null)}
         />
+      )}
+
+      {pagoHistorico && (
+        <div className="fixed inset-0 capa-modal-encima flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 scrollbar-hide animate-in fade-in duration-200 motion-reduce:animate-none">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-slate-100 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-xl font-bold text-slate-900">Pago importado</h3>
+                <p className="text-sm text-slate-500">Abono registrado en la importación histórica</p>
+              </div>
+              <button
+                onClick={() => setPagoHistorico(null)}
+                aria-label="Cerrar"
+                className="p-2 -mr-2 rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Fecha</dt>
+                  <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatFechaHoraBogota(pagoHistorico.fecha)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Monto</dt>
+                  <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(pagoHistorico.monto)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Cuota</dt>
+                  <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                    {String(pagoHistorico.cuota).includes(',') ? 'Cuotas' : 'Cuota'} {pagoHistorico.cuota}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Método</dt>
+                  <dd className="text-sm font-semibold text-slate-800 mt-0.5">{pagoHistorico.metodo}</dd>
+                </div>
+              </dl>
+              <p className="text-xs font-medium text-slate-500 leading-relaxed bg-slate-50 border border-slate-100 rounded-2xl p-3">
+                Este abono viene de la carga histórica y no tiene un registro de pago individual:
+                por eso no hay cobrador, comprobantes ni reparto entre cuotas que mostrar.
+              </p>
+              <button
+                onClick={() => setPagoHistorico(null)}
+                className="w-full py-3 bg-accion text-white rounded-xl text-sm font-bold hover:bg-accion-fuerte transition-colors"
+              >
+                Entendido
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {pagoADetalle && (
