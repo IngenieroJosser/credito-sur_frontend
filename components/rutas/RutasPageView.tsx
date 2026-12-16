@@ -395,11 +395,19 @@ export const RutasPageView = ({
   // Antes era `Record<string, any>` en los dos lados, asi que ni lo que se guarda ni lo que
   // se lee se comprobaba contra nada.
   const [dailySummaries, setDailySummaries] = useState<Record<string, ResumenDiarioDeRuta>>({})
+  // `true` hasta que el primer lote de resúmenes del día termina (bien o mal).
+  // Mientras tanto las cifras operativas son desconocidas y se muestra '…'
+  // en vez del `clientesAsignados` del listado, que es OTRA métrica: mostrarlo
+  // como "operativos hoy" hacía ver 127 y luego corregir a 105.
+  const [resumenDiarioListo, setResumenDiarioListo] = useState(false)
 
   const recolectarIdempotencyKeyRef = useRef<string | null>(null)
 
   const fetchDailySummaries = useCallback(async (rutas: Ruta[]) => {
-    if (!rutas || rutas.length === 0) return
+    if (!rutas || rutas.length === 0) {
+      setResumenDiarioListo(true)
+      return
+    }
 
     const hoyKey = getBogotaDateKey(new Date())
     const newSummaries: Record<string, ResumenDiarioDeRuta> = {}
@@ -463,6 +471,10 @@ export const RutasPageView = ({
         mensajeDeError(e, 'No se pudo cargar el resumen del día de las rutas.'),
         'Error',
       )
+    } finally {
+      // También en error: si no, las cifras se quedarían en '…' para siempre.
+      // Con el aviso de arriba, el fallback al listado es lo menos malo.
+      setResumenDiarioListo(true)
     }
   }, [])
 
@@ -973,6 +985,9 @@ export const RutasPageView = ({
   }, [rutasBasePath, vista])
 
   const esDiaNoLaboral = esDomingoBogota()
+  // Mientras el primer lote de resúmenes del día no llega, las cifras
+  // operativas son desconocidas: se pinta '…' en vez de inventar un número.
+  const resumenDiarioPendiente = !resumenDiarioListo && rutasList.length > 0
   const rutasActivas = displayRutas.filter((ruta) => ruta.estado === 'ACTIVA').length
   const rutasOperativasHoy = esDiaNoLaboral
     ? 0
@@ -1046,13 +1061,18 @@ export const RutasPageView = ({
   )
 
   const getClientesOperativosRuta = useCallback(
-    (ruta: Ruta) => {
+    (ruta: Ruta): number | null => {
       if (esDiaNoLaboral) return 0
 
       const summary = dailySummaries[ruta.id]
-      return Number(summary?.clientesOperativosHoy ?? ruta?.clientesAsignados ?? 0)
+      if (summary) return Number(summary.clientesOperativosHoy ?? 0)
+      // Sin resumen todavía: el dato correcto es desconocido (`null` → '…').
+      // `clientesAsignados` es OTRA métrica — usarlo aquí mostraba 127 y
+      // luego corregía a 105 cuando llegaba el resumen real.
+      if (resumenDiarioPendiente) return null
+      return Number(ruta?.clientesAsignados ?? 0)
     },
-    [dailySummaries, esDiaNoLaboral],
+    [dailySummaries, esDiaNoLaboral, resumenDiarioPendiente],
   )
 
   const getAvanceOperativoRuta = useCallback(
@@ -1181,7 +1201,7 @@ export const RutasPageView = ({
               },
               {
                 label: 'Operativas hoy',
-                value: rutasOperativasHoy,
+                value: resumenDiarioPendiente ? '…' : rutasOperativasHoy,
                 sub: esDiaNoLaboral ? 'Domingo no laborable' : `De ${rutasActivas} habilitadas`,
                 icon: Clock,
                 color: 'text-slate-900',
@@ -1191,7 +1211,7 @@ export const RutasPageView = ({
               },
               {
                 label: 'Avance Cobranza',
-                value: `${porcentajeAvance.toFixed(1)}%`,
+                value: resumenDiarioPendiente ? '…' : `${porcentajeAvance.toFixed(1)}%`,
                 sub: `Objetivo: ${formatCurrency(objetivoTotalShown)}`,
                 icon: TrendingUp,
                 color: 'text-slate-900',
@@ -1418,7 +1438,7 @@ export const RutasPageView = ({
                             Clientes operativos hoy
                           </p>
                           <p className="font-bold text-slate-900">
-                            {getClientesOperativosRuta(ruta)} operativos hoy
+                            {getClientesOperativosRuta(ruta) ?? '…'}
                           </p>
                         </div>
                       </div>
@@ -1648,7 +1668,7 @@ export const RutasPageView = ({
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-1.5 text-slate-600 font-medium">
                               <Users className="w-4 h-4 text-slate-400" />
-                              <span>{getClientesOperativosRuta(ruta)}</span>
+                              <span>{getClientesOperativosRuta(ruta) ?? '…'}</span>
                             </div>
                           </td>
                           <td className="px-6 py-4">
@@ -1809,7 +1829,7 @@ export const RutasPageView = ({
                       </div>
                       <div className="flex items-center gap-1.5 text-slate-700 font-bold">
                         <Users className="w-4 h-4 text-slate-400" />
-                        <span>{getClientesOperativosRuta(ruta)}</span>
+                        <span>{getClientesOperativosRuta(ruta) ?? '…'}</span>
                       </div>
                     </div>
 
