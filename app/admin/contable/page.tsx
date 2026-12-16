@@ -56,7 +56,7 @@ import {
   getEtiquetaMovimientoContable,
 } from '@/lib/contabilidad-clasificacion'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
-import { formatRoleLabel, tituloDeHistorial } from '@/lib/display-labels'
+import { formatRoleLabel, humanizeEnumLabel, tituloDeHistorial } from '@/lib/display-labels'
 
 import {
   DollarSign,
@@ -115,6 +115,7 @@ import { Selector } from '@/components/ui/Selector'
 import { CampoFecha } from '@/components/ui/CampoFecha'
 import Tooltip from '@/components/ui/Tooltip'
 import CabeceraModal, { tonosModal } from '@/components/ui/CabeceraModal'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 
 // --- TIPOS DE DATOS ---
 // Definimos la estructura de nuestras "Cajas".
@@ -287,6 +288,18 @@ const normalizarConceptoContable = (concepto: string, movimiento?: MovimientoCon
   }
 
   return limpio
+}
+
+const ETIQUETAS_ESTADO_MOVIMIENTO: Record<MovimientoContable['estado'], string> = {
+  APROBADO: 'Aprobado',
+  PENDIENTE: 'Pendiente',
+  RECHAZADO: 'Rechazado',
+}
+
+const CLASES_ESTADO_MOVIMIENTO: Record<MovimientoContable['estado'], string> = {
+  APROBADO: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  PENDIENTE: 'bg-amber-50 text-amber-700 border-amber-200',
+  RECHAZADO: 'bg-rose-50 text-rose-700 border-rose-200',
 }
 
 type DetalleTipoModal = 'INGRESOS' | 'EGRESOS' | 'CUOTAS_INICIALES' | 'UTILIDAD' | 'CIERRES' | 'CIERRES_RUTA' | 'CAJA_TODOS' | null
@@ -1007,6 +1020,46 @@ const ModuloContableContent = () => {
     return cumpleBusqueda && cumpleTipo && cumpleOrigen && cumpleEstado && cumpleRuta
   })
 
+  /*
+   * Todo lo que la tabla de escritorio y las tarjetas del telefono muestran
+   * de un movimiento se deriva aqui una sola vez: si cada vista repitiera el
+   * calculo, la version movil se desincronizaria de la de escritorio.
+   */
+  const datosMovimiento = (m: MovimientoContable) => {
+    const etiqueta = getEtiquetaMovimientoContable(m)
+    let montoMostrar = m.monto
+    if (m.tipo === 'TRANSFERENCIA' && m.impactoCaja) montoMostrar = Math.abs(m.impactoCaja)
+    let conceptoLimpio = normalizarConceptoContable(m.concepto, m);
+
+    if (m.tipo === 'DEUDA_COBRADOR') {
+      if (m.tipoReferencia === 'DESCUADRE_CAJA') conceptoLimpio = 'Descuadre de Caja'
+      if (m.tipoReferencia === 'GASTO_PERSONAL') conceptoLimpio = 'Gasto Personal'
+      const matches = m.concepto.match(/\$?([\d.,]+)/);
+      if (matches && matches[1]) {
+        montoMostrar = parseFloat(matches[1].replace(/\./g, '').replace(',', '.'));
+      }
+    }
+
+    const responsable = m.responsable || '';
+    const usuarioNombre = responsable === 'Sistema' || !responsable.includes('-')
+      ? responsable
+      : (() => {
+          const user = usuariosList.find(u => u.id === responsable);
+          return user ? `${user.nombres} ${user.apellidos}` : responsable;
+        })();
+    const mixto = esAsientoMixto(m);
+
+    return {
+      etiqueta,
+      montoMostrar,
+      conceptoMostrado: conceptoLimpio || formatearImportesEnConcepto(m.concepto || ''),
+      cajaName: m.caja || 'Caja Central',
+      usuarioNombre: usuarioNombre || '—',
+      esMixto: mixto,
+      costoVentas: mixto ? componentesDeResultado(m).costoDeVentas : 0,
+    }
+  }
+
   const [creandoCaja, setCreandoCaja] = useState(false)
 
   const handleCrearCaja = async () => {
@@ -1522,7 +1575,8 @@ const ModuloContableContent = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto w-full custom-scrollbar max-h-[520px]">
+            {/* Tabla - escritorio */}
+            <div className="hidden md:block overflow-x-auto w-full custom-scrollbar max-h-[520px]">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500 uppercase tracking-wider font-bold">
@@ -1538,30 +1592,15 @@ const ModuloContableContent = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {movimientosFiltrados.map((m) => {
-                    const etiqueta = getEtiquetaMovimientoContable(m)
-                    let montoMostrar = m.monto
-                    if (m.tipo === 'TRANSFERENCIA' && m.impactoCaja) montoMostrar = Math.abs(m.impactoCaja)
-                    const cajaName = m.caja || 'Caja Central'
-                    let conceptoLimpio = normalizarConceptoContable(m.concepto, m);
-
-                    if (m.tipo === 'DEUDA_COBRADOR') {
-                      if (m.tipoReferencia === 'DESCUADRE_CAJA') conceptoLimpio = 'Descuadre de Caja'
-                      if (m.tipoReferencia === 'GASTO_PERSONAL') conceptoLimpio = 'Gasto Personal'
-                      const matches = m.concepto.match(/\$?([\d.,]+)/);
-                      if (matches && matches[1]) {
-                        montoMostrar = parseFloat(matches[1].replace(/\./g, '').replace(',', '.'));
-                      }
-                    }
-
-                    const conceptoMostrado = conceptoLimpio || formatearImportesEnConcepto(m.concepto || '')
-                    const tipoBadge = etiqueta.label;
+                    const d = datosMovimiento(m)
+                    const tipoBadge = d.etiqueta.label;
 
                     return (
                       <tr key={m.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="px-4 py-2 align-middle">
                           <span className={cn(
                             "text-[10px] font-black px-2 py-1 rounded-md uppercase tracking-wider",
-                            etiqueta.className
+                            d.etiqueta.className
                           )}>
                             {tipoBadge}
                           </span>
@@ -1574,11 +1613,11 @@ const ModuloContableContent = () => {
                             * en ninguna parte del listado aunque si estuviera
                             * en el resumen. El segundo chip dice cuanto costo.
                             */}
-                          {esAsientoMixto(m) && (
+                          {d.esMixto && (
                             <Tooltip texto="Este asiento reconoce la venta y su costo a la vez. El costo tambien esta en el estado de resultados, en «Costo de ventas».">
                               <span className="ml-1 text-[10px] font-black px-2 py-1 rounded-md uppercase tracking-wider bg-orange-100 text-orange-700">
                                 + Costo{' '}
-                                {formatCurrency(componentesDeResultado(m).costoDeVentas)}
+                                {formatCurrency(d.costoVentas)}
                               </span>
                             </Tooltip>
                           )}
@@ -1595,8 +1634,8 @@ const ModuloContableContent = () => {
                         </td>
                         <td className="px-4 py-2 align-middle">
                           <div className="flex flex-col">
-                            <Tooltip texto={conceptoMostrado}><span className="text-xs font-bold text-slate-900 truncate max-w-[200px]">
-                              {conceptoMostrado}
+                            <Tooltip texto={d.conceptoMostrado}><span className="text-xs font-bold text-slate-900 truncate max-w-[200px]">
+                              {d.conceptoMostrado}
                             </span></Tooltip>
                             {(m.referencia || m.referenciaId) && (
                               <span className="text-[10px] text-slate-400 font-medium">
@@ -1607,7 +1646,7 @@ const ModuloContableContent = () => {
                         </td>
                         <td className="px-4 py-2 align-middle">
                           <span className="text-xs font-medium text-slate-600 truncate max-w-[150px] block">
-                            {cajaName}
+                            {d.cajaName}
                           </span>
                         </td>
                         <td className="px-4 py-2 align-middle">
@@ -1625,23 +1664,17 @@ const ModuloContableContent = () => {
                           )}
                         </td>
                         <td className="px-4 py-2 align-middle">
-                          <Tooltip texto={(m.responsable) || ''}><span className="text-xs font-medium text-slate-700 truncate max-w-[120px] block">
-                            {(() => {
-                              const r = m.responsable || '';
-                              if (r === 'Sistema') return r;
-                              if (!r.includes('-')) return r;
-                              const user = usuariosList.find(u => u.id === r);
-                              return user ? `${user.nombres} ${user.apellidos}` : r;
-                            })()}
+                          <Tooltip texto={d.usuarioNombre}><span className="text-xs font-medium text-slate-700 truncate max-w-[120px] block">
+                            {d.usuarioNombre}
                           </span></Tooltip>
                         </td>
                         <td className="px-4 py-2 align-middle text-right">
                           <MoneyAmount
-                            value={montoMostrar}
-                            meaning={etiqueta.positivo ? 'signed' : 'expense'}
+                            value={d.montoMostrar}
+                            meaning={d.etiqueta.positivo ? 'signed' : 'expense'}
                             amountClassName={cn(
                               'text-sm font-black tracking-tight',
-                              etiqueta.positivo ? 'text-emerald-700' : 'text-rose-700',
+                              d.etiqueta.positivo ? 'text-emerald-700' : 'text-rose-700',
                             )}
                           />
                         </td>
@@ -1670,6 +1703,110 @@ const ModuloContableContent = () => {
                   )}
                 </tbody>
               </table>
+            </div>
+
+            {/* Tarjetas - móvil: cada movimiento es una tarjeta, sin scroll horizontal */}
+            <div className="md:hidden divide-y divide-slate-100 max-h-[520px] overflow-y-auto custom-scrollbar">
+              {movimientosFiltrados.map((m) => {
+                const d = datosMovimiento(m)
+                return (
+                  <article key={m.id} className="p-4 space-y-3">
+                    {/* Encabezado: fecha como título + tipo/estado + monto */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          {formatFechaBogota(m.fecha, { day: '2-digit', month: 'short', year: 'numeric' })}
+                          {' · '}
+                          {formatHoraBogota(m.fecha, { hour: '2-digit', minute: '2-digit', hour12: true })}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span className={cn(
+                            "text-[10px] font-black px-2 py-1 rounded-md uppercase tracking-wider",
+                            d.etiqueta.className
+                          )}>
+                            {d.etiqueta.label}
+                          </span>
+                          {d.esMixto && (
+                            <span className="text-[10px] font-black px-2 py-1 rounded-md uppercase tracking-wider bg-orange-100 text-orange-700">
+                              + Costo {formatCurrency(d.costoVentas)}
+                            </span>
+                          )}
+                          <span className={cn(
+                            "text-[10px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider border",
+                            CLASES_ESTADO_MOVIMIENTO[m.estado] ?? 'bg-slate-50 text-slate-600 border-slate-200'
+                          )}>
+                            {ETIQUETAS_ESTADO_MOVIMIENTO[m.estado] ?? m.estado}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <MoneyAmount
+                          value={d.montoMostrar}
+                          meaning={d.etiqueta.positivo ? 'signed' : 'expense'}
+                          amountClassName={cn(
+                            'text-base font-black tracking-tight',
+                            d.etiqueta.positivo ? 'text-emerald-700' : 'text-rose-700',
+                          )}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Concepto — lo primero que se lee */}
+                    <p className="text-sm font-bold text-slate-900 break-words leading-snug">
+                      {d.conceptoMostrado}
+                    </p>
+                    {(m.referencia || m.referenciaId || m.numero) && (
+                      <p className="text-[11px] font-medium text-slate-400">
+                        {[m.numero && `Nº ${m.numero}`, (m.referencia || m.referenciaId) && `Ref: ${m.referencia || m.referenciaId}`]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
+
+                    {/* Datos secundarios */}
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-slate-100 pt-3">
+                      <div className="min-w-0">
+                        <dt className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Caja</dt>
+                        <dd className="text-xs font-semibold text-slate-700 truncate">{d.cajaName}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Usuario</dt>
+                        <dd className="text-xs font-semibold text-slate-700 truncate">{d.usuarioNombre}</dd>
+                      </div>
+                      <div className="min-w-0 col-span-2">
+                        <dt className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Cuenta contable</dt>
+                        <dd className="text-xs font-semibold text-slate-700 truncate">
+                          {m.accountCode
+                            ? `${m.accountCode}${m.accountName ? ` · ${m.accountName}` : ''}`
+                            : 'No asignada'}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {/* Acción secundaria en menú de tres puntos */}
+                    <div className="flex justify-end -mr-2">
+                      <MenuAcciones
+                        etiqueta={`Acciones del movimiento ${m.numero ?? m.id}`}
+                        acciones={[
+                          {
+                            etiqueta: 'Ver asiento contable',
+                            icono: <Eye className="h-4 w-4" />,
+                            onClick: () => {
+                              setMovimientoSeleccionado(m)
+                              setShowVerMovimientoModal(true)
+                            },
+                          },
+                        ]}
+                      />
+                    </div>
+                  </article>
+                )
+              })}
+              {movimientosFiltrados.length === 0 && (
+                <p className="px-4 py-8 text-center text-sm font-medium text-slate-500">
+                  No se encontraron movimientos registrados
+                </p>
+              )}
             </div>
 
           </div>
@@ -3001,7 +3138,7 @@ const ModuloContableContent = () => {
                                     <div>
                                       <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Categoría</span>
                                       <span className="inline-block truncate max-w-full text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                                        {m.categoria.replace(/_/g, ' ')}
+                                        {humanizeEnumLabel(m.categoria)}
                                       </span>
                                     </div>
 

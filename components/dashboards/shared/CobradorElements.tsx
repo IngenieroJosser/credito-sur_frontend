@@ -28,6 +28,7 @@ import {
   badgeDeRiesgoSegunValor,
   etiquetaDeRiesgoSegunValor,
   puntoDeRiesgoSegunValor,
+  humanizeEnumLabel,
 } from '@/lib/display-labels'
 import Tooltip from '@/components/ui/Tooltip'
 import { Selector } from '@/components/ui/Selector'
@@ -308,7 +309,7 @@ function VisitaCardContent({
           <span
             className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border uppercase ${getEstadoClasses(visita.estado)}`}
           >
-            {visita.estado?.replace('_', ' ') || visita.estado || ''}
+            {humanizeEnumLabel(visita.estado) || visita.estado || ''}
           </span>
 
           {visita.estadoVisita === 'ausente' && visita.estado !== 'ausente' && (

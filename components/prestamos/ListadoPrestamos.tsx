@@ -1,6 +1,7 @@
 'use client'
 
 import Buscador from '@/components/ui/Buscador'
+import { humanizeEnumLabel } from '@/lib/display-labels'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Paginador from '@/components/ui/Paginador'
 import { useFiltrosDeCredito } from '@/hooks/use-filtros-de-credito'
@@ -795,7 +796,7 @@ const ListadoPrestamosElegante = () => {
                               )}
                             >
                               {getEstadoIcono(estadoUI)}
-                              {String(estadoUI || '').replace(/_/g, ' ')}
+                              {humanizeEnumLabel(estadoUI)}
                             </span>
                           </td>
                           <td className="px-6 py-4 text-right">
@@ -969,7 +970,7 @@ const ListadoPrestamosElegante = () => {
                         )}
                       >
                         {getEstadoIcono(estadoUI)}
-                        {String(estadoUI || '').replace(/_/g, ' ')}
+                        {humanizeEnumLabel(estadoUI)}
                       </span>
                     </div>
 

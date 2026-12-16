@@ -348,7 +348,7 @@ export default function AlertaClienteDetalleModal({
                       <Field
                         icon={<AlertTriangle className="h-4 w-4" />}
                         label="Motivo"
-                        value={text(alerta?.motivo, metadata.motivo).replace(/_/g, ' ')}
+                        value={humanizeEnumLabel(text(alerta?.motivo, metadata.motivo))}
                       />
                       <Field
                         icon={<MapPin className="h-4 w-4" />}
@@ -391,7 +391,7 @@ export default function AlertaClienteDetalleModal({
                               {text(ref.telefono) || 'Sin teléfono'}
                             </p>
                             <p className="mt-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                              {text(ref.tipo).replace(/_/g, ' ') || `Referencia ${index + 1}`}
+                              {humanizeEnumLabel(text(ref.tipo)) || `Referencia ${index + 1}`}
                             </p>
                           </div>
                         ))}
@@ -418,7 +418,7 @@ export default function AlertaClienteDetalleModal({
                                   </p>
                                   <p className="mt-1 text-xs font-bold text-slate-500">
                                     {estadoLabel(String(credito.estado || '').toUpperCase()) ||
-                                      text(credito.estado).replace(/_/g, ' ') ||
+                                      humanizeEnumLabel(text(credito.estado)) ||
                                       'Sin estado'}
                                   </p>
                                 </div>
@@ -485,7 +485,7 @@ export default function AlertaClienteDetalleModal({
                                 <p className="truncate text-xs font-bold text-slate-600">{formatDate(pago)}</p>
                                 {pago.metodoPago ? (
                                   <p className="mt-0.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                    {text(pago.metodoPago).replace(/_/g, ' ')}
+                                    {humanizeEnumLabel(text(pago.metodoPago))}
                                   </p>
                                 ) : null}
                               </div>
@@ -504,7 +504,7 @@ export default function AlertaClienteDetalleModal({
                           {visitas.slice(0, 5).map((visita) => (
                             <div key={visita.id || `${visita.fechaVisita}-${visita.estadoVisita}`} className="rounded-xl bg-slate-50 px-3 py-2">
                               <p className="text-xs font-black text-slate-800">
-                                {text(visita.fechaVisita)} · {text(visita.estadoVisita).replace(/_/g, ' ') || 'Sin estado'}
+                                {text(visita.fechaVisita)} · {humanizeEnumLabel(text(visita.estadoVisita)) || 'Sin estado'}
                               </p>
                               <p className="mt-1 line-clamp-2 text-xs font-semibold text-slate-500">
                                 {text(visita.notas) || 'Sin observaciones'}

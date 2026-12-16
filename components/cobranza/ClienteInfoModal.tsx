@@ -4,6 +4,7 @@ import {
   nivelMoraBadgeClasses,
   nivelMoraLabel,
   puntoDeRiesgoSegunValor,
+  humanizeEnumLabel,
 } from '@/lib/display-labels'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 /**
@@ -490,7 +491,7 @@ export default function ClienteInfoModal({
                   </div>
                   <div className="ml-auto text-right">
                     <p className="text-[10px] text-slate-400 font-bold uppercase">Estado Visita</p>
-                    <p className="font-black text-slate-800 capitalize">{(estadoVisitaGestion || visita.estado).replace('_', ' ')}</p>
+                    <p className="font-black text-slate-800 capitalize">{humanizeEnumLabel(estadoVisitaGestion || visita.estado)}</p>
                   </div>
                 </div>
 

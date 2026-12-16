@@ -74,7 +74,7 @@ import {
   montoSolicitudConocido,
   resumenAprobacionOperativa,
 } from '@/lib/aprobaciones/presentacion-aprobacion'
-import { DECISIONES_CUENTA_VENCIDA } from '@/lib/display-labels'
+import { DECISIONES_CUENTA_VENCIDA, humanizeEnumLabel } from '@/lib/display-labels'
 import { Selector } from '@/components/ui/Selector'
 import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
@@ -1048,7 +1048,7 @@ export default function RevisionesPage() {
         }
         default:
           return {
-            titulo: item.tipoAprobacion.replace(/_/g, ' '),
+            titulo: humanizeEnumLabel(item.tipoAprobacion) || item.tipoAprobacion,
             subtitulo: `Solicitado por ${item.solicitante || 'usuario no informado'}`,
             monto: montoSolicitudConocido(item) ?? null,
           }
@@ -1099,22 +1099,22 @@ export default function RevisionesPage() {
           </div>
 
           <div className="flex gap-2">
-            <button aria-label="Ver detalle" onClick={() => handleOpenDetail(item)} disabled={isProcessing} className="shrink-0 p-2 border border-slate-200 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors">
+            <button aria-label="Ver detalle" onClick={() => handleOpenDetail(item)} disabled={isProcessing} className="shrink-0 min-h-[44px] min-w-[44px] p-2.5 border border-slate-200 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors inline-flex items-center justify-center">
               <Eye className="h-4 w-4" />
             </button>
             {!isReviewMode ? (
               isGastoProvisional(item) ? (
                 <div className="flex-1 grid grid-cols-3 gap-1.5">
-                  <button onClick={() => handleAprobarGastoProvisional(item)} disabled={isProcessing} className="py-2 bg-aprobar text-white rounded-lg text-[9px] font-bold hover:bg-aprobar-fuerte transition-colors flex flex-col items-center justify-center gap-0.5">
-                    {isProcessing ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
+                  <button onClick={() => handleAprobarGastoProvisional(item)} disabled={isProcessing} className="min-h-[44px] py-2 bg-aprobar text-white rounded-lg text-[10px] font-bold hover:bg-aprobar-fuerte transition-colors flex flex-col items-center justify-center gap-0.5">
+                    {isProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                     <span className="leading-tight">Aprobar</span>
                   </button>
-                  <button onClick={() => handleCrearDeuda(item)} disabled={isProcessing} className="py-2 border border-amber-200 text-amber-600 rounded-lg text-[9px] font-bold hover:bg-amber-50 transition-colors flex flex-col items-center justify-center gap-0.5">
-                    <Ban className="h-3 w-3" />
-                    <span className="leading-tight">Rechazar+Deuda</span>
+                  <button onClick={() => handleCrearDeuda(item)} disabled={isProcessing} className="min-h-[44px] py-2 border border-amber-200 text-amber-600 rounded-lg text-[10px] font-bold hover:bg-amber-50 transition-colors flex flex-col items-center justify-center gap-0.5">
+                    <Ban className="h-3.5 w-3.5" />
+                    <span className="leading-tight">Rechazar<br />+ Deuda</span>
                   </button>
-                  <button onClick={() => handleReintegrar(item)} disabled={isProcessing} className="py-2 border border-blue-200 text-blue-600 rounded-lg text-[9px] font-bold hover:bg-blue-50 transition-colors flex flex-col items-center justify-center gap-0.5">
-                    <RotateCcw className="h-3 w-3" />
+                  <button onClick={() => handleReintegrar(item)} disabled={isProcessing} className="min-h-[44px] py-2 border border-blue-200 text-blue-600 rounded-lg text-[10px] font-bold hover:bg-blue-50 transition-colors flex flex-col items-center justify-center gap-0.5">
+                    <RotateCcw className="h-3.5 w-3.5" />
                     <span className="leading-tight">Reintegro</span>
                   </button>
                 </div>
@@ -1190,7 +1190,7 @@ export default function RevisionesPage() {
 
           <div className="mb-4 rounded-xl bg-red-50 px-3 py-3">
             <p className="text-xs font-black uppercase tracking-widest text-red-500">
-              {String(alerta.motivo || 'CLIENTE NO UBICADO').replace(/_/g, ' ')}
+              {humanizeEnumLabel(alerta.motivo || 'CLIENTE_NO_UBICADO')}
             </p>
             <p className="mt-1 line-clamp-2 text-sm font-bold text-red-950">
               {alerta.descripcion || 'Sin descripción registrada.'}

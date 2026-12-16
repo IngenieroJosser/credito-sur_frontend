@@ -3,6 +3,7 @@ import {
   puntoDeRiesgoSegunValor,
   riesgoClienteBadgeClasses,
   riesgoClienteLabel,
+  humanizeEnumLabel,
 } from '@/lib/display-labels'
 import { formatFechaBogota } from '@/lib/format-date'
 
@@ -121,7 +122,7 @@ const getEstadoLabel = (estado: string) => {
     case 'EN_MORA':
       return 'En Mora'
     default:
-      return (estado || 'Sin estado').replace(/_/g, ' ')
+      return humanizeEnumLabel(estado || 'SIN_ESTADO')
   }
 }
 

@@ -1,6 +1,6 @@
 "use client";
 import { formatFechaBogota } from '@/lib/format-date'
-import { riesgoClienteBadgeClasses } from '@/lib/display-labels'
+import { riesgoClienteBadgeClasses, humanizeEnumLabel } from '@/lib/display-labels'
 
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -161,7 +161,7 @@ function agruparComentariosPorCredito(comentarios: Comentario[]) {
     const key = c.prestamoId ?? 'cliente'
     let g = grupos.get(key)
     if (!g) {
-      g = { id: key, etiqueta: c.prestamoEtiqueta || 'Cliente', prestamoId: c.prestamoId ?? null, items: [] }
+      g = { id: key, etiqueta: c.prestamoEtiqueta || 'General del cliente', prestamoId: c.prestamoId ?? null, items: [] }
       grupos.set(key, g)
     }
     g.items.push(c)
@@ -750,7 +750,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                             <span
                               className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${getEstadoColor(prestamo.estado)}`}
                             >
-                              {(prestamo.estado || "ACTIVO").replace("_", " ")}
+                              {humanizeEnumLabel(prestamo.estado || 'ACTIVO')}
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500 mb-4 font-medium">
@@ -888,7 +888,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                                     : "bg-red-50 text-red-700 border-red-200"
                               }`}
                             >
-                              {pago.estado.toUpperCase()}
+                              {humanizeEnumLabel(pago.estado)}
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500 font-medium">
@@ -1312,14 +1312,14 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                     placeholder="Selecciona un crédito…"
                     opciones={prestamos.map((p) => ({
                       value: p.id,
-                      label: `${p.producto} · ${p.categoria !== 'General' ? `${p.categoria} · ` : ''}${p.estado}`,
+                      label: `${p.producto} · ${p.categoria !== 'General' ? `${p.categoria} · ` : ''}${humanizeEnumLabel(p.estado)}`,
                     }))}
                   />
                 </div>
               )}
               {prestamos.length === 0 && (
                 <p className="mb-3 text-xs font-medium text-slate-400">
-                  El cliente no tiene créditos: el comentario se guarda en las notas del crédito.
+                  El cliente no tiene créditos: los comentarios se guardan en las notas de un crédito, así que primero hay que crearle uno.
                 </p>
               )}
               <textarea

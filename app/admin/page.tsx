@@ -1,5 +1,6 @@
 'use client'
-import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
+import { estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
+
 import type {
   TrendData,
 } from '@/services/dashboard-coordinador-service'
@@ -32,6 +33,7 @@ import { dashboardService } from '@/services/dashboard-coordinador-service';
 import { prestamosService } from '@/services/prestamos-service';
 import { getResumenFinanciero } from '@/services/contabilidad-service';
 import { formatCurrency } from '@/lib/utils'
+import { formatRoleLabel } from '@/lib/display-labels'
 import { eficienciaDeLaJornada } from '@/lib/eficiencia-de-recaudo';
 import { SkeletonDetalle } from '@/components/ui/Skeleton'
 
@@ -476,7 +478,7 @@ export default function DashboardPage() {
             periodoTablero: requestedPeriod,
             chartData,
             userFullName: `${parsedUser.nombres} ${parsedUser.apellidos}`,
-            userRole: parsedUser.rol?.replace('_', ' ') || 'Usuario'
+            userRole: formatRoleLabel(parsedUser.rol) || 'Usuario'
           },
           shouldRedirect: null,
           errorCarga: null,

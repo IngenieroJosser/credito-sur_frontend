@@ -5,7 +5,7 @@ import { formatFechaBogota } from '@/lib/format-date'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { logger } from '@/lib/logger'
 import Link from 'next/link'
-import { ArrowLeft, CheckCircle2, AlertCircle, Calculator, Wallet, Receipt, Eye, Loader2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, AlertCircle, Calculator, Wallet, Receipt, Eye, Loader2, TrendingUp, TrendingDown, Landmark, Route, History } from 'lucide-react'
 import Tooltip from '@/components/ui/Tooltip'
 import { formatCOPInputValue, formatCurrency, parseCOPInputToNumber, cn } from '@/lib/utils'
 import MoneyAmount from '@/components/contable/MoneyAmount'
@@ -851,6 +851,44 @@ export default function CierreCajaPage() {
           </div>
         </div>
 
+        {/* Indicador de pasos del arqueo */}
+        {step < 3 && (
+          <ol className="flex items-center gap-2 sm:gap-3" aria-label="Pasos del arqueo">
+            {[
+              { n: 1, label: 'Seleccionar caja y contar' },
+              { n: 2, label: 'Confirmar valores' },
+              { n: 3, label: 'Arqueo registrado' },
+            ].map((paso, i) => {
+              const activo = step === paso.n
+              const hecho = step > paso.n
+              return (
+                <li key={paso.n} className="flex items-center gap-2 sm:gap-3 min-w-0">
+                  {i > 0 && <span className={cn('h-px w-6 sm:w-10', hecho || activo ? 'bg-blue-400' : 'bg-slate-200')} aria-hidden />}
+                  <span
+                    className={cn(
+                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black transition-colors',
+                      hecho
+                        ? 'bg-emerald-500 text-white'
+                        : activo
+                          ? 'bg-blue-600 text-white ring-4 ring-blue-100'
+                          : 'bg-slate-100 text-slate-400 border border-slate-200',
+                    )}
+                    aria-current={activo ? 'step' : undefined}
+                  >
+                    {hecho ? <CheckCircle2 className="h-4 w-4" /> : paso.n}
+                  </span>
+                  <span className={cn(
+                    'text-xs font-bold truncate hidden sm:inline',
+                    activo ? 'text-slate-900' : hecho ? 'text-emerald-700' : 'text-slate-400',
+                  )}>
+                    {paso.label}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+
         {step === 1 && (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             {/* Warning if principal caja not found */}
@@ -860,45 +898,75 @@ export default function CierreCajaPage() {
               </div>
             )}
             {/* Resumen del Día - Caja Principal */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm">
-                <div className="text-xs font-bold text-slate-500 uppercase mb-1">Saldo Caja Oficina</div>
-                <div className="text-xl font-bold text-slate-900">
-                  <MoneyAmount value={getSaldoCaja(principalCaja)} amountClassName="text-xl font-bold text-slate-900" />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex items-center gap-4">
+                <div className="shrink-0 p-3 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100">
+                  <Landmark className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-500 uppercase mb-1">Saldo Caja Oficina</div>
+                  <div className="text-xl font-bold text-slate-900 truncate">
+                    <MoneyAmount value={getSaldoCaja(principalCaja)} amountClassName="text-xl font-bold text-slate-900" />
+                  </div>
                 </div>
               </div>
-              <div className="bg-emerald-50 p-5 rounded-3xl border border-emerald-100 shadow-sm">
-                <div className="text-xs font-bold text-emerald-600 uppercase mb-1">Efectivo recibido hoy</div>
-                <div className="flex items-baseline gap-0.5 font-bold text-slate-900"><span>+</span><Cifra valor={Math.abs(Number(ingresosHoy || 0))} tamano="grande" as="span" className="font-bold text-slate-900" /></div>
+              <div className="bg-emerald-50 p-5 rounded-3xl border border-emerald-100 shadow-sm flex items-center gap-4">
+                <div className="shrink-0 p-3 rounded-2xl bg-emerald-100 text-emerald-600 border border-emerald-200">
+                  <TrendingUp className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-emerald-600 uppercase mb-1">Efectivo recibido hoy</div>
+                  <div className="flex items-baseline gap-0.5 font-bold text-slate-900"><span>+</span><Cifra valor={Math.abs(Number(ingresosHoy || 0))} tamano="grande" as="span" className="font-bold text-slate-900" /></div>
+                </div>
               </div>
-              <div className="bg-rose-50 p-5 rounded-3xl border border-rose-100 shadow-sm">
-                <div className="text-xs font-bold text-rose-600 uppercase mb-1">Efectivo retirado hoy</div>
-                <div className="text-xl font-bold text-slate-900">
-                  <MoneyAmount value={egresosHoy} meaning="expense" amountClassName="text-xl font-bold text-slate-900" />
+              <div className="bg-rose-50 p-5 rounded-3xl border border-rose-100 shadow-sm flex items-center gap-4">
+                <div className="shrink-0 p-3 rounded-2xl bg-rose-100 text-rose-600 border border-rose-200">
+                  <TrendingDown className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-rose-600 uppercase mb-1">Efectivo retirado hoy</div>
+                  <div className="text-xl font-bold text-slate-900 truncate">
+                    <MoneyAmount value={egresosHoy} meaning="expense" amountClassName="text-xl font-bold text-slate-900" />
+                  </div>
                 </div>
               </div>
             </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm transition-all duration-300">
-                <div className="text-xs font-bold text-slate-500 uppercase mb-1">Cajas Abiertas</div>
-                <div className="text-2xl font-bold text-slate-900">{resumen ? resumen.cajasAbiertasCount : 0}</div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm transition-all duration-300 flex items-center gap-4">
+                <div className="shrink-0 p-3 rounded-2xl bg-slate-100 text-slate-600 border border-slate-200">
+                  <Wallet className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-500 uppercase mb-1">Cajas Abiertas</div>
+                  <div className="text-2xl font-bold text-slate-900">{resumen ? resumen.cajasAbiertasCount : 0}</div>
+                </div>
               </div>
-              <div className="bg-white rounded-3xl p-6 border border-orange-100 shadow-sm transition-all duration-300">
-                <div className="text-xs font-bold text-orange-600 uppercase mb-1">Rutas Pendientes</div>
-                <div className="text-2xl font-bold text-slate-900">{rutasPendientesCount}</div>
+              <div className="bg-white rounded-3xl p-6 border border-orange-100 shadow-sm transition-all duration-300 flex items-center gap-4">
+                <div className="shrink-0 p-3 rounded-2xl bg-orange-50 text-orange-600 border border-orange-100">
+                  <Route className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-orange-600 uppercase mb-1">Rutas Pendientes</div>
+                  <div className="text-2xl font-bold text-slate-900">{rutasPendientesCount}</div>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowHistorialModal(true)}
-                className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm hover:border-blue-200 transition-all duration-300 text-left focus:outline-none focus:ring-2 focus:ring-blue-200"
+                className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm hover:border-blue-200 transition-all duration-300 text-left focus:outline-none focus:ring-2 focus:ring-blue-200 flex items-center gap-4"
               >
-                <div className="text-xs font-bold text-slate-500 uppercase mb-1">Historial de Cierres</div>
-                <div className="text-sm font-bold text-slate-900">
-                  {ultimoCierre ? new Date(ultimoCierre.fecha).toLocaleString('es-CO') : '—'}
+                <div className="shrink-0 p-3 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100">
+                  <History className="h-5 w-5" />
                 </div>
-                <div className="text-xs font-medium text-blue-600 mt-1 flex items-center gap-1">
-                  <Eye className="h-3 w-3" /> Ver detalles
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-500 uppercase mb-1">Historial de Cierres</div>
+                  <div className="text-sm font-bold text-slate-900 truncate">
+                    {ultimoCierre ? new Date(ultimoCierre.fecha).toLocaleString('es-CO') : '—'}
+                  </div>
+                  <div className="text-xs font-medium text-blue-600 mt-1 flex items-center gap-1">
+                    <Eye className="h-3 w-3" /> Ver detalles
+                  </div>
                 </div>
               </button>
             </div>

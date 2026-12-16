@@ -10,6 +10,7 @@ import Paginador from '@/components/ui/Paginador'
 import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
+import { humanizeEnumLabel } from '@/lib/display-labels'
 
 
 interface DetalleReporteFinancieroModalProps {
@@ -328,7 +329,7 @@ export default function DetalleReporteFinancieroModal({ id, onClose }: DetalleRe
                   {rowsPaginadas.map((r, i) => (
                     <tr key={i} className="hover:bg-slate-50 transition-colors">
                       <td className="px-6 py-4 font-bold text-slate-800">{r.label}</td>
-                      <td className="px-6 py-4 text-slate-500 font-medium text-xs">{r.categoria.replace(/_/g, ' ')}</td>
+                      <td className="px-6 py-4 text-slate-500 font-medium text-xs">{humanizeEnumLabel(r.categoria)}</td>
                       <td className="px-6 py-4 text-center">
                         <span
                           className={
