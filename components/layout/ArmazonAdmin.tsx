@@ -585,6 +585,29 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
     return () => window.removeEventListener('keydown', alPresionar)
   }, [isMenuOpen])
 
+  // Con el cajón abierto en móvil, el fondo no debe desplazarse: si la página
+  // de atrás se mueve, el menú "flota" sobre contenido que cambia debajo y la
+  // interacción se siente trabada. Solo <lg: en escritorio el aside es una
+  // columna fija que convive con el contenido y no bloquea nada.
+  //
+  // Si la ventana crece a escritorio con el menú abierto, se cierra el cajón:
+  // si no, el scroll quedaría bloqueado sin menú que lo justifique.
+  useEffect(() => {
+    if (!isMenuOpen || typeof window === 'undefined') return
+    const mq = window.matchMedia('(min-width: 1024px)')
+    if (mq.matches) return
+    const overflowAnterior = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const alCambiar = () => {
+      if (mq.matches) setIsMenuOpen(false)
+    }
+    mq.addEventListener('change', alCambiar)
+    return () => {
+      mq.removeEventListener('change', alCambiar)
+      document.body.style.overflow = overflowAnterior
+    }
+  }, [isMenuOpen])
+
   // El aside recuerda lo que estaba desplegado al cambiar de módulo.
   //
   // Un submenú se mostraba abierto solo mientras la ruta actual estuviera
@@ -978,7 +1001,10 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
           // pareja el `top` de `inset-0` puede ganarle al `top-16` según el
           // orden en que Tailwind emita las reglas, y el fondo termina tapando
           // también el encabezado.
-          className="lg:hidden fixed top-16 left-0 right-0 bottom-0 z-[44] bg-slate-900/30 backdrop-blur-[1px]"
+          // Sin `backdrop-blur`: un backdrop-filter a pantalla completa obliga
+          // a recomponer TODO lo que hay detrás en cada fotograma y en móvil
+          // eso se siente a ~10 fps. El velo oscuro solo ya separa el menú.
+          className="lg:hidden fixed top-16 left-0 right-0 bottom-0 z-[44] bg-slate-900/30"
         />
       )}
 
