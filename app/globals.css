@@ -672,6 +672,32 @@ select:is(:autofill, :-webkit-autofill):focus-visible {
 }
 
 /*
+  `backdrop-blur` fuera en pantallas táctiles, menos en los velos de modal.
+
+  Un backdrop-filter obliga al navegador a recomponer TODO lo que hay detrás
+  del elemento en cada fotograma. En táctil eso se siente a ~10 fps. Pero el
+  costo no es igual en todos lados:
+
+  - Tarjetas en flujo (`bg-white/80 backdrop-blur-sm`) y barras `sticky`
+    (`ListadoPrestamos`, `DetalleCuentaVencida`, rutas): se recomputan EN CADA
+    SCROLL. Encima de un fondo casi plano el blur casi no se nota → fuera.
+  - Velos de modal (`fixed inset-0 bg-slate-900/40 backdrop-blur-*`): el fondo
+    queda quieto con el modal abierto, el blur se calcula una vez y sí se ve
+    (efecto vidrio esmerilado) → se conserva.
+
+  El selector por atributo cubre todas las variantes de Tailwind (`sm`, `md`,
+  `xl`) y los valores arbitrarios (`backdrop-blur-[1px]`), sin tocar los
+  ~190 sitios uno por uno. `:not(fixed + inset-0)` deja pasar solo los velos
+  de pantalla completa; las hojas inferiores y barras sticky sí lo pierden.
+*/
+@media (pointer: coarse) {
+  [class*='backdrop-blur']:not([class*='fixed'][class*='inset-0']) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/*
   El texto de ayuda de los campos.
 
   Medido: de unos 229 campos, 78 definian el color del placeholder y el resto
