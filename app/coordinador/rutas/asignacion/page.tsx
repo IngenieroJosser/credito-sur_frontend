@@ -93,7 +93,7 @@ const AsignacionCobradoresPage = () => {
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header Sticky */}
-      <div className="sticky top-0 z-30 backdrop-blur-xl bg-slate-50/80 border-b border-slate-200/60 px-6 md:px-8 py-4">
+      <div className="sticky top-16 z-30 backdrop-blur-xl bg-slate-50/80 border-b border-slate-200/60 px-6 md:px-8 py-4">
         <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between animate-in fade-in slide-in-from-top-4 duration-500">
           <div className="min-w-0">
             {/*

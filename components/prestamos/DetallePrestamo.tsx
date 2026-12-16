@@ -13,6 +13,7 @@ import Cifra from '@/components/ui/Cifra'
 import CampoFecha from '@/components/ui/CampoFecha'
 import { Modal } from '@/components/ui/Modal'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import Paginador from '@/components/ui/Paginador'
 import { estadoVisitaClasses, humanizeEnumLabel } from '@/lib/display-labels'
 import {
   describirArticuloDelCredito,
@@ -283,9 +284,10 @@ function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
   return (
     <div
       className={cn(
-        'px-4 py-4',
-        esCuotaActual &&
-          'bg-blue-50/60 ring-1 ring-inset ring-blue-200',
+        'rounded-2xl border bg-white px-4 py-4 shadow-[0_2px_10px_rgb(0,0,0,0.04)]',
+        esCuotaActual
+          ? 'border-blue-300 bg-blue-50/60 ring-1 ring-inset ring-blue-200'
+          : 'border-slate-200',
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -322,7 +324,7 @@ function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
             getCuotaEstadoColor(cuota.estadoUI),
           )}
         >
-          {cuota.estadoUI}
+          {humanizeEnumLabel(cuota.estadoUI)}
         </span>
       </div>
 
@@ -482,7 +484,7 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
       </td>
       <td className="px-3 py-2 whitespace-nowrap">
         <span className={cn("px-2.5 py-1 rounded-full text-[10px] font-black tracking-wide uppercase border", getCuotaEstadoColor(cuota.estadoUI))}>
-          {cuota.estadoUI}
+          {humanizeEnumLabel(cuota.estadoUI)}
         </span>
       </td>
       <td className="px-3 py-2 whitespace-nowrap">
@@ -1184,8 +1186,10 @@ function cargosReversibles(prestamo: DetallePrestamoProps['prestamo'], puedeEdit
 
 export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<DetallePrestamoProps>) {
   const [activeTab, setActiveTab] = useState<'info' | 'cuotas' | 'documentos'>('cuotas');
+  // Al cambiar de crédito la paginación de cuotas vuelve a la primera página.
+  useEffect(() => { setCuotaPage(1) }, [prestamo?.id])
   const [showClienteModal, setShowClienteModal] = useState(false);
-  const [cuotaPage] = useState(1);
+  const [cuotaPage, setCuotaPage] = useState(1);
   const CUOTAS_PER_PAGE = Number.MAX_SAFE_INTEGER;
   // Estados de asignación de mora removidos: acción se realiza desde Cuentas en Mora
   const { user } = useAuth();
@@ -1443,6 +1447,20 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
     }))
   }, [cuotasConSaldo, hoyBogotaKey]);
 
+  /*
+   * En el teléfono el plan va paginado: un crédito de 52 cuotas eran 52
+   * tarjetas una tras otra y el modal se volvía infinito. Doce por página
+   * caben en pantalla y el paginador devuelve el control. En escritorio la
+   * tabla sigue mostrando todo, que ahí sí se compara de un vistazo.
+   */
+  const CUOTAS_POR_PAGINA = 12
+  const totalPaginasCuotas = Math.max(1, Math.ceil(cuotasConSaldoUI.length / CUOTAS_POR_PAGINA))
+  const paginaCuotas = Math.min(cuotaPage, totalPaginasCuotas)
+  const cuotasMovil = useMemo(
+    () => cuotasConSaldoUI.slice((paginaCuotas - 1) * CUOTAS_POR_PAGINA, paginaCuotas * CUOTAS_POR_PAGINA),
+    [cuotasConSaldoUI, paginaCuotas],
+  )
+
   const cuotaActualUI = useMemo(() => {
     if (!cuotaActual) return cuotaActual
     return {
@@ -1585,8 +1603,8 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
               * capital e interés debajo. En escritorio sigue la tabla,
               * que ahí sí cabe y se compara de un vistazo.
               */}
-            <div className="divide-y divide-slate-100 md:hidden">
-              {cuotasConSaldoUI.map((cuota) => (
+            <div className="space-y-3 md:hidden">
+              {cuotasMovil.map((cuota) => (
                 <CuotaCardMovil
                   key={cuota.numero}
                   cuota={cuota}
@@ -1596,6 +1614,15 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
                   onEditar={setEditandoCuota}
                 />
               ))}
+              {cuotasConSaldoUI.length > CUOTAS_POR_PAGINA && (
+                <Paginador
+                  pagina={paginaCuotas}
+                  totalPaginas={totalPaginasCuotas}
+                  onCambiar={setCuotaPage}
+                  resumen={`Cuotas ${cuotasMovil.length ? (paginaCuotas - 1) * CUOTAS_POR_PAGINA + 1 : 0}–${Math.min(paginaCuotas * CUOTAS_POR_PAGINA, cuotasConSaldoUI.length)} de ${cuotasConSaldoUI.length}`}
+                  className="mt-1"
+                />
+              )}
             </div>
 
             {/* Tabla de Amortización: de tableta hacia arriba. */}

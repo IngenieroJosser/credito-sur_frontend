@@ -704,7 +704,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
         <div className="bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
           {/* Contenido de préstamos */}
           {activeTab === "prestamos" && (
-            <div className="p-8">
+            <div className="p-4 sm:p-8">
               <div className="flex items-center justify-between mb-8">
                 <div className="min-w-0">
                   <h2 className="text-xl font-bold text-slate-900 mb-2">
@@ -735,7 +735,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                 {prestamos.map((prestamo) => (
                   <div
                     key={prestamo.id}
-                    className="group p-6 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-md transition-all duration-300 bg-white/50"
+                    className="group p-4 sm:p-6 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-md transition-all duration-300 bg-white/50"
                   >
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex items-start gap-4 min-w-0">
@@ -790,7 +790,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm">
+                          <div className="grid grid-cols-3 gap-3 text-sm">
                             <div>
                               <p className="text-slate-400 text-xs font-bold uppercase tracking-wider">
                                 Cuotas Pagadas
@@ -822,18 +822,18 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                         </div>
                       </div>
 
-                      <div className="sm:text-right shrink-0">
+                      <div className="sm:text-right shrink-0 border-t border-slate-100 pt-3 sm:border-t-0 sm:pt-0">
                         <Cifra
                           valor={prestamo.montoTotal}
                           tamano="grande"
                           className="font-bold text-slate-900"
                         />
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">
+                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 sm:mb-4">
                           Monto Total
                         </p>
                         <button
                           onClick={() => setIdPrestamoAVer(prestamo.id)}
-                          className="px-4 py-2 min-h-[44px] bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all text-sm font-bold shadow-sm"
+                          className="w-full sm:w-auto px-4 py-2 min-h-[44px] bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all text-sm font-bold shadow-sm"
                         >
                           Ver Detalles
                         </button>
@@ -847,7 +847,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
 
           {/* Contenido de pagos */}
           {activeTab === "pagos" && (
-            <div className="p-8">
+            <div className="p-4 sm:p-8">
               <div className="flex items-center justify-between mb-8">
                 <div className="min-w-0">
                   <h2 className="text-xl font-bold text-slate-900 mb-2">
@@ -867,7 +867,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                 {pagos.map((pago) => (
                   <div
                     key={pago.id}
-                    className="group p-5 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-sm transition-all duration-200 bg-white/50"
+                    className="group p-4 sm:p-5 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-sm transition-all duration-200 bg-white/50"
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-4 min-w-0">

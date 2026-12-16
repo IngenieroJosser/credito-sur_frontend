@@ -55,6 +55,7 @@ import type { PrestamoDelListado } from '@/types/domain'
 import { idDelPrestamoCreado } from '@/lib/creditos/prestamo-creado'
 
 import Tooltip from '@/components/ui/Tooltip'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 import Cifra from '@/components/ui/Cifra'
 
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
@@ -485,7 +486,7 @@ const ListadoPrestamosElegante = () => {
       </div>
 
       <div className="relative z-10">
-        <div className="sticky top-0 z-30 backdrop-blur-xl bg-white/80 border-b border-slate-200 px-6 py-4 md:px-8 supports-[backdrop-filter]:bg-white/60">
+        <div className="sticky top-16 z-30 backdrop-blur-xl bg-white/80 border-b border-slate-200 px-6 py-4 md:px-8 supports-[backdrop-filter]:bg-white/60">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="flex items-center gap-2 mb-2">
@@ -1041,51 +1042,50 @@ const ListadoPrestamosElegante = () => {
                       </div>
                     </div>
 
-                    {/* Acciones */}
+                    {/*
+                     * Acciones en menú de tres puntos: en el teléfono los
+                     * botones sueltos de icono dependían del tooltip (toque
+                     * largo de 400 ms) para saber qué hacían. Con el menú
+                     * cada acción lleva su nombre escrito.
+                     */}
                     <div
                       className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <Tooltip texto="Ver detalle">
-                        <button aria-label="Ver detalle"
-                          onClick={() => irADetallePrestamo(prestamo.id)}
-                          className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </button>
-                      </Tooltip>
-                      {can('CREDITOS_EDIT') || can('LOANS_EDIT') || canForPath(baseRoute) ? (
-                        <Tooltip texto="Editar préstamo">
-                          <button aria-label="Editar préstamo"
-                            onClick={() => setIdPrestamoAEditar(prestamo.id)}
-                            className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all"
-                          >
-                            <Edit2 className="h-4 w-4" />
-                          </button>
-                        </Tooltip>
-                      ) : null}
-                      <Tooltip texto="Exportar Historial Pagos (PDF)">
-                        <button aria-label="Exportar Historial Pagos (PDF)"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleExportPaymentsByPrestamo(prestamo.id)
-                          }}
-                          className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all"
-                        >
-                          <FileDown className="h-4 w-4" />
-                        </button>
-                      </Tooltip>
-                      {(can('CREDITOS_DELETE') || can('LOANS_DELETE') || canForPath(baseRoute)) &&
-                      prestamo.estado !== 'PENDIENTE_APROBACION' ? (
-                        <Tooltip texto="Archivar crédito">
-                          <button aria-label="Archivar crédito"
-                            onClick={() => setPrestamoAEliminar({ id: prestamo.id, nombre: String(prestamo.cliente || prestamo.clienteNombre || 'este cliente') })}
-                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </Tooltip>
-                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => irADetallePrestamo(prestamo.id)}
+                        className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 transition-colors min-h-[44px]"
+                      >
+                        <Eye className="h-4 w-4" />
+                        Ver detalle
+                      </button>
+                      <MenuAcciones
+                        etiqueta={`Acciones del crédito de ${prestamo.cliente || prestamo.clienteNombre || 'este cliente'}`}
+                        acciones={[
+                          ...((can('CREDITOS_EDIT') || can('LOANS_EDIT') || canForPath(baseRoute))
+                            ? [{
+                                etiqueta: 'Editar préstamo',
+                                icono: <Edit2 className="h-4 w-4" />,
+                                onClick: () => setIdPrestamoAEditar(prestamo.id),
+                              }]
+                            : []),
+                          {
+                            etiqueta: 'Exportar historial de pagos (PDF)',
+                            icono: <FileDown className="h-4 w-4" />,
+                            onClick: () => handleExportPaymentsByPrestamo(prestamo.id),
+                          },
+                          ...((can('CREDITOS_DELETE') || can('LOANS_DELETE') || canForPath(baseRoute)) &&
+                          prestamo.estado !== 'PENDIENTE_APROBACION'
+                            ? [{
+                                etiqueta: 'Archivar crédito',
+                                icono: <Trash2 className="h-4 w-4" />,
+                                peligrosa: true,
+                                onClick: () => setPrestamoAEliminar({ id: prestamo.id, nombre: String(prestamo.cliente || prestamo.clienteNombre || 'este cliente') }),
+                              }]
+                            : []),
+                        ]}
+                      />
                     </div>
                   </div>
                 )

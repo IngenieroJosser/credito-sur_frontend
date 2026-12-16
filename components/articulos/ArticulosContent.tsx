@@ -69,6 +69,7 @@ import { formatErrorForComponent } from '@/lib/api/api'
 import BotonAccion from '@/components/ui/BotonAccion'
 import { Selector } from '@/components/ui/Selector'
 import Tooltip from '@/components/ui/Tooltip'
+import MenuAcciones from '@/components/ui/MenuAcciones'
 import Cifra from '@/components/ui/Cifra'
 
 // Interfaces
@@ -988,37 +989,36 @@ export default function ArticulosContent() {
                 </div>
 
                 {/* Acciones */}
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                  <Tooltip texto="Ver detalle">
-                    <button aria-label="Ver detalle"
-                      type="button"
-                      onClick={() => openDetalle(articulo)}
-                      className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                    >
-                      <Eye className="w-4 h-4" />
-                    </button>
-                  </Tooltip>
-                  {puedeEditar && (
-                    <Tooltip texto="Editar">
-                      <button aria-label="Editar"
-                        type="button"
-                        onClick={() => openEditar(articulo)}
-                        className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                    </Tooltip>
-                  )}
-                  {puedeEliminar && (
-                    <Tooltip texto="Archivar">
-                      <button aria-label="Archivar"
-                        onClick={() => handleEliminar(articulo)}
-                        className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </Tooltip>
-                  )}
+                <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    aria-label="Ver detalle"
+                    onClick={() => openDetalle(articulo)}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 transition-colors min-h-[44px]"
+                  >
+                    <Eye className="w-4 h-4" />
+                    Ver detalle
+                  </button>
+                  <MenuAcciones
+                    etiqueta={`Acciones del artículo ${articulo.nombre || ''}`}
+                    acciones={[
+                      ...(puedeEditar
+                        ? [{
+                            etiqueta: 'Editar artículo',
+                            icono: <Pencil className="w-4 h-4" />,
+                            onClick: () => openEditar(articulo),
+                          }]
+                        : []),
+                      ...(puedeEliminar
+                        ? [{
+                            etiqueta: 'Archivar artículo',
+                            icono: <Trash2 className="w-4 h-4" />,
+                            peligrosa: true,
+                            onClick: () => handleEliminar(articulo),
+                          }]
+                        : []),
+                    ]}
+                  />
                 </div>
               </div>
             ))}
