@@ -513,11 +513,12 @@ const ListadoPrestamosElegante = () => {
                 <button aria-label="Actualizar lista"
                   onClick={handleRefresh}
                   disabled={refreshing}
-                  className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-50 text-xs font-bold text-slate-600"
                 >
                   <RefreshCw
-                    className={`h-4 w-4 text-slate-600 ${refreshing ? 'animate-spin' : ''}`}
+                    className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
                   />
+                  <span>Actualizar</span>
                 </button>
               </Tooltip>
               {puedeCrear && (

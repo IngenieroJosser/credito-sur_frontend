@@ -177,6 +177,7 @@ import { nombreDelCobrador } from '@/lib/rutas/nombre-cobrador'
 import type { ContextoRegularizacion } from '@/types/rutas/cierre-pendiente'
 import { isUuid } from '@/lib/utils'
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
+import BotonVistaRuta from '@/components/rutas/BotonVistaRuta'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import {
   aPeriodoDeFiltro,
@@ -2213,34 +2214,16 @@ const handleRegistrarPago = useCallback(async (
 
 
 
-                  <button 
-                    aria-label="Mi ruta"
-
+                  <BotonVistaRuta
+                    activo={!showHistory}
                     onClick={() => {
-
                       setShowHistory(false)
-
                       setShowMisClientes(false)
-
                     }}
-
-                    className={`px-4 py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
-
-                      !showHistory 
-
-                        ? 'bg-primary text-white border-primary' 
-
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-
-                    }`}
-
+                    icono={<MapPin className="h-4 w-4" />}
                   >
-
-                    <MapPin className="h-4 w-4" />
-
-                    <span className="hidden md:inline">Mi Ruta</span>
-
-                  </button>
+                    Mi Ruta
+                  </BotonVistaRuta>
 
                   <button
                     onClick={() => setShowRutaProvisional(true)}
@@ -2250,65 +2233,27 @@ const handleRegistrarPago = useCallback(async (
                   <span>Ruta provisional</span>
                   </button>
 
-                  <button 
-                    aria-label="Historial"
-
+                  <BotonVistaRuta
+                    activo={showHistory}
                     onClick={() => {
-
                       setShowHistory(true)
-
                       setShowMisClientes(false)
-
                     }}
-
-                    className={`px-4 py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
-
-                      showHistory 
-
-                        ? 'bg-primary text-white border-primary' 
-
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-
-                    }`}
-
+                    icono={<History className="h-4 w-4" />}
                   >
+                    Historial
+                  </BotonVistaRuta>
 
-                    <History className="h-4 w-4" />
-
-                    <span className="hidden md:inline">Historial</span>
-
-                  </button>
-
-
-
-                  <button
-                    aria-label="Mis clientes"
-
+                  <BotonVistaRuta
+                    activo={showMisClientes}
                     onClick={() => {
-
                       setShowMisClientes(true)
-
                       setShowHistory(false)
-
                     }}
-
-                    className={`px-4 py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
-
-                      showMisClientes
-
-                        ? 'bg-primary text-white border-primary'
-
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-
-                    }`}
-
+                    icono={<User className="h-4 w-4" />}
                   >
-
-                    <User className="h-4 w-4" />
-
-                    <span className="hidden md:inline">Mis clientes</span>
-
-                  </button>
+                    Mis clientes
+                  </BotonVistaRuta>
 
             </div>
 

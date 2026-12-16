@@ -238,6 +238,7 @@ import type { DailyVisitsResponse } from '@/services/rutas-service'
 import type { ContextoRegularizacion } from '@/types/rutas/cierre-pendiente'
 import { estadoVisitaClasses, prioridadColor } from '@/lib/display-labels'
 import GrupoDeFiltros from '@/components/filtros/GrupoDeFiltros'
+import BotonVistaRuta from '@/components/rutas/BotonVistaRuta'
 import {
   aPeriodoDeFiltro,
   OPCIONES_DE_PERIODO,
@@ -3038,62 +3039,41 @@ const VistaCobrador = () => {
                   <span>Ruta provisional</span>
                 </button>
 
-                <button
-                  aria-label="Mi ruta"
+                <BotonVistaRuta
+                  activo={!showHistory}
                   onClick={() => {
                     setShowHistory(false)
 
                     setShowMisClientes(false)
                   }}
-
-                  className={`px-4 min-h-[44px] sm:min-h-0 sm:py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
-                    !showHistory
-                      ? 'bg-primary text-white border-primary'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
+                  icono={<MapPin className="h-4 w-4" />}
                 >
-                  <MapPin className="h-4 w-4" />
+                  Mi Ruta
+                </BotonVistaRuta>
 
-                  <span className="hidden md:inline">Mi Ruta</span>
-                </button>
-
-                <button
-                  aria-label="Historial"
+                <BotonVistaRuta
+                  activo={showHistory}
                   onClick={() => {
                     setShowHistory(true)
 
                     setShowMisClientes(false)
                   }}
-
-                  className={`px-4 min-h-[44px] sm:min-h-0 sm:py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
-                    showHistory
-                      ? 'bg-primary text-white border-primary'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
+                  icono={<History className="h-4 w-4" />}
                 >
-                  <History className="h-4 w-4" />
+                  Historial
+                </BotonVistaRuta>
 
-                  <span className="hidden md:inline">Historial</span>
-                </button>
-
-                <button
-                  aria-label="Mis clientes"
+                <BotonVistaRuta
+                  activo={showMisClientes}
                   onClick={() => {
                     setShowMisClientes(true)
 
                     setShowHistory(false)
                   }}
-
-                  className={`px-4 min-h-[44px] sm:min-h-0 sm:py-2 border rounded-xl flex items-center gap-2 font-medium shadow-sm transition-colors ${
-                    showMisClientes
-                      ? 'bg-primary text-white border-primary'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
+                  icono={<User className="h-4 w-4" />}
                 >
-                  <User className="h-4 w-4" />
-
-                  <span className="hidden md:inline">Mis clientes</span>
-                </button>
+                  Mis clientes
+                </BotonVistaRuta>
 
                 <button
                   type="button"
@@ -3113,7 +3093,7 @@ const VistaCobrador = () => {
                   }`}
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  <span className="hidden md:inline">
+                  <span>
                     {etiquetaBotonCompletarJornada({
                       comprobando: isCheckingActivacion,
                       completada: rutaCompletada,

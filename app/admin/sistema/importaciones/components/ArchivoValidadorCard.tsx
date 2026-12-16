@@ -166,9 +166,10 @@ export const ArchivoValidadorCard: React.FC<ArchivoValidadorCardProps> = ({
                 type="button"
                 onClick={clearSelectedFile}
                 disabled={loading}
-                className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-white hover:text-slate-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-500 transition-colors hover:bg-white hover:text-slate-700 disabled:opacity-50"
               >
-                <XCircle className="h-5 w-5" />
+                <XCircle className="h-4 w-4" />
+                <span>Quitar</span>
               </button>
             </Tooltip>
           </div>
