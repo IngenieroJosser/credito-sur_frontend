@@ -385,7 +385,7 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
             ) : (
               <FileText className="h-4 w-4" />
             )}
-            <span className="hidden sm:inline">Contrato</span>
+            <span>Contrato</span>
           </button>
         )}
 

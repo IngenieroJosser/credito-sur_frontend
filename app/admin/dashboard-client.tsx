@@ -220,7 +220,7 @@ export function DashboardClient({
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
               >
                 <UserPlus className="h-4 w-4 text-slate-400" />
-                <span className="hidden sm:inline">Cliente</span>
+                <span>Cliente</span>
               </button>
             </Tooltip>
 
@@ -232,7 +232,7 @@ export function DashboardClient({
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-accion px-4 text-sm font-bold text-white shadow-sm transition-all hover:brightness-110 active:scale-95"
               >
                 <Plus className="h-4 w-4" />
-                <span className="hidden sm:inline">Crédito</span>
+                <span>Crédito</span>
               </button>
             </Tooltip>
 

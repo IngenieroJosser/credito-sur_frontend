@@ -145,7 +145,7 @@ export const ExportButton = ({
         ) : (
           <Download className="h-4 w-4 text-slate-400 group-hover:text-primary transition-colors" />
         )}
-        <span className="sr-only sm:not-sr-only">
+        <span>
           {generando ? `Generando ${generando === 'excel' ? 'Excel' : 'PDF'}…` : label}
         </span>
         {generando ? null : (

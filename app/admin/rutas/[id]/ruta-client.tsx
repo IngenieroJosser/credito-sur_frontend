@@ -1342,7 +1342,7 @@ const RutaClientLoaded = ({
             >
               <MapPin className="h-4 w-4" />
 
-              <span className="hidden md:inline">Ver Ruta Actual</span>
+              <span>Ver Ruta Actual</span>
             </button>
 
             <button
@@ -1357,7 +1357,7 @@ const RutaClientLoaded = ({
             >
               <History className="h-4 w-4" />
 
-              <span className="hidden md:inline">Historial</span>
+              <span>Historial</span>
             </button>
 
             <button
@@ -1374,7 +1374,7 @@ const RutaClientLoaded = ({
             >
               <User className="h-4 w-4" />
 
-              <span className="hidden md:inline">Mis clientes</span>
+              <span>Mis clientes</span>
             </button>
 
             {!esDiaNoLaboral && !rutaCompletada && vistaRuta === 'ACTUAL' && (
@@ -1396,7 +1396,7 @@ const RutaClientLoaded = ({
                 }`}
               >
                 <CheckCircle2 className="h-4 w-4" />
-                <span className="hidden md:inline">
+                <span>
                   {isCheckingActivacion
                     ? 'Comprobando...'
                     : rutaActivadaHoy
@@ -1424,7 +1424,7 @@ const RutaClientLoaded = ({
                   >
                     <UserPlus className="h-4 w-4 text-slate-400" />
 
-                    <span className="hidden md:inline">Crear Cliente</span>
+                    <span>Crear Cliente</span>
                   </button>
 
                   <button
@@ -1443,7 +1443,7 @@ const RutaClientLoaded = ({
                   >
                     <Plus className="h-4 w-4 text-slate-400" />
 
-                    <span className="hidden md:inline">Crear Crédito</span>
+                    <span>Crear Crédito</span>
                   </button>
                 </div>
               )}

@@ -2238,7 +2238,7 @@ const handleRegistrarPago = useCallback(async (
 
                     <MapPin className="h-4 w-4" />
 
-                    <span className="hidden md:inline">Mi Ruta</span>
+                    <span>Mi Ruta</span>
 
                   </button>
 
@@ -2275,7 +2275,7 @@ const handleRegistrarPago = useCallback(async (
 
                     <History className="h-4 w-4" />
 
-                    <span className="hidden md:inline">Historial</span>
+                    <span>Historial</span>
 
                   </button>
 
@@ -2306,7 +2306,7 @@ const handleRegistrarPago = useCallback(async (
 
                     <User className="h-4 w-4" />
 
-                    <span className="hidden md:inline">Mis clientes</span>
+                    <span>Mis clientes</span>
 
                   </button>
 

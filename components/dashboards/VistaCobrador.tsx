@@ -3054,7 +3054,7 @@ const VistaCobrador = () => {
                 >
                   <MapPin className="h-4 w-4" />
 
-                  <span className="hidden md:inline">Mi Ruta</span>
+                  <span>Mi Ruta</span>
                 </button>
 
                 <button
@@ -3073,7 +3073,7 @@ const VistaCobrador = () => {
                 >
                   <History className="h-4 w-4" />
 
-                  <span className="hidden md:inline">Historial</span>
+                  <span>Historial</span>
                 </button>
 
                 <button
@@ -3092,7 +3092,7 @@ const VistaCobrador = () => {
                 >
                   <User className="h-4 w-4" />
 
-                  <span className="hidden md:inline">Mis clientes</span>
+                  <span>Mis clientes</span>
                 </button>
 
                 <button
@@ -3113,7 +3113,7 @@ const VistaCobrador = () => {
                   }`}
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  <span className="hidden md:inline">
+                  <span>
                     {etiquetaBotonCompletarJornada({
                       comprobando: isCheckingActivacion,
                       completada: rutaCompletada,
