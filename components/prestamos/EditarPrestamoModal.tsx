@@ -12,6 +12,7 @@ import { Selector } from '@/components/ui/Selector'
 import { SelectorConBusqueda } from '@/components/ui/SelectorConBusqueda'
 import { Skeleton, SkeletonTexto } from '@/components/ui/Skeleton'
 import CabeceraModal from '@/components/ui/CabeceraModal'
+import Tooltip from '@/components/ui/Tooltip'
 import { useAuth } from '@/hooks/useAuth'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { etiquetaTipoInteres, OPCIONES_TIPO_INTERES, tipoInteresRegistrado } from '@/lib/creditos/tipos-interes'
@@ -820,10 +821,11 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         {esArticulo ? (
                           <div className="min-w-0">
                             <FieldLabel htmlFor={`${titulo}-inicial`} ayuda="cuotaInicialDeArticulo">Cuota inicial (COP)</FieldLabel>
-                            <input id={`${titulo}-inicial`} className={estiloCampo(nuevaInicial !== undefined)} inputMode="numeric" value={borrador.inicial}
-                              disabled={!admin}
-                              title={!admin ? 'Solo Admin y Super Administrador pueden corregir la cuota inicial.' : undefined}
-                              onChange={(evento) => cambiar('inicial', importeEditado(evento.target.value))} />
+                            <Tooltip texto={!admin ? 'Solo Admin y Super Administrador pueden corregir la cuota inicial.' : null}>
+                              <input id={`${titulo}-inicial`} className={estiloCampo(nuevaInicial !== undefined)} inputMode="numeric" value={borrador.inicial}
+                                disabled={!admin}
+                                onChange={(evento) => cambiar('inicial', importeEditado(evento.target.value))} />
+                            </Tooltip>
                           </div>
                         ) : (
                           <div className="min-w-0">
