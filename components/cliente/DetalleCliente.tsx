@@ -1460,7 +1460,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-5">
               {(() => {
                 const h = pagoHistorico.historico
                 const venc = h?.fechaVencimiento
@@ -1471,109 +1471,188 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                   venc && !Number.isNaN(venc.getTime()) && !Number.isNaN(pago.getTime())
                     ? Math.round((pago.getTime() - venc.getTime()) / 86400000)
                     : null
+                const hayCuota =
+                  h?.numeroCuota != null ||
+                  h?.montoCuota != null ||
+                  h?.estadoCuota != null ||
+                  venc != null
+                const hayDesglose =
+                  (h?.capitalCuota ?? 0) > 0 ||
+                  (h?.interesCuota ?? 0) > 0 ||
+                  (h?.interesMora ?? 0) > 0
+                const hayCredito =
+                  h?.credito != null ||
+                  h?.estadoCredito != null ||
+                  h?.frecuenciaPago != null ||
+                  h?.saldoPendienteCredito != null
                 return (
                   <>
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-                      {h?.credito && (
-                        <div className="col-span-2">
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Crédito</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{h.credito}</dd>
-                        </div>
-                      )}
-                      <div>
-                        <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Fecha del abono</dt>
-                        <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatFechaHoraBogota(pagoHistorico.fecha)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Abonado</dt>
-                        <dd className="text-sm font-bold text-slate-900 mt-0.5">{formatCurrency(pagoHistorico.monto)}</dd>
-                      </div>
-                      {h?.numeroCuota != null && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Cuota</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
-                            {h.numeroCuota} de {h.totalCuotas ?? '—'}
-                          </dd>
-                        </div>
-                      )}
-                      {h?.montoCuota != null && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Valor de la cuota</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.montoCuota)}</dd>
-                        </div>
-                      )}
-                      {venc && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Vencimiento</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
-                            {formatFechaHoraBogota(h!.fechaVencimiento!)}
-                          </dd>
-                        </div>
-                      )}
-                      {h?.estadoCuota && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Estado de la cuota</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
-                            {humanizeEnumLabel(h.estadoCuota) || h.estadoCuota}
-                          </dd>
-                        </div>
-                      )}
-                      {h?.interesMora != null && h.interesMora > 0 && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Interés de mora en la cuota</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.interesMora)}</dd>
-                        </div>
-                      )}
-                      {h?.capitalCuota != null && h.capitalCuota > 0 && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Capital de la cuota</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.capitalCuota)}</dd>
-                        </div>
-                      )}
-                      {h?.interesCuota != null && h.interesCuota > 0 && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Interés de la cuota</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.interesCuota)}</dd>
-                        </div>
-                      )}
-                      <div>
-                        <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Método</dt>
-                        <dd className="text-sm font-semibold text-slate-800 mt-0.5">{pagoHistorico.metodo}</dd>
-                      </div>
-                      {h?.estadoCredito && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Estado del crédito</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
-                            {humanizeEnumLabel(h.estadoCredito) || h.estadoCredito}
-                          </dd>
-                        </div>
-                      )}
-                      {h?.frecuenciaPago && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Frecuencia</dt>
-                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
-                            {humanizeEnumLabel(h.frecuenciaPago) || h.frecuenciaPago}
-                          </dd>
-                        </div>
-                      )}
-                      {h?.saldoPendienteCredito != null && (
-                        <div>
-                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Saldo pendiente del crédito (hoy)</dt>
-                          <dd className="text-sm font-bold text-slate-900 mt-0.5">{formatCurrency(h.saldoPendienteCredito)}</dd>
-                        </div>
-                      )}
-                    </dl>
-                    {diasVsVencimiento != null && diasVsVencimiento !== 0 && (
-                      <p className={`text-xs font-bold rounded-2xl border px-3 py-2.5 ${
-                        diasVsVencimiento > 0
-                          ? 'bg-amber-50 border-amber-200 text-amber-800'
-                          : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      }`}>
-                        {diasVsVencimiento > 0
-                          ? `Se pagó ${diasVsVencimiento} día${diasVsVencimiento === 1 ? '' : 's'} después del vencimiento.`
-                          : `Se pagó ${Math.abs(diasVsVencimiento)} día${Math.abs(diasVsVencimiento) === 1 ? '' : 's'} antes del vencimiento.`}
+                    {/* Lo primero que se busca: cuanto y cuando. */}
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                        Abonado el {formatFechaHoraBogota(pagoHistorico.fecha)}
                       </p>
+                      <p className="mt-1 text-2xl font-black text-slate-900">
+                        {formatCurrency(pagoHistorico.monto)}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
+                        <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5">
+                          {pagoHistorico.metodo}
+                        </span>
+                        <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-indigo-700">
+                          Importado
+                        </span>
+                        {h?.credito && (
+                          <span className="truncate">{h.credito}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {hayCuota && (
+                      <section>
+                        <h4 className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                          La cuota
+                        </h4>
+                        <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                          {h?.numeroCuota != null && (
+                            <div>
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Cuota</dt>
+                              <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                                {h.numeroCuota} de {h.totalCuotas ?? '—'}
+                              </dd>
+                            </div>
+                          )}
+                          {h?.montoCuota != null && (
+                            <div>
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Valor de la cuota</dt>
+                              <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.montoCuota)}</dd>
+                            </div>
+                          )}
+                          {h?.estadoCuota && (
+                            <div>
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                Estado de la cuota
+                                <AyudaContextual
+                                  texto="Cómo quedó registrada la cuota en la carga histórica: pagada, parcial o pendiente."
+                                  de="el estado de la cuota"
+                                  tamano="pequeno"
+                                />
+                              </dt>
+                              <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                                {humanizeEnumLabel(h.estadoCuota) || h.estadoCuota}
+                              </dd>
+                            </div>
+                          )}
+                          {venc && (
+                            <div>
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                Vencimiento
+                                <AyudaContextual
+                                  texto="La fecha en que vencía esta cuota; si tuvo prórroga, la fecha prorrogada."
+                                  de="el vencimiento de la cuota"
+                                  tamano="pequeno"
+                                />
+                              </dt>
+                              <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                                {formatFechaHoraBogota(h!.fechaVencimiento!)}
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+                        {diasVsVencimiento != null && (
+                          <p className={`mt-2 text-xs font-bold rounded-2xl border px-3 py-2.5 ${
+                            diasVsVencimiento > 0
+                              ? 'bg-amber-50 border-amber-200 text-amber-800'
+                              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          }`}>
+                            {diasVsVencimiento > 0
+                              ? `Se pagó ${diasVsVencimiento} día${diasVsVencimiento === 1 ? '' : 's'} después del vencimiento.`
+                              : `Se pagó ${Math.abs(diasVsVencimiento)} día${Math.abs(diasVsVencimiento) === 1 ? '' : 's'} antes del vencimiento.`}
+                          </p>
+                        )}
+                      </section>
                     )}
+
+                    {hayDesglose && (
+                      <section>
+                        <h4 className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                          Desglose de la cuota
+                        </h4>
+                        <dl className="grid grid-cols-3 gap-2">
+                          {(h?.capitalCuota ?? 0) > 0 && (
+                            <div className="rounded-xl border border-slate-200 bg-white p-3">
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Capital</dt>
+                              <dd className="mt-0.5 text-sm font-bold text-slate-900">{formatCurrency(h!.capitalCuota!)}</dd>
+                            </div>
+                          )}
+                          {(h?.interesCuota ?? 0) > 0 && (
+                            <div className="rounded-xl border border-slate-200 bg-white p-3">
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Interés</dt>
+                              <dd className="mt-0.5 text-sm font-bold text-slate-900">{formatCurrency(h!.interesCuota!)}</dd>
+                            </div>
+                          )}
+                          {(h?.interesMora ?? 0) > 0 && (
+                            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-amber-600">
+                                Mora
+                                <AyudaContextual
+                                  ayuda="interesPorMora"
+                                  de="el interés de mora"
+                                  tamano="pequeno"
+                                />
+                              </dt>
+                              <dd className="mt-0.5 text-sm font-bold text-amber-800">{formatCurrency(h!.interesMora!)}</dd>
+                            </div>
+                          )}
+                        </dl>
+                      </section>
+                    )}
+
+                    {hayCredito && (
+                      <section>
+                        <h4 className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                          El crédito hoy
+                        </h4>
+                        <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                          {h?.estadoCredito && (
+                            <div>
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Estado del crédito</dt>
+                              <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                                {humanizeEnumLabel(h.estadoCredito) || h.estadoCredito}
+                              </dd>
+                            </div>
+                          )}
+                          {h?.frecuenciaPago && (
+                            <div>
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                Frecuencia
+                                <AyudaContextual ayuda="frecuenciaDePago" de="la frecuencia de pago" tamano="pequeno" />
+                              </dt>
+                              <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                                {humanizeEnumLabel(h.frecuenciaPago) || h.frecuenciaPago}
+                              </dd>
+                            </div>
+                          )}
+                          {h?.saldoPendienteCredito != null && (
+                            <div className="col-span-2">
+                              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                Saldo pendiente del crédito
+                                <AyudaContextual
+                                  texto="Lo que falta por cobrar de este crédito a la fecha de hoy — no al día del abono, que la importación no conserva."
+                                  de="el saldo pendiente del crédito"
+                                  tamano="pequeno"
+                                />
+                              </dt>
+                              <dd className="text-lg font-black text-slate-900 mt-0.5">
+                                {formatCurrency(h.saldoPendienteCredito)}
+                                <span className="ml-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">hoy</span>
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+                      </section>
+                    )}
+
                     <p className="text-xs font-medium text-slate-500 leading-relaxed bg-slate-50 border border-slate-100 rounded-2xl p-3">
                       Este abono viene de la carga histórica: no tiene un registro de pago individual,
                       así que no hay cobrador ni comprobantes. El desglose capital/interés es el de la cuota.
