@@ -951,10 +951,22 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                       </p>
                     </div>
                     <div className="space-y-3">
-                {grupo.items.map((pago) => (
+                {grupo.items.map((pago) => {
+                  const abrirPago = () =>
+                    pago.id.startsWith('hist-') ? setPagoHistorico(pago) : setPagoADetalle(pago)
+                  return (
                   <div
                     key={pago.id}
-                    onClick={() => (pago.id.startsWith('hist-') ? setPagoHistorico(pago) : setPagoADetalle(pago))}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Ver detalle del pago ${pago.id.startsWith('hist-') ? 'importado' : `#${pago.referencia || pago.id.slice(0, 8)}`}`}
+                    onClick={abrirPago}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        abrirPago()
+                      }
+                    }}
                     className="group p-4 sm:p-5 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-sm transition-all duration-200 bg-white/50 cursor-pointer"
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1003,8 +1015,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                         <button aria-label="Ver detalle del pago"
                           onClick={(e) => {
                             e.stopPropagation()
-                            if (pago.id.startsWith('hist-')) setPagoHistorico(pago)
-                            else setPagoADetalle(pago)
+                            abrirPago()
                           }}
                           className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-900 transition-colors"
                         >
@@ -1013,7 +1024,8 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                       </div>
                     </div>
                   </div>
-                ))}
+                  )
+                })}
                     </div>
                   </section>
                 ))}

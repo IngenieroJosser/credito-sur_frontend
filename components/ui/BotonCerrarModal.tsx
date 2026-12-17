@@ -29,13 +29,13 @@ export default function BotonCerrarModal({
   onClose,
   className,
   disabled,
-}: {
+}: Readonly<{
   /** Recibe el click: hay llamadores que leen el evento (ej. stopPropagation). */
   onClose?: MouseEventHandler<HTMLButtonElement>
   className?: string
   /** Para modales que bloquean el cierre mientras procesan (ej. importación). */
   disabled?: boolean
-}) {
+}>) {
   return (
     <Tooltip texto="Cerrar">
       <button
