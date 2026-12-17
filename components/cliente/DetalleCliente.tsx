@@ -1461,15 +1461,15 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
 
       {pagoHistorico && (
         <div className="fixed inset-0 capa-modal-encima flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 scrollbar-hide animate-in fade-in duration-200 motion-reduce:animate-none">
-          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-slate-100 flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-xl font-bold text-slate-900">Pago importado</h3>
+          <div className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-white shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-6">
+              <div className="min-w-0">
+                <h3 className="text-lg font-bold text-slate-900 sm:text-xl">Pago importado</h3>
                 <p className="text-sm text-slate-500">Abono registrado en la importación histórica</p>
               </div>
               <BotonCerrarModal onClose={() => setPagoHistorico(null)} className="-mr-2" />
             </div>
-            <div className="p-6 space-y-5">
+            <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
               {(() => {
                 const h = pagoHistorico.historico
                 const venc = h?.fechaVencimiento
@@ -1592,19 +1592,23 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                         </h4>
                         <dl className="grid grid-cols-3 gap-2">
                           {(h?.capitalCuota ?? 0) > 0 && (
-                            <div className="rounded-xl border border-slate-200 bg-white p-3">
+                            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
                               <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Capital</dt>
-                              <dd className="mt-0.5 text-sm font-bold text-slate-900">{formatCurrency(h!.capitalCuota!)}</dd>
+                              <dd className="mt-0.5">
+                                <Cifra valor={h!.capitalCuota} tamano="normal" className="font-bold text-slate-900" />
+                              </dd>
                             </div>
                           )}
                           {(h?.interesCuota ?? 0) > 0 && (
-                            <div className="rounded-xl border border-slate-200 bg-white p-3">
+                            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
                               <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Interés</dt>
-                              <dd className="mt-0.5 text-sm font-bold text-slate-900">{formatCurrency(h!.interesCuota!)}</dd>
+                              <dd className="mt-0.5">
+                                <Cifra valor={h!.interesCuota} tamano="normal" className="font-bold text-slate-900" />
+                              </dd>
                             </div>
                           )}
                           {(h?.interesMora ?? 0) > 0 && (
-                            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                            <div className="min-w-0 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
                               <dt className="text-[10px] font-bold uppercase tracking-widest text-amber-600">
                                 Mora
                                 <AyudaContextual
@@ -1613,7 +1617,9 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                                   tamano="pequeno"
                                 />
                               </dt>
-                              <dd className="mt-0.5 text-sm font-bold text-amber-800">{formatCurrency(h!.interesMora!)}</dd>
+                              <dd className="mt-0.5">
+                                <Cifra valor={h!.interesMora} tamano="normal" className="font-bold text-amber-800" />
+                              </dd>
                             </div>
                           )}
                         </dl>
