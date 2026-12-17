@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
+  Clock,
   CreditCard,
   FileText,
   Image as ImageIcon,
@@ -18,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
-import { formatCurrency, resolveMediaUrl } from '@/lib/utils'
+import { formatCurrency, resolveMediaUrl, tiempoTranscurrido } from '@/lib/utils'
 import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
@@ -156,17 +157,19 @@ function Field({
   icon,
   label,
   value,
+  accion,
 }: {
   icon: React.ReactNode
   label: string
   // Lo que se pinta en la fila: texto o numero ya formateado, o un nodo cuando la fila
   // lleva una insignia. `any` aqui dejaba pasar un objeto, que sale como "[object Object]".
   value?: React.ReactNode
+  accion?: React.ReactNode
 }) {
   return (
-    <div className="flex gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3">
+    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3">
       <div className="mt-0.5 text-slate-400">{icon}</div>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
           {label}
         </p>
@@ -174,7 +177,32 @@ function Field({
           {text(value) || 'No registrado'}
         </p>
       </div>
+      {accion}
     </div>
+  )
+}
+
+/**
+ * El teléfono solo sirve si se puede marcar: en móvil `tel:` abre el teclado
+ * y en escritorio el handler del SO. Se limpian los espacios y se deja solo
+ * dígitos/con `+` para que el marcador no falle con formatos raros.
+ */
+const hrefTelefono = (telefono?: unknown) => {
+  const limpio = String(telefono ?? '').replace(/[^\d+]/g, '')
+  return limpio.length >= 7 ? `tel:${limpio}` : null
+}
+
+function BotonLlamar({ telefono }: { telefono?: unknown }) {
+  const href = hrefTelefono(telefono)
+  if (!href) return null
+  return (
+    <a
+      href={href}
+      aria-label="Llamar"
+      className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-emerald-600 transition hover:bg-emerald-100"
+    >
+      <Phone className="h-4 w-4" />
+    </a>
   )
 }
 
@@ -257,6 +285,16 @@ export default function AlertaClienteDetalleModal({
   const documento = text(metadata.documento, cliente.dni)
   const estado = text(alerta?.estado, metadata.estadoAlerta, 'ACTIVA')
   const activa = estado.toUpperCase() === 'ACTIVA'
+  const reportante = text(
+    alerta?.reportadoPor
+      ? `${alerta.reportadoPor.nombres || ''} ${alerta.reportadoPor.apellidos || ''}`.trim()
+      : '',
+  )
+  const resueltoPor = text(
+    alerta?.resueltoPor
+      ? `${alerta.resueltoPor.nombres || ''} ${alerta.resueltoPor.apellidos || ''}`.trim()
+      : '',
+  )
 
   return (
     <Portal>
@@ -291,6 +329,23 @@ export default function AlertaClienteDetalleModal({
                 <p className="mt-1 text-sm font-bold text-slate-500">
                   {documento ? `Documento ${documento}` : 'Sin documento'} ·{' '}
                   {text(metadata.rutaNombre, ruta.nombre) || 'Sin ruta asignada'}
+                </p>
+                <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-slate-400">
+                  {alerta?.creadoEn ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3 w-3" />
+                      Reportada {tiempoTranscurrido(alerta.creadoEn)}
+                      {formatDate(alerta.creadoEn) !== 'Sin fecha'
+                        ? ` · ${formatDate(alerta.creadoEn)}`
+                        : ''}
+                    </span>
+                  ) : null}
+                  {reportante ? (
+                    <>
+                      <span className="text-slate-300">·</span>
+                      <span>por {reportante}</span>
+                    </>
+                  ) : null}
                 </p>
               </div>
 
@@ -365,7 +420,12 @@ export default function AlertaClienteDetalleModal({
 
                   <Section title="Contacto y ruta" icon={<User className="h-4 w-4" />}>
                     <div className="grid gap-3">
-                      <Field icon={<Phone className="h-4 w-4" />} label="Teléfono" value={text(cliente.telefono, metadata.telefono)} />
+                      <Field
+                        icon={<Phone className="h-4 w-4" />}
+                        label="Teléfono"
+                        value={text(cliente.telefono, metadata.telefono)}
+                        accion={<BotonLlamar telefono={text(cliente.telefono, metadata.telefono)} />}
+                      />
                       <Field icon={<MapPin className="h-4 w-4" />} label="Dirección" value={text(cliente.direccion, metadata.direccion)} />
                       <Field icon={<Route className="h-4 w-4" />} label="Ruta" value={text(ruta.nombre, metadata.rutaNombre)} />
                       <Field
@@ -384,9 +444,12 @@ export default function AlertaClienteDetalleModal({
                       <div className="grid gap-3">
                         {referencias.map((ref, index) => (
                           <div key={`${ref.tipo || 'ref'}-${index}`} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
-                            <p className="text-sm font-black text-slate-900">
-                              {text(ref.nombre) || 'Referencia sin nombre'}
-                            </p>
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-sm font-black text-slate-900">
+                                {text(ref.nombre) || 'Referencia sin nombre'}
+                              </p>
+                              <BotonLlamar telefono={ref.telefono} />
+                            </div>
                             <p className="mt-1 text-sm font-bold text-slate-600">
                               {text(ref.telefono) || 'Sin teléfono'}
                             </p>
@@ -520,6 +583,25 @@ export default function AlertaClienteDetalleModal({
                 </div>
               </div>
             )}
+
+            {!loading && !activa ? (
+              <div className="mt-4 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                <div className="min-w-0 text-sm">
+                  <p className="font-black text-emerald-900">Alerta resuelta</p>
+                  <p className="mt-0.5 font-semibold text-emerald-800">
+                    {resueltoPor ? `por ${resueltoPor}` : 'Por el equipo'}
+                    {alerta?.resueltoEn ? ` · ${formatDate(alerta.resueltoEn)}` : ''}
+                    {tiempoTranscurrido(alerta?.resueltoEn) ? ` (${tiempoTranscurrido(alerta?.resueltoEn)})` : ''}
+                  </p>
+                  {text(alerta?.motivoResolucion) ? (
+                    <p className="mt-1 font-semibold text-emerald-700">
+                      {text(alerta?.motivoResolucion)}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

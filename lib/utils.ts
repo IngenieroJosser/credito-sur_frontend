@@ -1,6 +1,7 @@
 import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
 import { baseApi } from '@/lib/api/baseUrl'
+import { formatFechaBogota } from '@/lib/format-date'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -260,4 +261,25 @@ export const isUuid = (value?: string | null) => {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     String(value || '').trim(),
   )
+}
+
+/**
+ * «hace 5 min», «hace 3 h», «hace 2 días» — para que una alerta se lea como
+ * viva. Devuelve '' si la fecha no se entiende.
+ */
+export const tiempoTranscurrido = (value?: string | Date | null) => {
+  if (!value) return ''
+  const fecha = value instanceof Date ? value : new Date(value)
+  const ms = fecha.getTime()
+  if (Number.isNaN(ms)) return ''
+  const dif = Date.now() - ms
+  if (dif < 0) return 'recién'
+  const min = Math.floor(dif / 60000)
+  if (min < 1) return 'hace un momento'
+  if (min < 60) return `hace ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `hace ${h} h`
+  const d = Math.floor(h / 24)
+  if (d < 30) return `hace ${d} ${d === 1 ? 'día' : 'días'}`
+  return formatFechaBogota(fecha, { day: '2-digit', month: 'short' })
 }

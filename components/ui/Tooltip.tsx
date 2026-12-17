@@ -78,6 +78,12 @@ export default function Tooltip({
   } | null>(null)
 
   const temporizadorRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /**
+   * Si la ayuda se abrió con toque largo, el `click` que llega al soltar el
+   * dedo no debe ejecutar la acción del botón: quien mantuvo el dedo para leer
+   * «Cerrar» no pidió cerrar. Se consume una sola vez y se limpia al ocultar.
+   */
+  const tragarClicRef = useRef(false)
 
   const limpiarTemporizador = useCallback(() => {
     if (temporizadorRef.current) {
@@ -107,6 +113,7 @@ export default function Tooltip({
 
   const ocultar = useCallback(() => {
     limpiarTemporizador()
+    tragarClicRef.current = false
     setVisible(false)
   }, [limpiarTemporizador])
 
@@ -133,10 +140,10 @@ export default function Tooltip({
   const iniciarToqueLargo = useCallback(
     (ancla: HTMLElement) => {
       limpiarTemporizador()
-      temporizadorRef.current = setTimeout(
-        () => mostrar(ancla),
-        ESPERA_TOQUE_LARGO,
-      )
+      temporizadorRef.current = setTimeout(() => {
+        tragarClicRef.current = true
+        mostrar(ancla)
+      }, ESPERA_TOQUE_LARGO)
     },
     [limpiarTemporizador, mostrar],
   )
@@ -202,15 +209,44 @@ export default function Tooltip({
             propio<React.FocusEvent>('onBlur')?.(evento)
             ocultar()
           },
-          onTouchStart: (evento: React.TouchEvent<HTMLElement>) => {
-            propio<React.TouchEvent>('onTouchStart')?.(evento)
-            iniciarToqueLargo(evento.currentTarget)
-          },
-          onTouchEnd: (evento: React.TouchEvent) => {
-            propio<React.TouchEvent>('onTouchEnd')?.(evento)
-            limpiarTemporizador()
-          },
-          onTouchCancel: ocultar,
+          /*
+           * En táctil NO hay tooltip automático.
+           *
+           * Antes un toque largo de 400 ms abría la hoja de ayuda y el `click`
+           * que lo soltaba se tragaba (`tragarClicRef`): en la práctica, en un
+           * teléfono cualquiera apoya el dedo un instante de más —o el botón
+           * tarda en responder— y «el botón no hace nada, solo abre el
+           * tooltip». Medido por usuarios: hasta el botón de cerrar del modal
+           * parecía muerto. La ayuda de un icono en el móvil ya tiene su
+           * sitio: el `aria-label` para el lector de pantalla y el `?` de
+           * `AyudaContextual`/`abrirAlPulsar`, que sí responde al toque porque
+           * para eso está.
+           *
+           * Sin estos manejadores el `onClick` original del control queda
+           * intacto (cloneElement solo pisa las props que se le pasan), así
+           * que el botón ejecuta su acción al primer toque, siempre.
+           */
+          ...(punteroGrueso
+            ? {}
+            : {
+                onTouchStart: (evento: React.TouchEvent<HTMLElement>) => {
+                  propio<React.TouchEvent>('onTouchStart')?.(evento)
+                  iniciarToqueLargo(evento.currentTarget)
+                },
+                onTouchEnd: (evento: React.TouchEvent) => {
+                  propio<React.TouchEvent>('onTouchEnd')?.(evento)
+                  limpiarTemporizador()
+                },
+                onTouchCancel: ocultar,
+                onClick: (evento: React.MouseEvent<HTMLElement>) => {
+                  if (tragarClicRef.current) {
+                    tragarClicRef.current = false
+                    evento.preventDefault()
+                    return
+                  }
+                  propio<React.MouseEvent>('onClick')?.(evento)
+                },
+              }),
       }) as Record<string, unknown>
 
   /*
@@ -241,11 +277,18 @@ export default function Tooltip({
   const conAncla = hijoDeshabilitado ? (
     <span
       className="inline-flex w-[inherit] max-w-full"
-      onMouseEnter={(evento) => mostrar(evento.currentTarget)}
+      onMouseEnter={(evento) => {
+        if (!punteroGrueso) mostrar(evento.currentTarget)
+      }}
       onMouseLeave={ocultar}
-      onTouchStart={(evento) => iniciarToqueLargo(evento.currentTarget)}
-      onTouchEnd={limpiarTemporizador}
-      onTouchCancel={ocultar}
+      {...(punteroGrueso
+        ? {}
+        : {
+            onTouchStart: (evento: React.TouchEvent) =>
+              iniciarToqueLargo(evento.currentTarget as HTMLElement),
+            onTouchEnd: limpiarTemporizador,
+            onTouchCancel: ocultar,
+          })}
     >
       {cloneElement(children, {
         'aria-describedby': visible ? id : undefined,

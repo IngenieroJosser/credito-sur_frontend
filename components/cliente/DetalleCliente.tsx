@@ -122,6 +122,22 @@ export interface Pago {
   icono: React.ReactNode;
   /** Los adjuntos del pago (comprobantes). Mismo tipo que usa `pagos-service`. */
   archivos?: ArchivoMultimediaPago[];
+  /**
+   * Lo que se sabe del abono importado (`hist-`): la cuota de la que salio y
+   * el credito al que pertenecia. Sin `Pago` detras no hay cobrador,
+   * comprobante ni desglose; esto es todo lo que el registro historico
+   * conserva y lo que el modal de detalle puede mostrar.
+   */
+  historico?: {
+    prestamoId: string | null;
+    credito: string;
+    numeroCuota: number | null;
+    totalCuotas: number | null;
+    fechaVencimiento: string | null;
+    montoCuota: number | null;
+    estadoCuota: string | null;
+    interesMora: number | null;
+  };
 }
 
 export interface Comentario {
@@ -1384,30 +1400,92 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
               </button>
             </div>
             <div className="p-6 space-y-4">
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-                <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Fecha</dt>
-                  <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatFechaHoraBogota(pagoHistorico.fecha)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Monto</dt>
-                  <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(pagoHistorico.monto)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Cuota</dt>
-                  <dd className="text-sm font-semibold text-slate-800 mt-0.5">
-                    {String(pagoHistorico.cuota).includes(',') ? 'Cuotas' : 'Cuota'} {pagoHistorico.cuota}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Método</dt>
-                  <dd className="text-sm font-semibold text-slate-800 mt-0.5">{pagoHistorico.metodo}</dd>
-                </div>
-              </dl>
-              <p className="text-xs font-medium text-slate-500 leading-relaxed bg-slate-50 border border-slate-100 rounded-2xl p-3">
-                Este abono viene de la carga histórica y no tiene un registro de pago individual:
-                por eso no hay cobrador, comprobantes ni reparto entre cuotas que mostrar.
-              </p>
+              {(() => {
+                const h = pagoHistorico.historico
+                const venc = h?.fechaVencimiento
+                  ? new Date(h.fechaVencimiento)
+                  : null
+                const pago = new Date(pagoHistorico.fecha)
+                const diasVsVencimiento =
+                  venc && !Number.isNaN(venc.getTime()) && !Number.isNaN(pago.getTime())
+                    ? Math.round((pago.getTime() - venc.getTime()) / 86400000)
+                    : null
+                return (
+                  <>
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                      {h?.credito && (
+                        <div className="col-span-2">
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Crédito</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{h.credito}</dd>
+                        </div>
+                      )}
+                      <div>
+                        <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Fecha del abono</dt>
+                        <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatFechaHoraBogota(pagoHistorico.fecha)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Abonado</dt>
+                        <dd className="text-sm font-bold text-slate-900 mt-0.5">{formatCurrency(pagoHistorico.monto)}</dd>
+                      </div>
+                      {h?.numeroCuota != null && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Cuota</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                            {h.numeroCuota} de {h.totalCuotas ?? '—'}
+                          </dd>
+                        </div>
+                      )}
+                      {h?.montoCuota != null && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Valor de la cuota</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.montoCuota)}</dd>
+                        </div>
+                      )}
+                      {venc && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Vencimiento</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                            {formatFechaHoraBogota(h!.fechaVencimiento!)}
+                          </dd>
+                        </div>
+                      )}
+                      {h?.estadoCuota && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Estado de la cuota</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                            {humanizeEnumLabel(h.estadoCuota) || h.estadoCuota}
+                          </dd>
+                        </div>
+                      )}
+                      {h?.interesMora != null && h.interesMora > 0 && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Interés de mora en la cuota</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.interesMora)}</dd>
+                        </div>
+                      )}
+                      <div>
+                        <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Método</dt>
+                        <dd className="text-sm font-semibold text-slate-800 mt-0.5">{pagoHistorico.metodo}</dd>
+                      </div>
+                    </dl>
+                    {diasVsVencimiento != null && diasVsVencimiento !== 0 && (
+                      <p className={`text-xs font-bold rounded-2xl border px-3 py-2.5 ${
+                        diasVsVencimiento > 0
+                          ? 'bg-amber-50 border-amber-200 text-amber-800'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      }`}>
+                        {diasVsVencimiento > 0
+                          ? `Se pagó ${diasVsVencimiento} día${diasVsVencimiento === 1 ? '' : 's'} después del vencimiento.`
+                          : `Se pagó ${Math.abs(diasVsVencimiento)} día${Math.abs(diasVsVencimiento) === 1 ? '' : 's'} antes del vencimiento.`}
+                      </p>
+                    )}
+                    <p className="text-xs font-medium text-slate-500 leading-relaxed bg-slate-50 border border-slate-100 rounded-2xl p-3">
+                      Este abono viene de la carga histórica y no tiene un registro de pago individual:
+                      por eso no hay cobrador, comprobantes ni desglose por capital e interés que mostrar.
+                    </p>
+                  </>
+                )
+              })()}
               <button
                 onClick={() => setPagoHistorico(null)}
                 className="w-full py-3 bg-accion text-white rounded-xl text-sm font-bold hover:bg-accion-fuerte transition-colors"

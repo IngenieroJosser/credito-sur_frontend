@@ -48,6 +48,7 @@ import { isTokenExpired } from '@/lib/auth/offlineAuth'
 import { formatRoleLabel } from '@/lib/display-labels'
 import SupervisorFloatingActionsGate from '@/components/dashboards/SupervisorFloatingActionsGate'
 import RegionesDesplazables from '@/components/a11y/RegionesDesplazables'
+import AlertaClienteGlobal from '@/components/alertas/AlertaClienteGlobal'
 import { cerrarSesion } from '@/services/autenticacion-service'
 import BotonAccion from '@/components/ui/BotonAccion'
 import type { SidebarModulo } from '@/lib/types/autenticacion-type'
@@ -1242,6 +1243,7 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
         className={`pt-16 ${showSidebar && asideDesktopVisible ? 'lg:pl-64' : ''} transition-all duration-300 ease-out ${mostrarAccesosRapidos ? 'pb-[calc(72px+env(safe-area-inset-bottom,0px))] lg:pb-0' : ''} ${isPageLoaded ? 'opacity-100 transform-none' : 'translate-y-4 opacity-0 scale-[0.99]'}`}
         style={{ opacity: isPageLoaded ? 1 : 0 }}
       >
+        <AlertaClienteGlobal />
         {children}
       </main>
 
