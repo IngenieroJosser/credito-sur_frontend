@@ -20,6 +20,7 @@ import {
 import AlertaClienteDetalleModal from '@/components/notificaciones/AlertaClienteDetalleModal'
 import { formatCurrency, resolveMediaUrl, tiempoTranscurrido } from '@/lib/utils'
 import { humanizeEnumLabel } from '@/lib/display-labels'
+import { mensajeDeError } from '@/lib/mensaje-de-error'
 
 /**
  * Franja global de "cliente no ubicado".
@@ -71,7 +72,7 @@ export default function AlertaClienteGlobal() {
   const [abierto, setAbierto] = useState(false)
   const [detalle, setDetalle] = useState<AlertaClienteParaDetalle | null>(null)
   const [cargandoDetalle, setCargandoDetalle] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   // Reloj de la última carga: el color del semáforo se calcula contra él, no
   // contra Date.now() en render (react-hooks/purity).
   const [ahora, setAhora] = useState(0)
@@ -83,10 +84,12 @@ export default function AlertaClienteGlobal() {
       if (!xhrVivo.current) return
       setAlertas(Array.isArray(data) ? data : [])
       setAhora(Date.now())
-      setError(false)
-    } catch {
+      setError(null)
+    } catch (e) {
       // La franja no puede tumbar la pantalla: si falla, se queda como estaba.
-      if (xhrVivo.current) setError(true)
+      if (xhrVivo.current) {
+        setError(mensajeDeError(e, 'Sin conexión con el servidor'))
+      }
     }
   }, [])
 
@@ -150,9 +153,7 @@ export default function AlertaClienteGlobal() {
                   : `${alertas.length} clientes no ubicados`}
               </span>
               <span className="block truncate text-[11px] font-semibold text-slate-500">
-                {error
-                  ? 'Sin conexión con el servidor'
-                  : 'Toca para ver el detalle'}
+                {error ?? 'Toca para ver el detalle'}
               </span>
             </span>
             <ChevronDown

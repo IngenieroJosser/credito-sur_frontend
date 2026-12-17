@@ -1,6 +1,7 @@
 import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
 import { baseApi } from '@/lib/api/baseUrl'
+import { formatFechaBogota } from '@/lib/format-date'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -280,5 +281,5 @@ export const tiempoTranscurrido = (value?: string | Date | null) => {
   if (h < 24) return `hace ${h} h`
   const d = Math.floor(h / 24)
   if (d < 30) return `hace ${d} ${d === 1 ? 'día' : 'días'}`
-  return fecha.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })
+  return formatFechaBogota(fecha, { day: '2-digit', month: 'short' })
 }
