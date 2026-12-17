@@ -221,6 +221,12 @@ export function pagosHistoricosDeCuotas(data: ClienteBackend): Pago[] {
             c.montoCuota ?? c.montoNominal ?? c.montoCuotaNormal ?? c.monto ?? null,
           estadoCuota: c.estadoActual ?? c.estado ?? null,
           interesMora: c.montoInteresMora ?? null,
+          capitalCuota: c.montoCapital ?? null,
+          interesCuota: c.montoInteres ?? null,
+          estadoCredito: p.estado ?? null,
+          saldoPendienteCredito:
+            p.saldoPendiente != null ? Number(p.saldoPendiente) : null,
+          frecuenciaPago: p.frecuenciaPago ?? null,
         },
       })
     }

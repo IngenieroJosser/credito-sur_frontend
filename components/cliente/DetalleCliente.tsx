@@ -137,6 +137,13 @@ export interface Pago {
     montoCuota: number | null;
     estadoCuota: string | null;
     interesMora: number | null;
+    /** Desglose de la cuota tal como quedo en la importacion. */
+    capitalCuota: number | null;
+    interesCuota: number | null;
+    /** Del credito al que pertenece el abono (estado y saldo de HOY). */
+    estadoCredito: string | null;
+    saldoPendienteCredito: number | null;
+    frecuenciaPago: string | null;
   };
 }
 
@@ -1463,10 +1470,44 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                           <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.interesMora)}</dd>
                         </div>
                       )}
+                      {h?.capitalCuota != null && h.capitalCuota > 0 && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Capital de la cuota</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.capitalCuota)}</dd>
+                        </div>
+                      )}
+                      {h?.interesCuota != null && h.interesCuota > 0 && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Interés de la cuota</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">{formatCurrency(h.interesCuota)}</dd>
+                        </div>
+                      )}
                       <div>
                         <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Método</dt>
                         <dd className="text-sm font-semibold text-slate-800 mt-0.5">{pagoHistorico.metodo}</dd>
                       </div>
+                      {h?.estadoCredito && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Estado del crédito</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                            {humanizeEnumLabel(h.estadoCredito) || h.estadoCredito}
+                          </dd>
+                        </div>
+                      )}
+                      {h?.frecuenciaPago && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Frecuencia</dt>
+                          <dd className="text-sm font-semibold text-slate-800 mt-0.5">
+                            {humanizeEnumLabel(h.frecuenciaPago) || h.frecuenciaPago}
+                          </dd>
+                        </div>
+                      )}
+                      {h?.saldoPendienteCredito != null && (
+                        <div>
+                          <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Saldo pendiente del crédito (hoy)</dt>
+                          <dd className="text-sm font-bold text-slate-900 mt-0.5">{formatCurrency(h.saldoPendienteCredito)}</dd>
+                        </div>
+                      )}
                     </dl>
                     {diasVsVencimiento != null && diasVsVencimiento !== 0 && (
                       <p className={`text-xs font-bold rounded-2xl border px-3 py-2.5 ${
@@ -1480,18 +1521,32 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                       </p>
                     )}
                     <p className="text-xs font-medium text-slate-500 leading-relaxed bg-slate-50 border border-slate-100 rounded-2xl p-3">
-                      Este abono viene de la carga histórica y no tiene un registro de pago individual:
-                      por eso no hay cobrador, comprobantes ni desglose por capital e interés que mostrar.
+                      Este abono viene de la carga histórica: no tiene un registro de pago individual,
+                      así que no hay cobrador ni comprobantes. El desglose capital/interés es el de la cuota.
                     </p>
                   </>
                 )
               })()}
-              <button
-                onClick={() => setPagoHistorico(null)}
-                className="w-full py-3 bg-accion text-white rounded-xl text-sm font-bold hover:bg-accion-fuerte transition-colors"
-              >
-                Entendido
-              </button>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setPagoHistorico(null)}
+                  className="flex-1 py-3 border border-slate-200 text-slate-600 rounded-xl text-sm font-bold hover:bg-slate-50 transition-colors"
+                >
+                  Cerrar
+                </button>
+                {pagoHistorico.historico?.prestamoId && (
+                  <button
+                    onClick={() => {
+                      const id = pagoHistorico.historico?.prestamoId
+                      setPagoHistorico(null)
+                      if (id) setIdPrestamoAVer(id)
+                    }}
+                    className="flex-1 py-3 bg-accion text-white rounded-xl text-sm font-bold hover:bg-accion-fuerte transition-colors"
+                  >
+                    Ver crédito
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

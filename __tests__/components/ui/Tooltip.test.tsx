@@ -2,6 +2,21 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import Tooltip from '@/components/ui/Tooltip'
 
 /**
+ * jsdom no implementa `PointerEvent`: `fireEvent.pointerOver(el, {pointerType})`
+ * crea un evento sin la propiedad. Aqui se despacha el evento nativo con
+ * `pointerType` definido, que es lo que el navegador real siempre trae.
+ */
+function dispararPuntero(
+  elemento: Element,
+  tipo: 'pointerover' | 'pointerout' | 'pointerdown',
+  pointerType: 'mouse' | 'touch' | 'pen',
+) {
+  const evento = new Event(tipo, { bubbles: true })
+  Object.defineProperty(evento, 'pointerType', { value: pointerType })
+  fireEvent(elemento, evento)
+}
+
+/**
  * Lo que tiene que cumplir la ayuda de un control.
  *
  * Se prueba el comportamiento, no el aspecto: que aparezca por los tres
@@ -27,10 +42,10 @@ describe('Tooltip', () => {
     )
     const boton = screen.getByRole('button')
 
-    fireEvent.mouseEnter(boton)
+    dispararPuntero(boton, 'pointerover', 'mouse')
     expect(screen.getByRole('tooltip')).toHaveTextContent('Eliminar')
 
-    fireEvent.mouseLeave(boton)
+    dispararPuntero(boton, 'pointerout', 'mouse')
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
@@ -57,33 +72,52 @@ describe('Tooltip', () => {
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
-  it('con el dedo sale tras un toque largo, no al roce', () => {
+  it('con el dedo NUNCA sale la ayuda: ni al roce ni al mantener pulsado', () => {
     jest.useFakeTimers()
+    const alPulsar = jest.fn()
     try {
       render(
         <Tooltip texto="Llamar">
-          <button>telefono</button>
+          <button onClick={alPulsar}>telefono</button>
         </Tooltip>,
       )
       const boton = screen.getByRole('button')
 
-      // Un toque corto no debe tapar la pantalla con una ayuda.
+      // El pointerenter del toque llega con pointerType 'touch': no abre.
+      dispararPuntero(boton, 'pointerover', 'touch')
+      dispararPuntero(boton, 'pointerdown', 'touch')
       fireEvent.touchStart(boton)
-      fireEvent.touchEnd(boton)
       act(() => {
-        jest.advanceTimersByTime(1000)
+        jest.advanceTimersByTime(2000)
       })
       expect(screen.queryByRole('tooltip')).toBeNull()
 
-      // Mantenerlo pulsado si.
-      fireEvent.touchStart(boton)
-      act(() => {
-        jest.advanceTimersByTime(500)
-      })
-      expect(screen.getByRole('tooltip')).toHaveTextContent('Llamar')
+      // Y el click del tap ejecuta la acción del botón, sin tragarse.
+      fireEvent.click(boton)
+      expect(alPulsar).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('tooltip')).toBeNull()
     } finally {
       jest.useRealTimers()
     }
+  })
+
+  it('el foco que sigue a un toque no abre la ayuda; el del teclado si', () => {
+    render(
+      <Tooltip texto="Ver detalle">
+        <button>ojo</button>
+      </Tooltip>,
+    )
+    const boton = screen.getByRole('button')
+
+    // Tap: pointerdown touch + focus de compatibilidad -> sin ayuda.
+    dispararPuntero(boton, 'pointerdown', 'touch')
+    fireEvent.focus(boton)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    fireEvent.blur(boton)
+
+    // Tab: foco de teclado sin pointerdown -> ayuda visible.
+    fireEvent.focus(boton)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Ver detalle')
   })
 
   it('queda enlazado con el control para el lector de pantalla', () => {
@@ -106,7 +140,7 @@ describe('Tooltip', () => {
         <button>solo</button>
       </Tooltip>,
     )
-    fireEvent.mouseEnter(screen.getByRole('button'))
+    fireEvent.pointerOver(screen.getByRole('button'), { pointerType: 'mouse' })
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
@@ -121,14 +155,14 @@ describe('Tooltip', () => {
     expect(alPulsar).toHaveBeenCalledTimes(1)
   })
 
-  it('no se lleva por delante un onMouseEnter propio del control', () => {
+  it('no se lleva por delante un onPointerEnter propio del control', () => {
     const alEntrar = jest.fn()
     render(
       <Tooltip texto="Confirmar">
-        <button onMouseEnter={alEntrar}>ok</button>
+        <button onPointerEnter={alEntrar}>ok</button>
       </Tooltip>,
     )
-    fireEvent.mouseEnter(screen.getByRole('button'))
+    dispararPuntero(screen.getByRole('button'), 'pointerover', 'mouse')
     expect(alEntrar).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('tooltip')).not.toBeNull()
   })
