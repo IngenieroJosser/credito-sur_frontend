@@ -881,7 +881,7 @@ export default function PagoDetalleModal({ isOpen, onClose, onRevertido, puedeCo
     <Portal>
       {/* Backdrop — mismo estilo que NotificacionDetalleModal */}
       <div
-        className="fixed inset-0 capa-modal flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+        className="fixed inset-0 capa-modal flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200"
         onClick={(e) => {
           if (e.target === e.currentTarget) handleClose()
         }}
@@ -1122,7 +1122,7 @@ export default function PagoDetalleModal({ isOpen, onClose, onRevertido, puedeCo
       {/* ── Lightbox de imagen expandida ──────────────────────────────────────── */}
       {imgExpanded && (
         <div
-          className="fixed inset-0 capa-modal-encima flex items-center justify-center bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
+          className="fixed inset-0 capa-modal-encima flex items-center justify-center bg-slate-900/80 md:backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
           onClick={(e) => {
             if (e.target === e.currentTarget) setImgExpanded(false)
           }}

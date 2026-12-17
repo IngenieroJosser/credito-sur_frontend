@@ -117,7 +117,7 @@ export function CapaAccion({ texto }: { texto?: string | null }) {
         aria-live="assertive"
         aria-busy="true"
         style={{ zIndex: ACCION_Z_INDEX }}
-        className="fixed inset-0 flex items-center justify-center bg-white/70 backdrop-blur-sm"
+        className="fixed inset-0 flex items-center justify-center bg-white/70 md:backdrop-blur-sm"
       >
         <div className="flex flex-col items-center gap-4 rounded-2xl bg-white px-8 py-6 shadow-xl border border-slate-200">
           <Spinner tamano="lg" />

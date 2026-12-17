@@ -359,7 +359,7 @@ export function CampoFecha({
         <Portal>
           {punteroGrueso ? (
             <div
-              className="fixed inset-0 flex items-end bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200"
+              className="fixed inset-0 flex items-end bg-slate-900/40 md:backdrop-blur-sm animate-in fade-in duration-200"
               style={{ zIndex: MODAL_ENCIMA_Z_INDEX }}
               onClick={() => cerrar(false)}
             >

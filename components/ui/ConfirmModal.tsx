@@ -84,7 +84,7 @@ export default function ConfirmModal({
   return (
     <Portal>
       <div 
-        className={`${FONDO_HOJA_MODAL} bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200`}
+        className={`${FONDO_HOJA_MODAL} bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200`}
         style={{ zIndex: ALERT_Z_INDEX }}
         onMouseDown={(e) => { mouseDownTargetRef.current = e.target }}
         onMouseUp={(e) => {

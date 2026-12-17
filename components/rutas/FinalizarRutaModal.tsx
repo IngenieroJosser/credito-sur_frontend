@@ -121,7 +121,7 @@ export function FinalizarRutaModal({
   return (
     <Portal>
       <div
-        className={`${FONDO_HOJA_MODAL} bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200 sm:`}
+        className={`${FONDO_HOJA_MODAL} bg-slate-950/60 md:backdrop-blur-sm animate-in fade-in duration-200 sm:`}
         style={{ zIndex: MODAL_Z_INDEX }}
         onClick={onClose}
       >

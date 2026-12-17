@@ -337,7 +337,7 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
       onClick={handleClose}
     >
       {/* Backdrop */}
-      <div className={`fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`} />
+      <div className={`fixed inset-0 bg-slate-900/50 md:backdrop-blur-sm transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`} />
 
       {/* Centered modal panel */}
       <div

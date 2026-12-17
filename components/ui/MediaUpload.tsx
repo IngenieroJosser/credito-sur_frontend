@@ -216,7 +216,7 @@ export default function MediaUpload({
                 
                 {/* Overlay de estado */}
                 {status === 'uploading' && (
-                  <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm flex flex-col items-center justify-center rounded-xl">
+                  <div className="absolute inset-0 bg-slate-900/60 md:backdrop-blur-sm flex flex-col items-center justify-center rounded-xl">
                     <Loader2 className="w-8 h-8 text-white animate-spin mb-2" />
                     <p className="text-white text-sm font-bold mb-2">Subiendo...</p>
                     <div className="w-48 h-2 bg-white/20 rounded-full overflow-hidden">
@@ -259,7 +259,7 @@ export default function MediaUpload({
                 
                 {/* Overlay de estado - solo durante upload */}
                 {status === 'uploading' && (
-                  <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm flex flex-col items-center justify-center rounded-xl pointer-events-none">
+                  <div className="absolute inset-0 bg-slate-900/60 md:backdrop-blur-sm flex flex-col items-center justify-center rounded-xl pointer-events-none">
                     <Loader2 className="w-8 h-8 text-white animate-spin mb-2" />
                     <p className="text-white text-sm font-bold mb-2">Subiendo video...</p>
                     <div className="w-48 h-2 bg-white/20 rounded-full overflow-hidden">
@@ -394,7 +394,7 @@ export default function MediaUpload({
         >
           {/* Backdrop */}
           <div 
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200 motion-reduce:animate-none" 
+            className="fixed inset-0 bg-slate-900/60 md:backdrop-blur-sm transition-opacity animate-in fade-in duration-200 motion-reduce:animate-none" 
             aria-hidden="true"
           />
           

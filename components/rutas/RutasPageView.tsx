@@ -1949,7 +1949,7 @@ export const RutasPageView = ({
       {!readOnly && showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
           <div
-            className="absolute inset-0 bg-slate-900/30 backdrop-blur-sm transition-opacity"
+            className="absolute inset-0 bg-slate-900/30 md:backdrop-blur-sm transition-opacity"
             onClick={() => setShowModal(false)}
           />
 
@@ -2472,7 +2472,7 @@ export const RutasPageView = ({
       {/* Modal de Recolectar Dinero con monto personalizable */}
       {showRecolectarModal && routeForTransfer && (
         <div
-          className="fixed inset-0 capa-modal flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200 motion-reduce:animate-none"
+          className="fixed inset-0 capa-modal flex items-center justify-center bg-black/40 md:backdrop-blur-sm p-4 animate-in fade-in duration-200 motion-reduce:animate-none"
           onClick={() => setShowRecolectarModal(false)}
         >
           <div

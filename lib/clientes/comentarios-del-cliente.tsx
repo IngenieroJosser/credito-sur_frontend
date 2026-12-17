@@ -222,9 +222,11 @@ export function pagosHistoricosDeCuotas(data: ClienteBackend): Pago[] {
           montoCuota:
             c.montoCuota ?? c.montoNominal ?? c.montoCuotaNormal ?? c.monto ?? null,
           estadoCuota: c.estadoActual ?? c.estado ?? null,
-          interesMora: c.montoInteresMora ?? null,
-          capitalCuota: c.montoCapital ?? null,
-          interesCuota: c.montoInteres ?? null,
+          // Prisma devuelve los Decimal como string: hay que pasarlos a numero
+          // o `Cifra` —que exige number— pinta «—» en vez del valor.
+          interesMora: c.montoInteresMora != null ? Number(c.montoInteresMora) : null,
+          capitalCuota: c.montoCapital != null ? Number(c.montoCapital) : null,
+          interesCuota: c.montoInteres != null ? Number(c.montoInteres) : null,
           estadoCredito: p.estado ?? null,
           saldoPendienteCredito:
             p.saldoPendiente != null ? Number(p.saldoPendiente) : null,

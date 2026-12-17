@@ -459,7 +459,7 @@ export default function ClienteDetalleSupervisorPage() {
       {showPagoModal && (
         <Portal>
           <div
-            className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+            className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200"
             style={{ zIndex: MODAL_Z_INDEX }}
             onClick={resetPagoModal}
           >
@@ -722,7 +722,7 @@ export default function ClienteDetalleSupervisorPage() {
       {showCreditoModal && (
         <Portal>
           <div
-            className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+            className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200"
             style={{ zIndex: MODAL_Z_INDEX }}
             onClick={resetCreditoModal}
           >
@@ -976,7 +976,7 @@ export default function ClienteDetalleSupervisorPage() {
       {showNewClientModal && (
         <Portal>
           <div
-            className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+            className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200"
             style={{ zIndex: MODAL_Z_INDEX }}
             onClick={resetNuevoClienteForm}
           >

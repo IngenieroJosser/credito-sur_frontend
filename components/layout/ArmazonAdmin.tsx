@@ -1345,7 +1345,7 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
       {showMarkAllConfirm &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div className="fixed inset-0 z-[2147483647] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="fixed inset-0 z-[2147483647] flex items-center justify-center p-4 bg-slate-900/60 md:backdrop-blur-sm animate-in fade-in duration-200">
             <div className="w-full max-w-sm rounded-[2rem] bg-white shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
               <div className="p-8 text-center">
                 <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-6">

@@ -101,32 +101,44 @@ describe('Tooltip', () => {
     }
   })
 
-  it('el foco que sigue a un toque no abre la ayuda; el del teclado si', () => {
+  /**
+   * El foco que llega pegado a una pulsación es de compatibilidad del
+   * navegador, no de teclado: no debe abrir la ayuda. Pasada la ventana de
+   * ~1 s, el foco de Tab sí cuenta como teclado y la abre.
+   */
+  function probarFocoTrasPulsacion(pointerType: 'mouse' | 'touch', texto: string) {
     jest.useFakeTimers()
     try {
       render(
-        <Tooltip texto="Ver detalle">
-          <button>ojo</button>
+        <Tooltip texto={texto}>
+          <button>x</button>
         </Tooltip>,
       )
       const boton = screen.getByRole('button')
 
-      // Tap: pointerdown touch + focus de compatibilidad -> sin ayuda.
-      dispararPuntero(boton, 'pointerdown', 'touch')
+      dispararPuntero(boton, 'pointerdown', pointerType)
       fireEvent.focus(boton)
       expect(screen.queryByRole('tooltip')).toBeNull()
       fireEvent.blur(boton)
 
-      // El foco de teclado llega sin toque reciente: hay que dejar pasar la
-      // ventana de compatibilidad (~1 s) para que el Tab cuente como teclado.
       act(() => {
         jest.advanceTimersByTime(1200)
       })
       fireEvent.focus(boton)
-      expect(screen.getByRole('tooltip')).toHaveTextContent('Ver detalle')
+      expect(screen.getByRole('tooltip')).toHaveTextContent(texto)
     } finally {
       jest.useRealTimers()
     }
+  }
+
+  it('el foco que sigue a un toque no abre la ayuda; el del teclado si', () => {
+    probarFocoTrasPulsacion('touch', 'Ver detalle')
+  })
+
+  it('el foco que sigue a un clic de mouse tampoco abre la ayuda', () => {
+    // El modal que se abre con un click le mueve el foco a su primera X:
+    // ese foco es programatico, no de teclado, y no debe mostrar «Cerrar».
+    probarFocoTrasPulsacion('mouse', 'Cerrar')
   })
 
   it('en un aparato de dedo el pointerenter no abre aunque diga mouse', () => {

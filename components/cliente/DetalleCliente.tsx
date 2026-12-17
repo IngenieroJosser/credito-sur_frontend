@@ -1279,7 +1279,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                 typeof document !== "undefined" &&
                 createPortal(
                   <div
-                    className="fixed inset-0 capa-modal-encima bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200 motion-reduce:animate-none"
+                    className="fixed inset-0 capa-modal-encima bg-black/80 md:backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200 motion-reduce:animate-none"
                     onClick={() => {
                       setLightboxIndex(null);
                       setIsZoomed(false);
@@ -1398,7 +1398,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
 
       {/* Modal de Nuevo Comentario */}
       {isNoteModalOpen && (
-        <div className="fixed inset-0 capa-modal-encima flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 scrollbar-hide animate-in fade-in duration-200 motion-reduce:animate-none">
+        <div className="fixed inset-0 capa-modal-encima flex items-center justify-center bg-slate-900/40 md:backdrop-blur-sm p-4 scrollbar-hide animate-in fade-in duration-200 motion-reduce:animate-none">
           <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="p-6 border-b border-slate-100">
               <h3 className="text-xl font-bold text-slate-900">
@@ -1472,7 +1472,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
       )}
 
       {pagoHistorico && (
-        <div className="fixed inset-0 capa-modal-encima flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 scrollbar-hide animate-in fade-in duration-200 motion-reduce:animate-none">
+        <div className="fixed inset-0 capa-modal-encima flex items-center justify-center bg-slate-900/40 md:backdrop-blur-sm p-4 scrollbar-hide animate-in fade-in duration-200 motion-reduce:animate-none">
           <div className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-white shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-6">
               <div className="min-w-0">
@@ -1673,13 +1673,14 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                                   tamano="pequeno"
                                 />
                               </dt>
-                              <dd className="mt-0.5 flex items-baseline gap-1.5">
+                              <dd className="mt-0.5 flex items-baseline justify-between gap-2">
                                 <Cifra
                                   valor={h.saldoPendienteCredito}
                                   tamano="grande"
                                   className="font-black text-slate-900"
+                                  classNameCaja="min-w-0 flex-1"
                                 />
-                                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">hoy</span>
+                                <span className="shrink-0 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">hoy</span>
                               </dd>
                             </div>
                           )}

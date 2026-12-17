@@ -1055,7 +1055,7 @@ export default function ArticulosContent() {
       {/* Modal Crear/Editar - Solo roles con permisos */}
       {(puedeCrear || puedeEditar) && (showNuevoModal || showEditarModal) && (
         <div
-          className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
+          className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
           onClick={() => {
             setShowNuevoModal(false)
             setShowEditarModal(false)
@@ -1395,7 +1395,7 @@ export default function ArticulosContent() {
       {/* Modal Eliminar - Solo roles con permiso */}
       {puedeEliminar && showEliminarModal && articuloSeleccionado && (
         <div
-          className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
+          className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
           onClick={() => {
             setShowEliminarModal(false)
             setArticuloSeleccionado(null)
@@ -1441,7 +1441,7 @@ export default function ArticulosContent() {
       {/* Modal Detalle - Todos los roles */}
       {showDetalleModal && articuloSeleccionado && (
         <div
-          className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
+          className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
           onClick={() => {
             setShowDetalleModal(false)
             setArticuloSeleccionado(null)
