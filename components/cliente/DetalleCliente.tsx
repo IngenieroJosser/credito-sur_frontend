@@ -922,6 +922,14 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                   </h2>
                   <p className="text-slate-500 text-sm font-medium">
                     {pagos.length} transacciones registradas
+                    {pagos.length > 0 && (
+                      <>
+                        {' · Total '}
+                        <span className="font-bold text-slate-700">
+                          {formatCurrency(pagos.reduce((acc, p) => acc + p.monto, 0))}
+                        </span>
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -946,7 +954,8 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                 {grupo.items.map((pago) => (
                   <div
                     key={pago.id}
-                    className="group p-4 sm:p-5 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-sm transition-all duration-200 bg-white/50"
+                    onClick={() => (pago.id.startsWith('hist-') ? setPagoHistorico(pago) : setPagoADetalle(pago))}
+                    className="group p-4 sm:p-5 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-sm transition-all duration-200 bg-white/50 cursor-pointer"
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-4 min-w-0">
@@ -956,7 +965,9 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                             <h3 className="font-bold text-slate-900">
-                              {pago.id.startsWith('hist-') ? 'Pago importado' : `Pago #${pago.id}`}
+                              {pago.id.startsWith('hist-')
+                                ? 'Pago importado'
+                                : `Pago #${pago.referencia || pago.id.slice(0, 8)}`}
                             </h3>
                             <span
                               className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
@@ -976,11 +987,6 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                               {String(pago.cuota).includes(',') ? 'Cuotas' : 'Cuota'} {pago.cuota}
                             </span>
                             <span>{pago.metodo}</span>
-                            {pago.referencia && (
-                              <span className="text-slate-400">
-                                Ref: {pago.referencia}
-                              </span>
-                            )}
                           </div>
                         </div>
                       </div>
@@ -994,8 +1000,8 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                             Monto
                           </p>
                         </div>
-                        <button aria-label="Abrir en una pestaña nueva"
-                          onClick={() => (pago.id.startsWith('hist-') ? setPagoHistorico(pago) : setPagoADetalle(pago))}
+                        <button aria-label="Ver detalle del pago"
+                          onClick={(e) => { e.stopPropagation(); (pago.id.startsWith('hist-') ? setPagoHistorico(pago) : setPagoADetalle(pago)) }}
                           className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-900 transition-colors"
                         >
                           <ExternalLink className="w-5 h-5" />
@@ -1007,6 +1013,11 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                     </div>
                   </section>
                 ))}
+                {pagos.length === 0 && (
+                  <p className="py-8 text-center text-sm font-medium text-slate-400">
+                    Este cliente aún no tiene pagos registrados.
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -1492,9 +1503,12 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                       <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
                         Abonado el {formatFechaHoraBogota(pagoHistorico.fecha)}
                       </p>
-                      <p className="mt-1 text-2xl font-black text-slate-900">
-                        {formatCurrency(pagoHistorico.monto)}
-                      </p>
+                      <Cifra
+                        valor={pagoHistorico.monto}
+                        tamano="grande"
+                        className="mt-1 font-black text-slate-900"
+                        classNameCaja="mt-1"
+                      />
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
                         <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5">
                           {pagoHistorico.metodo}
@@ -1643,9 +1657,13 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                                   tamano="pequeno"
                                 />
                               </dt>
-                              <dd className="text-lg font-black text-slate-900 mt-0.5">
-                                {formatCurrency(h.saldoPendienteCredito)}
-                                <span className="ml-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">hoy</span>
+                              <dd className="mt-0.5 flex items-baseline gap-1.5">
+                                <Cifra
+                                  valor={h.saldoPendienteCredito}
+                                  tamano="grande"
+                                  className="font-black text-slate-900"
+                                />
+                                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">hoy</span>
                               </dd>
                             </div>
                           )}
