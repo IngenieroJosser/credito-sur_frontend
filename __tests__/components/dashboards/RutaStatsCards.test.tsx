@@ -1,6 +1,16 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { RutaStatsCards } from '@/components/dashboards/shared/RutaStatsCards'
 
+/**
+ * jsdom no implementa `PointerEvent`: hay que despachar el evento nativo con
+ * `pointerType` definido, igual que en `__tests__/components/ui/Tooltip.test.tsx`.
+ */
+function pasarPuntero(elemento: Element) {
+  const evento = new Event('pointerover', { bubbles: true })
+  Object.defineProperty(evento, 'pointerType', { value: 'mouse' })
+  fireEvent(elemento, evento)
+}
+
 jest.mock('lucide-react', () => ({
   CircleHelp: () => <svg aria-hidden="true" />,
   DollarSign: () => <div data-testid="icon-dollar" />,
@@ -58,7 +68,7 @@ describe('RutaStatsCards', () => {
     it('explica de donde sale la efectividad', () => {
       render(<RutaStatsCards rutaStats={stats(50_000, 100_000)} />)
 
-      fireEvent.mouseEnter(screen.getByText('Efectividad'))
+      pasarPuntero(screen.getByText('Efectividad'))
       expect(screen.getByRole('tooltip')).toHaveTextContent(
         /recaudo dividido por la meta/i,
       )
@@ -71,7 +81,7 @@ describe('RutaStatsCards', () => {
       const porcentajes = screen.getAllByText('50.00%')
       expect(porcentajes.length).toBeGreaterThan(0)
 
-      fireEvent.mouseEnter(porcentajes[0])
+      pasarPuntero(porcentajes[0])
       expect(screen.getByRole('tooltip')).toHaveTextContent(/misma cifra/i)
     })
 
@@ -93,7 +103,7 @@ describe('RutaStatsCards', () => {
     it('la ayuda nombra los dos cortes que se usan de verdad', () => {
       render(<RutaStatsCards rutaStats={stats(95_000, 100_000)} />)
 
-      fireEvent.mouseEnter(screen.getByText('ÓPTIMO'))
+      pasarPuntero(screen.getByText('ÓPTIMO'))
       const ayuda = screen.getByRole('tooltip')
 
       // Si alguien mueve un umbral y no toca el texto, esto cae.

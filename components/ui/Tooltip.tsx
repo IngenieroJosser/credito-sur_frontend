@@ -41,6 +41,9 @@ import { usePunteroGrueso } from '@/hooks/use-puntero-grueso'
 
 type Lado = 'arriba' | 'abajo'
 
+/** Lo que el navegador dice del puntero que está actuando. */
+type TipoPuntero = 'mouse' | 'pen' | 'touch' | ''
+
 interface TooltipProps {
   /** Lo que se explica. Si está vacío, el control se dibuja sin ayuda. */
   texto?: string | null
@@ -58,10 +61,6 @@ interface TooltipProps {
   abrirAlPulsar?: boolean
 }
 
-/** Milisegundos de pulsación para que cuente como «toque largo». */
-const ESPERA_TOQUE_LARGO = 400
-
-
 export default function Tooltip({
   texto,
   children,
@@ -77,19 +76,27 @@ export default function Tooltip({
     lado: Lado
   } | null>(null)
 
-  const temporizadorRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /**
-   * Si la ayuda se abrió con toque largo, el `click` que llega al soltar el
-   * dedo no debe ejecutar la acción del botón: quien mantuvo el dedo para leer
-   * «Cerrar» no pidió cerrar. Se consume una sola vez y se limpia al ocultar.
+   * Qué puntero actuó por última vez sobre el control.
+   *
+   * No basta `(pointer: coarse)`: en un portátil táctil o una tableta con
+   * ratón el puntero principal es «fine», así que la media query deja pasar
+   * los manejadores de ratón — y el navegador, tras un toque, dispara un
+   * `mouseenter`/`focus` de compatibilidad que abría la ayuda ENCIMA de la
+   * acción. Era el bug del «toque abre el tooltip y no el botón» en cualquier
+   * aparato que no fuera un teléfono puro.
+   *
+   * La regla definitiva es por evento, no por dispositivo: la ayuda de un
+   * icono se abre solo con hover de verdad (`pointerenter` de mouse/lápiz) o
+   * con foco que no venga de un toque. El dedo nunca la abre — para eso
+   * está el `?` de `AyudaContextual`, que sí responde al toque porque para
+   * eso está.
    */
-  const tragarClicRef = useRef(false)
+  const ultimoPunteroRef = useRef<TipoPuntero>('')
 
-  const limpiarTemporizador = useCallback(() => {
-    if (temporizadorRef.current) {
-      clearTimeout(temporizadorRef.current)
-      temporizadorRef.current = null
-    }
+  const ocultar = useCallback(() => {
+    ultimoPunteroRef.current = ''
+    setVisible(false)
   }, [])
 
   /**
@@ -111,12 +118,6 @@ export default function Tooltip({
     setVisible(true)
   }, [lado, texto])
 
-  const ocultar = useCallback(() => {
-    limpiarTemporizador()
-    tragarClicRef.current = false
-    setVisible(false)
-  }, [limpiarTemporizador])
-
   // Cerrar con Escape y al hacer scroll: un tooltip anclado a una posición
   // vieja queda flotando en medio de la nada.
   useEffect(() => {
@@ -134,20 +135,6 @@ export default function Tooltip({
     }
   }, [visible, ocultar])
 
-  useEffect(() => limpiarTemporizador, [limpiarTemporizador])
-
-  /** Toque largo: se guarda el elemento porque el evento se recicla. */
-  const iniciarToqueLargo = useCallback(
-    (ancla: HTMLElement) => {
-      limpiarTemporizador()
-      temporizadorRef.current = setTimeout(() => {
-        tragarClicRef.current = true
-        mostrar(ancla)
-      }, ESPERA_TOQUE_LARGO)
-    },
-    [limpiarTemporizador, mostrar],
-  )
-
   // Sin texto no hay nada que explicar: se devuelve el control tal cual.
   if (!texto || !isValidElement(children)) return children ?? null
 
@@ -163,7 +150,7 @@ export default function Tooltip({
       | undefined
 
   // La regla marca cualquier `cloneElement` con props durante el render por
-  // si toca una `ref`. Aqui no toca ninguna: `temporizadorRef` solo se usa
+  // si toca una `ref`. Aqui no toca ninguna: los manejadores solo leen refs
   // dentro de callbacks y las props del hijo se leen al disparar el evento.
   // La alternativa -envolver el control en un <span>- si romperia la
   // maquetacion de los botones con `flex-1` o `w-full`, que hay unos
@@ -186,67 +173,44 @@ export default function Tooltip({
         }
       : {
           'aria-describedby': visible ? id : undefined,
-          onMouseEnter: (evento: React.MouseEvent<HTMLElement>) => {
-            propio<React.MouseEvent>('onMouseEnter')?.(evento)
-            // En táctil el navegador sintetiza mouseenter al tocar: sin este
-            // freno, un simple tap abría la hoja de ayuda ENCIMA del modal
-            // que el mismo toque acababa de abrir. En dedo solo cuenta el
-            // toque largo de `onTouchStart`.
-            if (!punteroGrueso) mostrar(evento.currentTarget)
+          /*
+           * La ayuda solo se abre con puntero que NO sea el dedo.
+           *
+           * `pointerenter` llega para mouse, lápiz y también para el toque —
+           * por eso se mira `pointerType`, no el evento. Y ya no se escuchan
+           * `mouseenter`/`touchstart` de compatibilidad: el navegador los
+           * sintetiza tras cada tap y en un portátil táctil —donde
+           * `(pointer: coarse)` no aplica— abrían la hoja de ayuda encima de
+           * la acción que el mismo toque acababa de ejecutar. Medido por
+           * usuarios: «el botón no hace nada, solo abre el tooltip».
+           *
+           * `pointerdown` deja constancia del tipo de puntero para el `focus`
+           * que sigue a un toque: ese foco es de compatibilidad, no de
+           * teclado, y no debe abrir la ayuda. El foco de verdad (Tab) llega
+           * sin `pointerdown` previo y sí la abre.
+           */
+          onPointerDown: (evento: React.PointerEvent<HTMLElement>) => {
+            propio<React.PointerEvent>('onPointerDown')?.(evento)
+            ultimoPunteroRef.current = evento.pointerType as TipoPuntero
           },
-          onMouseLeave: (evento: React.MouseEvent) => {
-            propio<React.MouseEvent>('onMouseLeave')?.(evento)
+          onPointerEnter: (evento: React.PointerEvent<HTMLElement>) => {
+            propio<React.PointerEvent>('onPointerEnter')?.(evento)
+            if (evento.pointerType !== 'touch') mostrar(evento.currentTarget)
+          },
+          onPointerLeave: (evento: React.PointerEvent) => {
+            propio<React.PointerEvent>('onPointerLeave')?.(evento)
             ocultar()
           },
           onFocus: (evento: React.FocusEvent<HTMLElement>) => {
             propio<React.FocusEvent>('onFocus')?.(evento)
-            // En táctil el foco llega con el toque, no con el teclado: si la
-            // ayuda se abriera aquí, un simple tap mostraría la hoja encima
-            // del modal que el mismo toque acaba de abrir.
-            if (!punteroGrueso) mostrar(evento.currentTarget)
+            // Si el foco llega pegado a un toque, es el foco de
+            // compatibilidad del tap, no el teclado: no abre la ayuda.
+            if (ultimoPunteroRef.current !== 'touch') mostrar(evento.currentTarget)
           },
           onBlur: (evento: React.FocusEvent) => {
             propio<React.FocusEvent>('onBlur')?.(evento)
             ocultar()
           },
-          /*
-           * En táctil NO hay tooltip automático.
-           *
-           * Antes un toque largo de 400 ms abría la hoja de ayuda y el `click`
-           * que lo soltaba se tragaba (`tragarClicRef`): en la práctica, en un
-           * teléfono cualquiera apoya el dedo un instante de más —o el botón
-           * tarda en responder— y «el botón no hace nada, solo abre el
-           * tooltip». Medido por usuarios: hasta el botón de cerrar del modal
-           * parecía muerto. La ayuda de un icono en el móvil ya tiene su
-           * sitio: el `aria-label` para el lector de pantalla y el `?` de
-           * `AyudaContextual`/`abrirAlPulsar`, que sí responde al toque porque
-           * para eso está.
-           *
-           * Sin estos manejadores el `onClick` original del control queda
-           * intacto (cloneElement solo pisa las props que se le pasan), así
-           * que el botón ejecuta su acción al primer toque, siempre.
-           */
-          ...(punteroGrueso
-            ? {}
-            : {
-                onTouchStart: (evento: React.TouchEvent<HTMLElement>) => {
-                  propio<React.TouchEvent>('onTouchStart')?.(evento)
-                  iniciarToqueLargo(evento.currentTarget)
-                },
-                onTouchEnd: (evento: React.TouchEvent) => {
-                  propio<React.TouchEvent>('onTouchEnd')?.(evento)
-                  limpiarTemporizador()
-                },
-                onTouchCancel: ocultar,
-                onClick: (evento: React.MouseEvent<HTMLElement>) => {
-                  if (tragarClicRef.current) {
-                    tragarClicRef.current = false
-                    evento.preventDefault()
-                    return
-                  }
-                  propio<React.MouseEvent>('onClick')?.(evento)
-                },
-              }),
       }) as Record<string, unknown>
 
   /*
@@ -277,18 +241,12 @@ export default function Tooltip({
   const conAncla = hijoDeshabilitado ? (
     <span
       className="inline-flex w-[inherit] max-w-full"
-      onMouseEnter={(evento) => {
-        if (!punteroGrueso) mostrar(evento.currentTarget)
+      onPointerEnter={(evento) => {
+        // Mismo criterio que el control habilitado: solo puntero que no sea
+        // el dedo. Un control apagado tampoco debe abrir la ayuda con un tap.
+        if (evento.pointerType !== 'touch') mostrar(evento.currentTarget)
       }}
-      onMouseLeave={ocultar}
-      {...(punteroGrueso
-        ? {}
-        : {
-            onTouchStart: (evento: React.TouchEvent) =>
-              iniciarToqueLargo(evento.currentTarget as HTMLElement),
-            onTouchEnd: limpiarTemporizador,
-            onTouchCancel: ocultar,
-          })}
+      onPointerLeave={ocultar}
     >
       {cloneElement(children, {
         'aria-describedby': visible ? id : undefined,
