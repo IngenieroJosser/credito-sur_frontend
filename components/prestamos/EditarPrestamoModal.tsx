@@ -334,6 +334,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const [tratamientoExcedente, setTratamientoExcedente] = useState<TratamientoExcedente>('VENCIDAS')
   const [regenerarCalendario, setRegenerarCalendario] = useState(false)
   const motivoRef = useRef<HTMLTextAreaElement>(null)
+  const confirmacionRef = useRef<HTMLFieldSetElement>(null)
   const guardandoRef = useRef(false)
   const cerrar = () => { if (!guardandoRef.current) onClose() }
   const { contenedorRef, propsDialogo, capa } = useModalDialog({ onClose: cerrar })
@@ -519,6 +520,28 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const autorizaAjuste = Boolean(plan?.huella && huellaAutorizada === plan.huella && tipoCambio === 'CORRECCION')
   const puedeGuardar = Boolean(credito && hayCambios && !guardando && (!conCalendario || (plan && (!admin || plan.huella))) &&
     (!requiereAutorizacion || autorizaAjuste))
+  // El botón deshabilitado debe decir por qué: en móvil el motivo suele estar
+  // muy abajo en el scroll y sin esta pista parece un bloqueo sin explicación.
+  const motivoBloqueo = !puedeGuardar && hayCambios && !guardando ? (
+    errorPlan || errorParametros ? 'Corrige los datos marcados para habilitar el guardado.'
+      : calculando ? 'Calculando la proyección del plan…'
+        : conCalendario && !plan ? 'Revisa los campos marcados: el plan aún no se puede proyectar.'
+          : requiereAutorizacion && !autorizaAjuste
+            ? 'Falta autorizar el ajuste y escribir el motivo en «Confirmar el cambio».'
+            : null
+  ) : null
+  // Cuando la proyección pide autorización, el cuadro está muy abajo en el
+  // scroll de la hoja: hay que llevarlo a la vista o el botón parece bloqueado
+  // sin motivo. Se repite si cambia la huella (nueva simulación).
+  const huellaVistaRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!requiereAutorizacion || !plan?.huella || huellaVistaRef.current === plan.huella) return
+    huellaVistaRef.current = plan.huella
+    const nodo = confirmacionRef.current
+    if (nodo && typeof nodo.scrollIntoView === 'function') {
+      nodo.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  }, [requiereAutorizacion, plan?.huella])
   const pideMotivo = conCalendario && admin
   const totalPagado = corrigeImportes ? plan?.pagado : credito?.totalPagado
   const inicialPropuesta = esArticulo ? (nuevaInicial ?? credito?.cuotaInicial) : 0
@@ -1265,7 +1288,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                   </div>
                 </section>
                 {pideMotivo && plan && (
-                  <fieldset className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 pb-4 pt-2" disabled={guardando}>
+                  <fieldset ref={confirmacionRef} className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 pb-4 pt-2" disabled={guardando}>
                     <legend className="px-1 text-sm font-bold text-slate-900">Confirmar el cambio</legend>
                     {!corrigeImportes && <fieldset aria-label="Tipo de cambio"
                       className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
@@ -1321,6 +1344,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
               </div>
             )}
             {errorGuardar && <p role="alert" className="mb-2 text-sm text-rose-700">{errorGuardar}</p>}
+            {motivoBloqueo && <p className="mb-2 text-xs font-medium text-slate-600">{motivoBloqueo}</p>}
             <div className="flex flex-wrap items-center justify-end gap-2">
               <button type="button" onClick={cerrar} disabled={guardando} className={boton}>Cancelar</button>
               <button type="submit" disabled={!puedeGuardar} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accion px-4 text-sm font-semibold text-white hover:bg-accion-fuerte disabled:cursor-not-allowed disabled:opacity-45">
