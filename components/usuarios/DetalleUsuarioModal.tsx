@@ -371,7 +371,7 @@ export function DetalleUsuarioModal({
 
   return (
     <div
-      className="fixed inset-0 capa-modal bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 capa-modal bg-slate-900/50 md:backdrop-blur-sm flex items-center justify-center p-4"
       style={{ zIndex: capa }}
       onClick={onCerrar}
       role="presentation"

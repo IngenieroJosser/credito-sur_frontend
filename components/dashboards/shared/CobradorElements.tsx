@@ -656,7 +656,7 @@ export function SeleccionClienteModal({
 }) {
   return (
     <Portal>
-      <div className="fixed inset-0 capa-modal flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="fixed inset-0 capa-modal flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200">
         <div className="bg-white sm:rounded-[2rem] rounded-t-[2rem] w-full sm:max-w-sm shadow-2xl animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200 overflow-hidden">
           <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
             <h3 className="font-bold text-lg text-slate-900 flex-1">{titulo}</h3>

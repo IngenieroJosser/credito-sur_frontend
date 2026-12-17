@@ -74,24 +74,26 @@ export default function Tooltip({
   } | null>(null)
 
   /**
-   * Cuándo fue el último toque sobre el control (reloj de pared).
+   * Cuándo fue la última pulsación de puntero sobre el control (reloj de
+   * pared), de CUALQUIER tipo: dedo, mouse o lápiz.
    *
    * `(pointer: coarse)` no basta: en un portátil táctil da «fine», y en modo
    * «sitio de escritorio» del navegador el toque puede llegar reportado como
    * `pointerType: 'mouse'`. Por eso la ayuda de un icono NO se abre con
    * `pointerenter` en un aparato de dedo — ahí no existe el hover— y además
    * se descarta cualquier `pointerenter`/`focus` que llegue pegado a un
-   * `pointerdown` táctil: es el evento de compatibilidad que el navegador
-   * sintetiza tras el tap, no una intención de leer la ayuda. Era el bug del
-   * «toque abre el tooltip y no el botón».
+   * `pointerdown`: es el evento de compatibilidad que el navegador
+   * sintetiza tras el tap, o el foco programático que un modal mueve a su
+   * primera X al abrirse — medido por usuarios: «al dar Ver detalle se abre
+   * el tooltip de Cerrar». No es una intención de leer la ayuda.
    *
-   * El foco de verdad (Tab) llega sin toque reciente y sí abre; para eso
+   * El foco de verdad (Tab) llega sin puntero reciente y sí abre; para eso
    * está también el `?` de `AyudaContextual`, que responde al toque porque
    * para eso está.
    */
-  const ultimoToqueRef = useRef(0)
+  const ultimoPunteroRef = useRef(0)
   // eslint-disable-next-line react-hooks/purity -- solo corre dentro de manejadores de eventos
-  const toqueReciente = () => Date.now() - ultimoToqueRef.current < 900
+  const punteroReciente = () => Date.now() - ultimoPunteroRef.current < 900
 
   const ocultar = useCallback(() => {
     setVisible(false)
@@ -189,10 +191,8 @@ export default function Tooltip({
            */
           onPointerDown: (evento: React.PointerEvent<HTMLElement>) => {
             propio<React.PointerEvent>('onPointerDown')?.(evento)
-            if (evento.pointerType === 'touch') {
-              // eslint-disable-next-line react-hooks/purity -- manejador de evento
-              ultimoToqueRef.current = Date.now()
-            }
+            // eslint-disable-next-line react-hooks/purity -- manejador de evento
+            ultimoPunteroRef.current = Date.now()
           },
           onPointerEnter: (evento: React.PointerEvent<HTMLElement>) => {
             propio<React.PointerEvent>('onPointerEnter')?.(evento)
@@ -200,7 +200,7 @@ export default function Tooltip({
             // pointerenter aqui —aunque llegue reportado como 'mouse' en
             // modo escritorio— es ruido del toque, no una lectura de ayuda.
             if (punteroGrueso) return
-            if (evento.pointerType === 'touch' || toqueReciente()) return
+            if (evento.pointerType === 'touch' || punteroReciente()) return
             mostrar(evento.currentTarget)
           },
           onPointerLeave: (evento: React.PointerEvent) => {
@@ -209,9 +209,10 @@ export default function Tooltip({
           },
           onFocus: (evento: React.FocusEvent<HTMLElement>) => {
             propio<React.FocusEvent>('onFocus')?.(evento)
-            // El foco que llega pegado a un toque es el de compatibilidad
-            // del tap, no el teclado: no abre la ayuda.
-            if (toqueReciente()) return
+            // El foco que llega pegado a una pulsación es el de
+            // compatibilidad del tap o el programático del modal que abre:
+            // no abre la ayuda.
+            if (punteroReciente()) return
             mostrar(evento.currentTarget)
           },
           onBlur: (evento: React.FocusEvent) => {
@@ -249,13 +250,13 @@ export default function Tooltip({
     <span
       className="inline-flex w-[inherit] max-w-full"
       onPointerDown={(evento) => {
-        if (evento.pointerType === 'touch') ultimoToqueRef.current = Date.now()
+        ultimoPunteroRef.current = Date.now()
       }}
       onPointerEnter={(evento) => {
         // Mismo criterio que el control habilitado: en aparato de dedo no
         // hay hover, y el pointerenter sintetizado tras el toque no abre.
         if (punteroGrueso) return
-        if (evento.pointerType === 'touch' || toqueReciente()) return
+        if (evento.pointerType === 'touch' || punteroReciente()) return
         mostrar(evento.currentTarget)
       }}
       onPointerLeave={ocultar}
@@ -282,7 +283,7 @@ export default function Tooltip({
               scroll. */}
           <div
             style={{ zIndex: TOOLTIP_Z_INDEX }}
-            className="fixed inset-0 flex items-end justify-center bg-slate-900/30 backdrop-blur-sm animate-in fade-in duration-150 motion-reduce:animate-none"
+            className="fixed inset-0 flex items-end justify-center bg-slate-900/30 md:backdrop-blur-sm animate-in fade-in duration-150 motion-reduce:animate-none"
             onClick={ocultar}
           >
             {/*

@@ -52,7 +52,7 @@ export default function ConfirmApproveModal({
   return (
     <Portal>
       <div
-        className={`${FONDO_HOJA_MODAL} bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none`}
+        className={`${FONDO_HOJA_MODAL} bg-slate-900/60 md:backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none`}
         style={{ zIndex: MODAL_Z_INDEX }}
         onMouseDown={(e) => { mouseDownTargetRef.current = e.target }}
         onMouseUp={(e) => {

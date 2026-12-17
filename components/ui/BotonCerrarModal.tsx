@@ -2,7 +2,6 @@
 
 import { X } from 'lucide-react'
 import type { MouseEventHandler } from 'react'
-import Tooltip from '@/components/ui/Tooltip'
 import { cn } from '@/lib/utils'
 
 /**
@@ -17,8 +16,10 @@ import { cn } from '@/lib/utils'
  *
  *  - **44 px de blanco táctil** (`h-11 w-11`), el mínimo del pulgar.
  *  - **`aria-label="Cerrar"`** y `type="button"`, para teclado y lectores.
- *  - **Tooltip «Cerrar»** para escritorio y teclado; en táctil nunca se
- *    abre — la regla vive en `Tooltip`, no aquí.
+ *  - **Sin tooltip a propósito**: la X es universal y el diálogo le mueve
+ *    el foco al abrirse — un «Cerrar» que aparece solo al abrir el modal
+ *    es ruido, y en táctil era el bug de «el botón no hace nada, solo abre
+ *    el tooltip». La ayuda que sí hace falta va en `AyudaContextual`.
  *  - `shrink-0`: en una cabecera con título largo no se encoge.
  *
  * `className` es para POSICIÓN (`absolute top-4 right-4`, `-mr-2`), no
@@ -37,23 +38,21 @@ export default function BotonCerrarModal({
   disabled?: boolean
 }>) {
   return (
-    <Tooltip texto="Cerrar">
-      <button
-        type="button"
-        onClick={onClose}
-        disabled={disabled}
-        aria-label="Cerrar"
-        className={cn(
-          'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors',
-          'hover:bg-slate-200 hover:text-slate-700',
-          'focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300',
-          'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-slate-100 disabled:hover:text-slate-500',
-          'motion-reduce:transition-none',
-          className,
-        )}
-      >
-        <X className="h-5 w-5" aria-hidden="true" />
-      </button>
-    </Tooltip>
+    <button
+      type="button"
+      onClick={onClose}
+      disabled={disabled}
+      aria-label="Cerrar"
+      className={cn(
+        'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors',
+        'hover:bg-slate-200 hover:text-slate-700',
+        'focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300',
+        'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-slate-100 disabled:hover:text-slate-500',
+        'motion-reduce:transition-none',
+        className,
+      )}
+    >
+      <X className="h-5 w-5" aria-hidden="true" />
+    </button>
   )
 }

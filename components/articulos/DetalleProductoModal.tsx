@@ -58,7 +58,7 @@ export default function DetalleProductoModal({ id, onClose }: DetalleProductoMod
 
   return createPortal(
     <div className="fixed inset-0 capa-modal flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={handleClose}>
-      <div className={`fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`} />
+      <div className={`fixed inset-0 bg-slate-900/50 md:backdrop-blur-sm transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`} />
 
       <div
         className={`relative w-full bg-white shadow-2xl flex flex-col transition-all duration-200 ease-out h-[100dvh] sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-2xl sm:max-w-3xl ${visible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}

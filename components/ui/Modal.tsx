@@ -96,7 +96,7 @@ export const Modal: React.FC<ModalProps> = ({
     >
       {/* Backdrop: entra con un desvanecido suave */}
       <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
+        className="fixed inset-0 bg-slate-900/40 md:backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
         aria-hidden="true"
       />
 

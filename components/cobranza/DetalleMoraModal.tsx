@@ -98,7 +98,7 @@ export default function DetalleMoraModal({
 
   return createPortal(
     <div
-      className={`${FONDO_HOJA_MODAL} bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200`}
+      className={`${FONDO_HOJA_MODAL} bg-slate-900/60 md:backdrop-blur-sm animate-in fade-in duration-200`}
       style={{ zIndex: 2147483600 }}
       onClick={onClose}
     >

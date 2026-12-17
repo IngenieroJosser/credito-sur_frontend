@@ -129,6 +129,33 @@ describe('Tooltip', () => {
     }
   })
 
+  it('el foco que sigue a un clic de mouse tampoco abre la ayuda', () => {
+    // El modal que se abre con un click le mueve el foco a su primera X:
+    // ese foco es programatico, no de teclado, y no debe mostrar «Cerrar».
+    jest.useFakeTimers()
+    try {
+      render(
+        <Tooltip texto="Cerrar">
+          <button>x</button>
+        </Tooltip>,
+      )
+      const boton = screen.getByRole('button')
+
+      dispararPuntero(boton, 'pointerdown', 'mouse')
+      fireEvent.focus(boton)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      fireEvent.blur(boton)
+
+      act(() => {
+        jest.advanceTimersByTime(1200)
+      })
+      fireEvent.focus(boton)
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Cerrar')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('en un aparato de dedo el pointerenter no abre aunque diga mouse', () => {
     // El modo «sitio de escritorio» del navegador reporta el toque como
     // pointerType 'mouse': en un dispositivo con puntero grueso no hay hover

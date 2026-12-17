@@ -339,7 +339,7 @@ export function CierrePendienteDetalleModal({
 
   return (
     <div
-      className="fixed inset-0 capa-modal flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4 animate-in fade-in duration-200 motion-reduce:animate-none"
+      className="fixed inset-0 capa-modal flex items-end justify-center bg-slate-950/60 p-0 md:backdrop-blur-sm sm:items-center sm:p-4 animate-in fade-in duration-200 motion-reduce:animate-none"
       onClick={() => {
         if (!processingCierre) onClose()
       }}

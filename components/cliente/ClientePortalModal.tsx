@@ -354,7 +354,7 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
       <Portal>
         <div
           style={{ zIndex: capa }}
-          className="fixed inset-0 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
+          className="fixed inset-0 flex items-center justify-center bg-slate-900/60 md:backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
         >
            <div className="bg-white p-8 rounded-2xl flex flex-col items-center gap-4">
               <BarChart3 className="w-10 h-10 text-red-500" />
@@ -369,7 +369,7 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
   return (
     <Portal>
       <div 
-        className="fixed inset-0 flex items-end md:items-center justify-center p-0 md:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
+        className="fixed inset-0 flex items-end md:items-center justify-center p-0 md:p-4 bg-slate-900/60 md:backdrop-blur-sm animate-in fade-in duration-200"
         style={{ zIndex: capa }}
         onClick={onClose}
       >

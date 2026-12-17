@@ -1209,7 +1209,7 @@ export default function SeguimientoPuntoVenta() {
       {/* ── Modal de Detalle ──────────────────────────────────────── */}
       {ventaDetalle && (
         <div
-          className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 capa-modal flex items-center justify-center p-4 bg-slate-900/60 md:backdrop-blur-sm animate-in fade-in duration-200"
           style={{ zIndex: capa }}
           onClick={() => setVentaDetalle(null)}
         >

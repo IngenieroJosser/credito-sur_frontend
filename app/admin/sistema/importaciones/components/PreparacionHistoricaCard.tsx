@@ -166,7 +166,7 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
 
   const modal = modalAbierto && (revision || cargaOperativa) && typeof document !== 'undefined' ? createPortal(
     <div
-      className="fixed inset-0 capa-modal flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
+      className="fixed inset-0 capa-modal flex items-center justify-center bg-slate-950/50 p-4 md:backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
       onClick={cerrarModal}
     >
       <div
