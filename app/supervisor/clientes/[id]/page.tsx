@@ -44,6 +44,7 @@ import { useNotification } from '@/components/providers/NotificationProvider'
 import {
   agregarComentarioACredito,
   construirComentarios,
+  etiquetaPrestamoDe,
   pagosHistoricosDeCuotas,
   unirPagosDelCliente,
 } from '@/lib/clientes/comentarios-del-cliente'
@@ -316,6 +317,12 @@ export default function ClienteDetalleSupervisorPage() {
     } as Prestamo
   })
 
+  // Etiqueta de cada credito para agrupar el historial de pagos (igual que
+  // en el detalle de admin): con varios creditos los abonos iban mezclados.
+  const etiquetaCredito = new Map(
+    (clienteData.prestamos ?? []).map((p) => [p.id, etiquetaPrestamoDe(p)]),
+  )
+
   const pagos: Pago[] = (clienteData.pagos || []).map((p: PagoDeCliente) => {
     return {
       // Los `?? ''` y el `String(...)`: el pago del backend trae estos campos nulables y
@@ -325,6 +332,9 @@ export default function ClienteDetalleSupervisorPage() {
       // `as Pago` al final, que tapaba justo esa diferencia.
 
       id: p.id,
+
+      prestamoId: p.prestamoId ?? null,
+      prestamoEtiqueta: p.prestamoId ? etiquetaCredito.get(p.prestamoId) : undefined,
 
       fecha: p.fechaPago,
 

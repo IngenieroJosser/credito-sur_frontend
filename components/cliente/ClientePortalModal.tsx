@@ -234,9 +234,16 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
                     };
                 }));
                 
+                // Etiqueta de cada credito para agrupar el historial: con
+                // varios creditos los abonos llegaban mezclados.
+                const etiquetaCredito = new Map(
+                    prestamosBackend.map(p => [p.id, etiquetaPrestamoDe(p)]),
+                );
                 const pagosBackend: PagoDeCliente[] = data.pagos || [];
                 setPagos(pagosBackend.map(p => ({
                     id: p.id,
+                    prestamoId: p.prestamoId ?? null,
+                    prestamoEtiqueta: p.prestamoId ? etiquetaCredito.get(p.prestamoId) : undefined,
                     fecha: p.fechaPago,
                     monto: Number(p.montoTotal),
                     // El `|| 1` de antes no era un respaldo: `pagos: true` no traia

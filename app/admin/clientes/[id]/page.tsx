@@ -30,6 +30,7 @@ import { mensajeDeError } from '@/lib/mensaje-de-error'
 import {
   agregarComentarioACredito,
   construirComentarios,
+  etiquetaPrestamoDe,
   pagosHistoricosDeCuotas,
   unirPagosDelCliente,
 } from '@/lib/clientes/comentarios-del-cliente'
@@ -182,6 +183,13 @@ export default function ClienteDetallePage() {
     } as Prestamo;
   });
 
+  // Etiqueta de cada credito para agrupar el historial de pagos: sin ella un
+  // cliente con varios creditos veia los abonos mezclados sin saber a cual
+  // deuda fueron.
+  const etiquetaCredito = new Map(
+    (clienteData.prestamos ?? []).map((p) => [p.id, etiquetaPrestamoDe(p)]),
+  )
+
   // Mapeo de pagos
   const pagos: Pago[] = (clienteData.pagos || []).map((p: PagoDeCliente) => {
     return {
@@ -189,6 +197,8 @@ export default function ClienteDetallePage() {
       // la `Pago` de la UI los declara obligatorios. Antes se resolvia con el `as Pago`
       // del final, que tapaba justo esa diferencia.
       id: p.id,
+      prestamoId: p.prestamoId ?? null,
+      prestamoEtiqueta: p.prestamoId ? etiquetaCredito.get(p.prestamoId) : undefined,
       fecha: p.fechaPago,
       monto: Number(p.montoTotal),
       // `cuota` es TEXTO en la UI: un pago puede repartirse entre varias cuotas. Con el

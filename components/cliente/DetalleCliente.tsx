@@ -119,6 +119,14 @@ export interface Pago {
   metodo: string;
   estado: "confirmado" | "pendiente" | "anulado";
   referencia?: string;
+  /**
+   * El credito al que aplico el pago. La pestana Pagos agrupa por el, igual
+   * que Comentarios: sin el dato, un cliente con varios creditos veia un solo
+   * listado donde no se sabia a cual credito fue cada abono.
+   */
+  prestamoId?: string | null;
+  /** Etiqueta legible del credito ("Nevera duplex · En mora"). */
+  prestamoEtiqueta?: string;
   icono: React.ReactNode;
   /** Los adjuntos del pago (comprobantes). Mismo tipo que usa `pagos-service`. */
   archivos?: ArchivoMultimediaPago[];
@@ -189,6 +197,37 @@ function agruparComentariosPorCredito(comentarios: Comentario[]) {
       grupos.set(key, g)
     }
     g.items.push(c)
+  }
+  return [...grupos.values()]
+}
+
+/**
+ * Los pagos se muestran agrupados por credito, igual que los comentarios:
+ * cada grupo lleva su etiqueta y el total cobrado en el, y conserva el orden
+ * reciente->antiguo (el primero en aparecer fija la posicion del grupo).
+ */
+function agruparPagosPorCredito(pagos: Pago[]) {
+  const grupos = new Map<
+    string,
+    { id: string; etiqueta: string; items: Pago[]; total: number }
+  >()
+  for (const p of pagos) {
+    const key = p.prestamoId ?? p.historico?.prestamoId ?? 'sin-credito'
+    let g = grupos.get(key)
+    if (!g) {
+      g = {
+        id: key,
+        etiqueta:
+          p.prestamoEtiqueta ??
+          p.historico?.credito ??
+          'Sin crédito identificado',
+        items: [],
+        total: 0,
+      }
+      grupos.set(key, g)
+    }
+    g.items.push(p)
+    g.total += p.monto
   }
   return [...grupos.values()]
 }
@@ -890,9 +929,21 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
               {/*
                 Mismo alto acotado que la lista de préstamos: con muchos
                 pagos la pestaña estiraba el modal hasta hacerlo inusable.
+                Los pagos van agrupados por crédito: con varios créditos un
+                solo listado mezclaba abonos de deudas distintas.
               */}
-              <div className="max-h-[32rem] space-y-3 overflow-y-auto pr-1">
-                {pagos.map((pago) => (
+              <div className="max-h-[32rem] space-y-5 overflow-y-auto pr-1">
+                {agruparPagosPorCredito(pagos).map((grupo) => (
+                  <section key={grupo.id} aria-label={`Pagos de ${grupo.etiqueta}`}>
+                    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
+                      <h3 className="text-sm font-bold text-slate-800">{grupo.etiqueta}</h3>
+                      <p className="text-xs font-medium text-slate-400">
+                        {grupo.items.length} pago{grupo.items.length === 1 ? '' : 's'} ·{' '}
+                        <span className="font-bold text-slate-600">{formatCurrency(grupo.total)}</span>
+                      </p>
+                    </div>
+                    <div className="space-y-3">
+                {grupo.items.map((pago) => (
                   <div
                     key={pago.id}
                     className="group p-4 sm:p-5 rounded-2xl border border-slate-200 hover:border-blue-500/30 hover:shadow-sm transition-all duration-200 bg-white/50"
@@ -952,6 +1003,9 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                       </div>
                     </div>
                   </div>
+                ))}
+                    </div>
+                  </section>
                 ))}
               </div>
             </div>

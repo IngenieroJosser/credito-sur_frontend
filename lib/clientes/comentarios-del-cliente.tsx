@@ -208,6 +208,8 @@ export function pagosHistoricosDeCuotas(data: ClienteBackend): Pago[] {
         metodo: 'Importado',
         estado: 'confirmado',
         icono: <DollarSign className="w-5 h-5" />,
+        prestamoId: p.id ?? null,
+        prestamoEtiqueta: etiquetaPrestamoDe(p),
         historico: {
           prestamoId: p.id ?? null,
           credito: etiquetaPrestamoDe(p),
