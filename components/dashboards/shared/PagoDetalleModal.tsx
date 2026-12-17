@@ -47,13 +47,13 @@ import { Portal } from '@/components/dashboards/shared/CobradorElements'
 import { formatCurrency, resolveMediaUrl } from '@/lib/utils'
 import { pagosService, Pago, type ArchivoMultimediaPago, type DetallePago } from '@/services/pagos-service'
 import { Skeleton, SkeletonTexto } from '@/components/ui/Skeleton'
-import Tooltip from '@/components/ui/Tooltip'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import TipoCreditoIndicador from '@/components/creditos/TipoCreditoIndicador'
 import { resolverTipoCreditoDeEntidad } from '@/lib/creditos/tipo-credito'
 import { formatFechaBogota, formatFechaHumanaBogota } from '@/lib/format-date'
 import Cifra from '@/components/ui/Cifra'
 import CampoFecha from '@/components/ui/CampoFecha'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -919,16 +919,7 @@ export default function PagoDetalleModal({ isOpen, onClose, onRevertido, puedeCo
                 </div>
               </div>
             </div>
-            <Tooltip texto="Cerrar">
-              <button
-                onClick={handleClose}
-                disabled={guardando}
-                className="shrink-0 p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400"
-                aria-label="Cerrar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={handleClose} />
           </div>
 
           {/* ── Contenido scrollable ─────────────────────────────────────────── */}

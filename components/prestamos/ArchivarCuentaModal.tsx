@@ -2,11 +2,11 @@
 
 import { mensajeDeError } from '@/lib/mensaje-de-error';
 import { useState } from 'react';
-import { AlertTriangle, X, FileText } from 'lucide-react'
+import { AlertTriangle, FileText } from 'lucide-react'
 import { formatMilesCOP } from '@/lib/utils'
 import { prestamosService } from '@/services/prestamos-service';
-import Tooltip from '@/components/ui/Tooltip';
 import { useModalDialog } from '@/hooks/use-modal-dialog';
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface ArchivarCuentaModalProps {
   prestamoId: string;
@@ -76,15 +76,7 @@ export default function ArchivarCuentaModal({
               <p className="text-sm text-gray-500">Esta acción es irreversible</p>
             </div>
           </div>
-          <Tooltip texto="Cerrar">
-            <button
-              onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 transition-colors"
-              aria-label="Cerrar"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </Tooltip>
+          <BotonCerrarModal onClose={onClose} />
         </div>
 
         {/* Content */}

@@ -3,7 +3,7 @@ import Tooltip from '@/components/ui/Tooltip'
 import { formatFechaBogota } from '@/lib/format-date'
 
 import { mensajeDeError } from '@/lib/mensaje-de-error'
-import { User, Lock, Phone, Calendar, Clock, FileText, CheckCircle2, X, Eye, EyeOff, ChevronLeft, AlertCircle } from 'lucide-react'
+import { User, Lock, Phone, Calendar, Clock, FileText, CheckCircle2, Eye, EyeOff, ChevronLeft, AlertCircle } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { useRealtimeData } from '@/hooks/useRealtimeData'
 import { createPortal } from 'react-dom'
@@ -16,6 +16,7 @@ import PushNotificationManager from '@/components/push/PushNotificationManager'
 import { logger } from '@/lib/logger'
 import { Skeleton, SkeletonTexto } from '@/components/ui/Skeleton'
 import { mezclarPerfilEnCache } from '@/lib/auth/mezclar-perfil-en-cache'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 /**
  * A dónde ir si NO hay de dónde volver.
@@ -476,12 +477,10 @@ const PerfilUsuarioPage = () => {
       {mounted && isPasswordModalOpen && createPortal(
         <div className="fixed inset-0 capa-modal bg-slate-900/50 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl w-full max-w-lg border border-slate-200 shadow-2xl p-8 transform scale-100 animate-in zoom-in-95 duration-200 relative">
-            <button aria-label="Cerrar" 
-              onClick={() => setIsPasswordModalOpen(false)}
-              className="shrink-0 absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
-            >
-              <X className="h-5 w-5" />
-            </button>
+            <BotonCerrarModal
+              onClose={() => setIsPasswordModalOpen(false)}
+              className="absolute top-4 right-4"
+            />
 
             <h2 className="text-2xl font-bold text-slate-900 mb-2 tracking-tight">Cambiar <span className="font-light text-slate-500">Contraseña</span></h2>
             <p className="text-sm text-slate-500 mb-8">Asegúrese de usar una contraseña segura.</p>

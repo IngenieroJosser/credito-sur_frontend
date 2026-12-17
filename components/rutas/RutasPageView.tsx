@@ -76,6 +76,7 @@ import Tooltip from '@/components/ui/Tooltip'
 import MenuAcciones from '@/components/ui/MenuAcciones'
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 /**
  * La ruta del listado. La forma la define `RutaDeLista` en `types/domain.ts`.
@@ -1971,12 +1972,7 @@ export const RutasPageView = ({
                     </p>
                   </div>
                 </div>
-                <button aria-label="Cerrar"
-                  onClick={() => setShowModal(false)}
-                  className="shrink-0 p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+                <BotonCerrarModal onClose={() => setShowModal(false)} />
               </div>
 
               {/* Tabs */}
@@ -2495,12 +2491,10 @@ export const RutasPageView = ({
                   <p className="text-emerald-100 text-xs">{routeForTransfer.nombre}</p>
                 </div>
               </div>
-              <button aria-label="Cerrar"
-                onClick={() => setShowRecolectarModal(false)}
-                className="p-1 rounded-full hover:bg-white/20 transition-colors"
-              >
-                <X className="h-5 w-5 text-white" />
-              </button>
+              <BotonCerrarModal
+                onClose={() => setShowRecolectarModal(false)}
+                className="hover:bg-white/25 hover:text-slate-900"
+              />
             </div>
 
             <div className="p-6 space-y-5">

@@ -2,7 +2,7 @@
 import { formatFechaBogota } from '@/lib/format-date'
 
 import { useState, useEffect } from 'react';
-import { X, BarChart3 } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 import ClienteDetalleElegante, {
   Cliente as ClienteUI,
   Prestamo,
@@ -33,7 +33,6 @@ import {
   type OfflineCliente,
   type OfflinePrestamo,
 } from '@/lib/offline/offlineDb';
-import Tooltip from '@/components/ui/Tooltip';
 import { useModalDialog } from '@/hooks/use-modal-dialog';
 import {
   computeDiasMoraFromCuotas,
@@ -44,6 +43,7 @@ import {
   toBogotaDateTimeOffsetIso,
 } from '@/lib/rutas-core'
 import { textoCuotasDePagoCliente } from '@/lib/clientes/detalle-financiero'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface ClientePortalModalProps {
   clientId: string;
@@ -379,15 +379,7 @@ export default function ClientePortalModal({ clientId, onClose, rolUsuario = 'co
         >
           {/* Header del Modal */}
           <div className="absolute top-6 right-6 z-[60]">
-            <Tooltip texto="Cerrar">
-              <button 
-                onClick={onClose}
-                className="p-3 bg-white/80 backdrop-blur-xl border border-slate-200 rounded-2xl text-slate-400 hover:text-slate-900 shadow-xl hover:scale-110 transition-all active:scale-95 animate-in fade-in zoom-in-95 duration-200 ease-out motion-reduce:animate-none"
-                aria-label="Cerrar"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onClose} />
           </div>
 
           {/* Contenido con Scroll */}

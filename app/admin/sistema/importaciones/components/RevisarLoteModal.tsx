@@ -10,7 +10,6 @@ import {
   Package,
   RotateCcw,
   Search,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,8 +18,8 @@ import { CreditoDeLote, DetalleLoteImportacion } from "@/types/importaciones";
 import { formatCurrency } from "@/lib/utils";
 import Portal from "@/components/ui/Portal";
 import { SkeletonTabla } from "@/components/ui/Skeleton";
-import Tooltip from '@/components/ui/Tooltip';
 import { useModalDialog } from "@/hooks/use-modal-dialog";
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 /**
  * Revisar antes de deshacer.
@@ -286,15 +285,7 @@ export const RevisarLoteModal: React.FC<Props> = ({
                   : ""}
               </p>
             </div>
-            <Tooltip texto="Cerrar">
-              <button
-                onClick={onCerrar}
-                className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                aria-label="Cerrar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onCerrar} />
           </div>
 
           {cargando && (

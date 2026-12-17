@@ -71,6 +71,7 @@ import { Selector } from '@/components/ui/Selector'
 import Tooltip from '@/components/ui/Tooltip'
 import MenuAcciones from '@/components/ui/MenuAcciones'
 import Cifra from '@/components/ui/Cifra'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 // Interfaces
 interface PrecioCuota {
@@ -1074,17 +1075,13 @@ export default function ArticulosContent() {
                   {showEditarModal ? 'Editar Artículo' : 'Nuevo Artículo'}
                 </h3>
               </div>
-              <button aria-label="Cerrar"
-                type="button"
-                onClick={() => {
+              <BotonCerrarModal
+                onClose={() => {
                   setShowNuevoModal(false)
                   setShowEditarModal(false)
                   setArticuloSeleccionado(null)
                 }}
-                className="shrink-0 p-2 rounded-xl hover:bg-slate-100 text-slate-500"
-              >
-                <XCircle className="h-5 w-5" />
-              </button>
+              />
             </div>
 
             <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
@@ -1463,16 +1460,12 @@ export default function ArticulosContent() {
                   {esReadOnly ? 'Detalles del Artículo' : 'Detalle del Artículo'}
                 </h3>
               </div>
-              <button aria-label="Cerrar"
-                type="button"
-                onClick={() => {
+              <BotonCerrarModal
+                onClose={() => {
                   setShowDetalleModal(false)
                   setArticuloSeleccionado(null)
                 }}
-                className="shrink-0 p-2 rounded-xl hover:bg-slate-100 text-slate-500"
-              >
-                <XCircle className="h-5 w-5" />
-              </button>
+              />
             </div>
 
             <div className="p-6 space-y-5">

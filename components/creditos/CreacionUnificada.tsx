@@ -16,12 +16,12 @@
  */
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { DollarSign, ShoppingBag, ArrowLeft, X, Plus } from 'lucide-react';
+import { DollarSign, ShoppingBag, ArrowLeft, Plus } from 'lucide-react';
 import { getCajas, Caja } from '@/services/contabilidad-service';
 import CreacionPrestamoElegante from '@/components/prestamos/CreacionPrestamo';
 import CreacionCreditoArticulo from '@/components/creditos/CreacionCreditoArticulo';
 import { cn } from '@/lib/utils';
-import Tooltip from '@/components/ui/Tooltip';
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface CreacionUnificadaProps {
   isModal?: boolean;
@@ -86,13 +86,7 @@ export default function CreacionUnificada({ isModal, initialClienteId, onClose }
                 </div>
                 <h2 className="font-bold text-slate-900">Nueva Operación</h2>
              </div>
-             <Tooltip texto="Cerrar">
-               <button onClick={onClose} className="shrink-0 p-2 hover:bg-slate-200 rounded-full transition-colors"
-                 aria-label="Cerrar"
-               >
-                  <X className="w-5 h-5 text-slate-500" />
-               </button>
-             </Tooltip>
+             <BotonCerrarModal onClose={onClose} />
           </div>
         )}
 

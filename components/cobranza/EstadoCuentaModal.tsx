@@ -13,11 +13,11 @@ import { normalizeDateKey, resolveNextPagoFromPrestamo } from '@/lib/rutas-core'
 import { Skeleton, SkeletonTabla } from '@/components/ui/Skeleton'
 import type { Pago } from '@/types/domain'
 import type { CuotaOperativa } from '@/lib/types/cobranza'
-import Tooltip from '@/components/ui/Tooltip'
 import type { PrestamoDelListado } from '@/types/domain'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface EstadoCuentaModalProps {
   visita: VisitaRuta
@@ -320,15 +320,7 @@ export default function EstadoCuentaModal({ visita, onClose }: EstadoCuentaModal
                       </span>
                     </div>
                   </div>
-                  <Tooltip texto="Cerrar">
-                    <button
-                      onClick={onClose}
-                      className="shrink-0 p-2 bg-white border border-slate-200 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center"
-                      aria-label="Cerrar"
-                    >
-                      <X className="h-5 w-5" />
-                    </button>
-                  </Tooltip>
+                  <BotonCerrarModal onClose={onClose} />
                 </div>
 
                 <div className="p-6 space-y-6">

@@ -15,6 +15,7 @@ import { Selector } from '@/components/ui/Selector';
 import { importacionesService } from '@/services/importaciones-service';
 import { mensajeDeError } from '@/lib/mensaje-de-error';
 import { useModalDialog } from '@/hooks/use-modal-dialog';
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 /**
  * El camino normal de la importación: descargar la plantilla, llenarla,
@@ -184,15 +185,10 @@ export function PreparacionHistoricaCard({ alConfirmar }: { alConfirmar: () => v
               Resultado de Validación · Libro integral
             </h2>
           </div>
-          <button
-            type="button"
-            aria-label="Cerrar"
-            onClick={cerrarModal}
+          <BotonCerrarModal
+            onClose={cerrarModal}
             disabled={procesando}
-            className="rounded-lg px-2 py-1 text-xl leading-none text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 transition-colors disabled:opacity-50"
-          >
-            &times;
-          </button>
+          />
         </div>
 
         <div className="overflow-y-auto p-6 space-y-6">

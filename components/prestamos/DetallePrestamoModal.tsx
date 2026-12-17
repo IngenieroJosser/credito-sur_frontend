@@ -5,7 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { codigoDeProducto } from '@/lib/prestamos/articulo-del-credito';
 import type { CuotaOperativa } from '@/lib/types/cobranza'
 import { createPortal } from 'react-dom';
-import { X, Loader2, FileText } from 'lucide-react';
+import { Loader2, FileText } from 'lucide-react';
 import DetallePrestamo, { PrestamoDetalle } from '@/components/prestamos/DetallePrestamo';
 import BotonEditarDesdeExpediente from '@/components/prestamos/BotonEditarDesdeExpediente';
 import EditarPrestamoModal from '@/components/prestamos/EditarPrestamoModal';
@@ -24,11 +24,11 @@ import { formatLoanTerm } from '@/lib/utils';
 import { toast } from 'sonner';
 
 import { Skeleton, SkeletonTexto, SkeletonTabla } from '@/components/ui/Skeleton'
-import Tooltip from '@/components/ui/Tooltip'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { usePermission } from '@/hooks/usePermission'
 import { puedeCobrarEnOficina } from '@/lib/pagos/cobro-en-oficina'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 interface DetallePrestamoModalProps {
   id: string;
   onClose: () => void;
@@ -389,15 +389,7 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
           </button>
         )}
 
-        <Tooltip texto="Cerrar">
-          <button
-            onClick={handleClose}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            aria-label="Cerrar"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </Tooltip>
+        <BotonCerrarModal onClose={handleClose} />
         </header>
 
         {/* Scrollable content */}

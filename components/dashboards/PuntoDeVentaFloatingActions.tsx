@@ -25,7 +25,6 @@ import {
   TrendingUp,
   UserPlus,
   Users,
-  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn, formatCurrency } from '@/lib/utils'
@@ -48,6 +47,7 @@ import { CampoFecha } from '@/components/ui/CampoFecha'
 import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface VentaReciente {
   id: string
@@ -480,12 +480,7 @@ export default function PuntoDeVentaFloatingActions() {
                     Directorio completo de clientes en el sistema
                   </p>
                 </div>
-                <button aria-label="Cerrar"
-                  onClick={() => setShowClientesModal(false)}
-                  className="shrink-0 p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+                <BotonCerrarModal onClose={() => setShowClientesModal(false)} />
               </div>
               {!loadingClientes && (
                 <div className="mt-4 relative">
@@ -655,12 +650,7 @@ export default function PuntoDeVentaFloatingActions() {
                     Ventas de contado y créditos de artículos
                   </p>
                 </div>
-                <button aria-label="Cerrar"
-                  onClick={() => setShowVentasModal(false)}
-                  className="shrink-0 p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+                <BotonCerrarModal onClose={() => setShowVentasModal(false)} />
               </div>
               {!loadingVentas && ventasFiltradas.length > 0 && (
                 <div className="grid grid-cols-3 gap-3 mt-4">
@@ -840,12 +830,7 @@ export default function PuntoDeVentaFloatingActions() {
                 <h3 className="font-black text-slate-900">Detalle de venta</h3>
                 <p className="text-xs text-slate-500 font-mono">{showVentaDetalle.id}</p>
               </div>
-              <button aria-label="Cerrar"
-                onClick={() => setShowVentaDetalle(null)}
-                className="shrink-0 p-2 rounded-xl hover:bg-slate-100 text-slate-400"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <BotonCerrarModal onClose={() => setShowVentaDetalle(null)} />
             </div>
             <div className="space-y-3 text-sm">
               <div className="flex items-center gap-2 text-slate-700">

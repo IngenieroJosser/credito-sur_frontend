@@ -2,13 +2,14 @@
 
 import { mensajeDeError } from '@/lib/mensaje-de-error';
 import { useState, useEffect } from "react";
-import { AlertTriangle, CheckCircle, XCircle, Eye, AlertCircle, RefreshCw, ChevronDown } from "lucide-react";
+import { AlertTriangle, CheckCircle, Eye, AlertCircle, RefreshCw, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import MenuAcciones from "@/components/ui/MenuAcciones";
 import { apiRequest } from "@/lib/api/api";
 import { toast } from "sonner";
 import { SkeletonTabla } from '@/components/ui/Skeleton'
 import Tooltip from '@/components/ui/Tooltip'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface SyncConflict {
   id: string;
@@ -202,12 +203,7 @@ export default function ListaConflictos() {
                 <AlertTriangle className="w-5 h-5 text-amber-500" />
                 Detalles del Conflicto
               </h2>
-              <button aria-label="Cerrar"
-                onClick={() => setSelectedConflict(null)}
-                className="shrink-0 p-2 hover:bg-slate-100 rounded-xl transition-colors text-slate-400 hover:text-slate-600"
-              >
-                <XCircle className="w-6 h-6" />
-              </button>
+              <BotonCerrarModal onClose={() => setSelectedConflict(null)} />
             </div>
             
             <div className="p-6 flex-1 overflow-y-auto space-y-6">

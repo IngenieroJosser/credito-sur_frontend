@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import {
   ChevronDown, ChevronUp, User, RefreshCw,
-  ShieldAlert, AlertTriangle, Minus, Plus, Check, X, Eye, FileText
+  ShieldAlert, AlertTriangle, Minus, Plus, Check, Eye, FileText
 } from 'lucide-react'
 import {
   cn,
@@ -20,6 +20,7 @@ import Cifra from '@/components/ui/Cifra'
 import { Selector } from '@/components/ui/Selector'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { formatRoleLabel, humanizeEnumLabel } from '@/lib/display-labels'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 // Aqui habia dos copias de las utilidades de dinero, con un comentario que
 // decia «sin importar las del lib para evitar circularidades». No habia
@@ -86,13 +87,7 @@ function AbonoModal({ cobrador, onClose, onConfirm, cajas }: AbonoModalProps) {
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Registrar Abono</p>
             <h3 className="text-sm font-black text-slate-900 mt-0.5">{cobrador.nombreCobrador}</h3>
           </div>
-          <Tooltip texto="Cerrar">
-            <button onClick={onClose} className="shrink-0 p-2 hover:bg-slate-100 rounded-full transition-colors"
-              aria-label="Cerrar"
-            >
-              <X className="h-4 w-4 text-slate-400" />
-            </button>
-          </Tooltip>
+          <BotonCerrarModal onClose={onClose} />
         </div>
 
         <div className="px-6 py-5 space-y-4">
@@ -220,13 +215,7 @@ function DetalleDeudaModal({ cobrador, onClose }: DetalleDeudaModalProps) {
             <h3 className="text-base sm:text-lg font-black text-slate-900 mt-0.5 truncate">{cobrador.nombreCobrador}</h3>
             <p className="text-xs font-bold text-slate-500 mt-1">{formatRoleLabel(cobrador.rol)} · {cobrador.totalEventos} evento(s)</p>
           </div>
-          <Tooltip texto="Cerrar">
-            <button onClick={onClose} className="shrink-0 p-2 hover:bg-slate-100 rounded-full transition-colors shrink-0"
-              aria-label="Cerrar"
-            >
-              <X className="h-5 w-5 text-slate-400" />
-            </button>
-          </Tooltip>
+          <BotonCerrarModal onClose={onClose} />
         </div>
 
         <div className="px-5 sm:px-6 py-5 space-y-4 overflow-y-auto">

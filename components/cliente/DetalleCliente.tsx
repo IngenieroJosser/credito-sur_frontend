@@ -22,7 +22,6 @@ import {
   Camera,
   Image as ImageIcon,
   Map as MapIcon,
-  X,
 } from "lucide-react";
 import { formatCurrency, resolveMediaUrl } from "@/lib/utils";
 import DetallePrestamoModal from "@/components/prestamos/DetallePrestamoModal";
@@ -33,6 +32,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import { Selector } from '@/components/ui/Selector';
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 
 // Interfaces alineadas con Prisma y el Dominio
@@ -1001,7 +1001,11 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                           </p>
                         </div>
                         <button aria-label="Ver detalle del pago"
-                          onClick={(e) => { e.stopPropagation(); (pago.id.startsWith('hist-') ? setPagoHistorico(pago) : setPagoADetalle(pago)) }}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (pago.id.startsWith('hist-')) setPagoHistorico(pago)
+                            else setPagoADetalle(pago)
+                          }}
                           className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-900 transition-colors"
                         >
                           <ExternalLink className="w-5 h-5" />
@@ -1463,13 +1467,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                 <h3 className="text-xl font-bold text-slate-900">Pago importado</h3>
                 <p className="text-sm text-slate-500">Abono registrado en la importación histórica</p>
               </div>
-              <button
-                onClick={() => setPagoHistorico(null)}
-                aria-label="Cerrar"
-                className="p-2 -mr-2 rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <BotonCerrarModal onClose={() => setPagoHistorico(null)} className="-mr-2" />
             </div>
             <div className="p-6 space-y-5">
               {(() => {

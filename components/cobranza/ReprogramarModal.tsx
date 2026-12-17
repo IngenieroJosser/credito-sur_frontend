@@ -1,17 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { X, Clock, AlertTriangle, CheckCircle2, Calendar, Loader2 } from 'lucide-react'
+import { Clock, AlertTriangle, CheckCircle2, Calendar, Loader2 } from 'lucide-react'
 import { VisitaRuta } from '@/lib/types/cobranza'
 import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { getBogotaDateKey,
   hoyEnBogota,
 } from '@/lib/rutas-core'
-import Tooltip from '@/components/ui/Tooltip'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { CampoFecha } from '@/components/ui/CampoFecha'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface ReprogramarModalProps {
   visita: VisitaRuta
@@ -130,16 +130,7 @@ export default function ReprogramarModal({ visita, onClose, onConfirm }: Reprogr
                   <p className="text-xs text-slate-500 font-medium mt-0.5">{visita.cliente}</p>
                 </div>
               </div>
-              <Tooltip texto="Cerrar">
-                <button
-                  onClick={onClose}
-                  className="p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center"
-                  type="button"
-                  aria-label="Cerrar"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </Tooltip>
+              <BotonCerrarModal onClose={onClose} />
             </div>
           </div>
 

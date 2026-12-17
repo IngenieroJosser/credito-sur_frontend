@@ -3,7 +3,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { logger } from '@/lib/logger'
 import {
-  X,
   DollarSign,
   Plus,
   Calculator,
@@ -27,12 +26,12 @@ import { etiquetaTipoInteres, OPCIONES_TIPO_INTERES } from '@/lib/creditos/tipos
 import { getBogotaDateKey, toBogotaDateTimeLocalInputValue } from '@/lib/rutas-core'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { useAuth } from '@/hooks/useAuth'
-import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { Selector } from '@/components/ui/Selector'
 import { CampoFecha } from '@/components/ui/CampoFecha'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface CrearCreditoModalProps {
   isOpen: boolean
@@ -431,16 +430,7 @@ export default function CrearCreditoModal({
                 {creditType === 'articulo' && esContado ? 'Registrar venta' : 'Nuevo crédito'}
               </h3>
             </div>
-            <Tooltip texto="Cerrar">
-              <button
-                type="button"
-                onClick={handleReset}
-                aria-label="Cerrar"
-                className="shrink-0 rounded-xl p-2 text-slate-500 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={handleReset} />
           </div>
 
           {/* Lo unico que se desplaza */}

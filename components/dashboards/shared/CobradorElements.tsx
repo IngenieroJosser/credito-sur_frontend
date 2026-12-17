@@ -9,7 +9,6 @@ import {
   Eye,
   Phone,
   GripVertical,
-  XCircle,
   Timer,
   CheckCircle2,
 } from 'lucide-react'
@@ -32,6 +31,7 @@ import {
 } from '@/lib/display-labels'
 import Tooltip from '@/components/ui/Tooltip'
 import { Selector } from '@/components/ui/Selector'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 /**
  * La capa de los modales se define en un solo sitio.
@@ -660,15 +660,7 @@ export function SeleccionClienteModal({
         <div className="bg-white sm:rounded-[2rem] rounded-t-[2rem] w-full sm:max-w-sm shadow-2xl animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200 overflow-hidden">
           <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
             <h3 className="font-bold text-lg text-slate-900 flex-1">{titulo}</h3>
-            <Tooltip texto="Cerrar">
-              <button
-                onClick={onClose}
-                className="shrink-0 p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center"
-                aria-label="Cerrar"
-              >
-                <XCircle className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onClose} />
           </div>
           <div className="p-6 space-y-6">
             <div className="space-y-3">

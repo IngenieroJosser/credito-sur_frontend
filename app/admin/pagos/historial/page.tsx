@@ -13,8 +13,7 @@ import {
   Banknote,
   Receipt,
   ReceiptText,
-  Undo2,
-  X
+  Undo2
 } from 'lucide-react'
 import { formatCurrency, cn } from '@/lib/utils'
 // El `Pago` de mas abajo es el modelo de vista de ESTA pantalla; este es el
@@ -45,6 +44,7 @@ import PaginadorCompartido from '@/components/ui/Paginador'
 import Cifra from '@/components/ui/Cifra'
 import { Skeleton, SkeletonTabla } from '@/components/ui/Skeleton'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 type EstadoPago = 'completado' | 'pendiente' | 'fallido' | 'en_revision'
 
@@ -481,7 +481,7 @@ const HistorialPagosPage = () => {
         setConsultandoPagos(false)
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [busquedaServidor, filtroRutaId, fechaInicio, fechaFin])
 
   const gastosPeticionRef = useRef(0)
@@ -917,9 +917,7 @@ const HistorialPagosPage = () => {
                     <h3 className="text-sm font-black text-slate-900">{gastoDetalle.numero}</h3>
                   </div>
                 </div>
-                <button aria-label="Cerrar" onClick={() => setGastoDetalle(null)} className="shrink-0 p-2 hover:bg-slate-100 rounded-full transition-colors">
-                  <X className="h-4 w-4 text-slate-400" />
-                </button>
+                <BotonCerrarModal onClose={() => setGastoDetalle(null)} />
               </div>
 
               <div className="px-6 py-5 space-y-4">
