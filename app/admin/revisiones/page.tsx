@@ -47,7 +47,7 @@ import {
   X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { formatCurrency, formatMilesCOP } from '@/lib/utils'
+import { formatCurrency, formatMilesCOP, tiempoTranscurrido } from '@/lib/utils'
 import { aprobacionesService, type Aprobacion, type PendingResponse, type SuperadminReviewResponse } from '@/services/aprobaciones-service'
 import { alertasClientesService, type AlertaCliente } from '@/services/alertas-clientes-service'
 import { prestamosService } from '@/services/prestamos-service'
@@ -1165,6 +1165,15 @@ export default function RevisionesPage() {
       ? `${alerta.reportadoPor.nombres || ''} ${alerta.reportadoPor.apellidos || ''}`.trim()
       : 'Sistema'
     const isResolving = resolvingAlertaId === alerta.id
+    // Semáforo de antigüedad: una alerta de "cliente no ubicado" no es un
+    // trámite — cada día sin resolver es un cliente que sigue sin pagar.
+    const horasAlerta = (Date.now() - new Date(alerta.creadoEn).getTime()) / 3600000
+    const tonoAntiguedad =
+      horasAlerta < 24
+        ? 'bg-amber-100 text-amber-700'
+        : horasAlerta < 72
+          ? 'bg-orange-100 text-orange-700'
+          : 'bg-red-600 text-white'
 
     return (
       <div key={alerta.id} className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm transition-all duration-300 hover:shadow-md">
@@ -1183,9 +1192,14 @@ export default function RevisionesPage() {
                 </p>
               </div>
             </div>
-            <span className="rounded-full bg-red-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-red-700">
-              Activa
-            </span>
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
+              <span className="rounded-full bg-red-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-red-700">
+                Activa
+              </span>
+              <span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-widest ${tonoAntiguedad}`}>
+                {tiempoTranscurrido(alerta.creadoEn)}
+              </span>
+            </div>
           </div>
 
           <div className="mb-4 rounded-xl bg-red-50 px-3 py-3">

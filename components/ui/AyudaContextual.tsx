@@ -86,7 +86,13 @@ export default function AyudaContextual({
       <button
         type="button"
         aria-label={de ? `Qué es ${de}` : 'Más información'}
-        onClick={() => registrarUsoDeAyuda(ayuda ?? 'texto')}
+        onClick={(evento) => {
+          // La ayuda no es una acción: sin esto el toque sube hasta la
+          // tarjeta o la fila —que abren el detalle— y el tooltip queda
+          // apilado encima del modal que el mismo toque abrió.
+          evento.stopPropagation()
+          registrarUsoDeAyuda(ayuda ?? 'texto')
+        }}
         className={cn(
           // `align-middle` y el margen porque casi siempre va justo detrás de
           // un rótulo, dentro del mismo párrafo.

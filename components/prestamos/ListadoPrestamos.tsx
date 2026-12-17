@@ -502,18 +502,18 @@ const ListadoPrestamosElegante = () => {
                 Gestión y monitoreo de cartera de créditos.
               </p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:gap-3">
               <ExportButton
                 onExportExcel={handleExportExcel}
                 onExportPDF={handleExportPDF}
                 label="Exportar"
-                className="!px-4 !py-2 text-sm"
+                className="!px-4 !py-2.5 text-sm"
               />
               <Tooltip texto="Actualizar lista">
                 <button aria-label="Actualizar lista"
                   onClick={handleRefresh}
                   disabled={refreshing}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-50 text-xs font-bold text-slate-600"
+                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-50 text-xs font-bold text-slate-600"
                 >
                   <RefreshCw
                     className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
@@ -524,7 +524,7 @@ const ListadoPrestamosElegante = () => {
               {puedeCrear && (
                 <button
                   onClick={() => setShowCrearCreditoModal(true)}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-white border border-slate-300 text-slate-700 rounded-xl hover:border-slate-400 hover:bg-slate-50 transition-all duration-200 shadow-sm font-bold text-sm group"
+                  className="inline-flex w-full items-center justify-center gap-2 px-6 py-2.5 bg-white border border-slate-300 text-slate-700 rounded-xl hover:border-slate-400 hover:bg-slate-50 transition-all duration-200 shadow-sm font-bold text-sm group sm:w-auto"
                 >
                   <Plus className="w-4 h-4 text-slate-500 group-hover:text-slate-900 transition-colors" />
                   Nuevo Crédito

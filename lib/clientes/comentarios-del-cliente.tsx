@@ -208,6 +208,20 @@ export function pagosHistoricosDeCuotas(data: ClienteBackend): Pago[] {
         metodo: 'Importado',
         estado: 'confirmado',
         icono: <DollarSign className="w-5 h-5" />,
+        historico: {
+          prestamoId: p.id ?? null,
+          credito: etiquetaPrestamoDe(p),
+          numeroCuota: c.numeroCuota ?? null,
+          totalCuotas: p.cantidadCuotas ?? null,
+          // La fecha que manda es la efectiva: si la cuota fue prorrogada, el
+          // vencimiento real es el nuevo, no el original.
+          fechaVencimiento:
+            c.fechaEfectiva ?? c.fechaVencimientoProrroga ?? c.fechaVencimiento ?? null,
+          montoCuota:
+            c.montoCuota ?? c.montoNominal ?? c.montoCuotaNormal ?? c.monto ?? null,
+          estadoCuota: c.estadoActual ?? c.estado ?? null,
+          interesMora: c.montoInteresMora ?? null,
+        },
       })
     }
   }

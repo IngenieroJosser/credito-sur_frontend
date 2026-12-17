@@ -5,7 +5,7 @@ import { formatFechaBogota } from '@/lib/format-date'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { logger } from '@/lib/logger'
 import Link from 'next/link'
-import { ArrowLeft, CheckCircle2, AlertCircle, Calculator, Wallet, Receipt, Eye, Loader2, TrendingUp, TrendingDown, Landmark, Route, History } from 'lucide-react'
+import { CheckCircle2, AlertCircle, Calculator, Wallet, Receipt, Eye, Loader2, TrendingUp, TrendingDown, Landmark, Route, History } from 'lucide-react'
 import Tooltip from '@/components/ui/Tooltip'
 import { formatCOPInputValue, formatCurrency, parseCOPInputToNumber, cn } from '@/lib/utils'
 import MoneyAmount from '@/components/contable/MoneyAmount'
@@ -842,13 +842,6 @@ export default function CierreCajaPage() {
       <div className="relative z-10 w-full p-4 sm:p-6 md:p-8 space-y-6 md:space-y-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-          <Link 
-            href="/contable"
-            aria-label="Volver a contabilidad"
-            className="inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-200"
-          >
-            <ArrowLeft className="h-6 w-6" />
-          </Link>
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-slate-900">
               <span className="text-blue-600">Cierre de</span> <span className="text-orange-500">Caja</span>

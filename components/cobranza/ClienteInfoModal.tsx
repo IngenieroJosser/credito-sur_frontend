@@ -26,7 +26,7 @@ import { resolveMediaUrl, formatCurrency } from '@/lib/utils'
 import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
 import { resolveCuotaAcumuladaOperativa, resolveCuotaNormalOperativa } from '@/lib/rutas-core'
 import { clientesService, type Cliente } from '@/services/clientes-service'
-import { alertasClientesService } from '@/services/alertas-clientes-service'
+import { alertasClientesService, type AlertaCliente } from '@/services/alertas-clientes-service'
 import { Skeleton } from '@/components/ui/Skeleton'
 import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
@@ -169,6 +169,33 @@ export default function ClienteInfoModal({
   const notaAusencia = String((visita)?.notasVisita || '').trim()
   const puedeReportarClienteNoUbicado = ROLES_ALERTA_CLIENTE.includes(String(userRole || '').toUpperCase())
 
+  /*
+   * Si el cliente ya tiene una alerta ACTIVA, el botón se deshabilita: el
+   * backend la rechaza igual, pero enterarse del 400 después de llenar el
+   * formulario es peor que no ofrecer la acción.
+   */
+  const [alertaActiva, setAlertaActiva] = useState<AlertaCliente | null>(null)
+
+  useEffect(() => {
+    if (!puedeReportarClienteNoUbicado || !visita.clienteId) {
+      setAlertaActiva(null)
+      return
+    }
+    let vivo = true
+    alertasClientesService
+      .listar({ clienteId: visita.clienteId, estado: 'ACTIVA' })
+      .then((alertas) => {
+        if (vivo) setAlertaActiva(alertas?.[0] ?? null)
+      })
+      .catch(() => {
+        // Si la consulta falla no se bloquea el botón: el backend sigue
+        // siendo la autoridad y rechazará el duplicado.
+      })
+    return () => {
+      vivo = false
+    }
+  }, [puedeReportarClienteNoUbicado, visita.clienteId])
+
   const handleReportarClienteNoUbicado = async () => {
     if (!visita.clienteId) {
       toast.error('No se encontró el cliente de la visita.')
@@ -184,7 +211,7 @@ export default function ClienteInfoModal({
 
     setAlertaSubmitting(true)
     try {
-      await alertasClientesService.reportarClienteNoUbicado({
+      const alertaCreada = await alertasClientesService.reportarClienteNoUbicado({
         clienteId: visita.clienteId,
         // Una visita no lleva `rutaId`: ningun builder del frontend lo pone y el backend
         // tampoco en las obligaciones. Esta lectura valia siempre `undefined`, o sea que
@@ -196,6 +223,7 @@ export default function ClienteInfoModal({
         observacionesReportante,
         ultimaUbicacionConocida: alertaForm.ultimaUbicacionConocida.trim() || undefined,
       })
+      setAlertaActiva(alertaCreada ?? null)
       toast.success('Alerta de cliente no ubicado creada.')
       setAlertaOpen(false)
       setAlertaForm({
@@ -205,6 +233,14 @@ export default function ClienteInfoModal({
         observacionesReportante: '',
       })
     } catch (error) {
+      // Si otro reportó la alerta mientras tanto, el botón pasa a «Ya
+      // reportado» en vez de dejar el error suelto.
+      if (visita.clienteId && /ya tiene una alerta activa/i.test(mensajeDeError(error, ''))) {
+        alertasClientesService
+          .listar({ clienteId: visita.clienteId, estado: 'ACTIVA' })
+          .then((alertas) => setAlertaActiva(alertas?.[0] ?? null))
+          .catch(() => undefined)
+      }
       toast.error(mensajeDeError(error, 'No se pudo crear la alerta.'))
     } finally {
       setAlertaSubmitting(false)
@@ -501,14 +537,24 @@ export default function ClienteInfoModal({
                       <div>
                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Más acciones administrativas</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setAlertaOpen(true)}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-black uppercase tracking-widest text-amber-800 transition hover:bg-amber-100 active:scale-[0.98]"
-                      >
-                        <Megaphone className="h-4 w-4" />
-                        Reportar no ubicado
-                      </button>
+                      {alertaActiva ? (
+                        <div className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-black uppercase tracking-widest text-slate-500">
+                          <Megaphone className="h-4 w-4" />
+                          Ya reportado
+                          {alertaActiva.creadoEn
+                            ? ` · ${formatFechaVisita(String(alertaActiva.creadoEn).slice(0, 10))}`
+                            : ''}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setAlertaOpen(true)}
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-black uppercase tracking-widest text-amber-800 transition hover:bg-amber-100 active:scale-[0.98]"
+                        >
+                          <Megaphone className="h-4 w-4" />
+                          Reportar no ubicado
+                        </button>
+                      )}
                     </div>
                   </>
                 )}

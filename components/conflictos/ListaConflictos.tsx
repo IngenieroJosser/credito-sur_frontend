@@ -14,7 +14,7 @@ interface SyncConflict {
   id: string;
   entidad: string;
   operacion: string;
-  estadoResolucion: "PENDIENTE" | "RESUELTO" | "DESCARTADO";
+  estadoResolucion: "PENDIENTE" | "RESOLVIENDO" | "RESUELTO" | "DESCARTADO";
   errorMotivo: string;
   statusCode: number;
   creadoEn: string;
@@ -150,6 +150,11 @@ export default function ListaConflictos() {
                       {c.estadoResolucion === "PENDIENTE" && (
                         <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-amber-100 text-amber-700 border border-amber-200">
                           Pendiente
+                        </span>
+                      )}
+                      {c.estadoResolucion === "RESOLVIENDO" && (
+                        <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-blue-100 text-blue-700 border border-blue-200">
+                          Resolviendo…
                         </span>
                       )}
                       {c.estadoResolucion === "RESUELTO" && (
@@ -291,6 +296,9 @@ function TarjetaConflicto({
         <div className="flex flex-col items-end gap-1.5 shrink-0">
           {c.estadoResolucion === "PENDIENTE" && (
             <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200">Pendiente</span>
+          )}
+          {c.estadoResolucion === "RESOLVIENDO" && (
+            <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200">Resolviendo…</span>
           )}
           {c.estadoResolucion === "RESUELTO" && (
             <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-green-100 text-green-700 border border-green-200">Resuelto</span>
