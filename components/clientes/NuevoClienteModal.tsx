@@ -2,7 +2,7 @@
 
 import { codigoDeError, estadoDeError, mensajeDeError } from '@/lib/mensaje-de-error'
 import { useState, useEffect, useRef } from 'react'
-import { X, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useNotification } from '@/components/providers/NotificationProvider'
 import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
 import { clientesService, CrearClienteDto, Cliente } from '@/services/clientes-service'
@@ -41,13 +41,13 @@ interface NuevoClienteModalProps {
 }
 
 import { useAuth } from '@/hooks/useAuth'
-import Tooltip from '@/components/ui/Tooltip'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { useBorradorDeFormulario } from '@/hooks/useBorradorDeFormulario'
 import { EstadoAprobacion } from '@/types/enums'
 import { NivelRiesgo } from '@/types/enums'
 
 import { BARRA_DE_ARRASTRE, FONDO_HOJA_MODAL } from '@/lib/ui/hoja-modal'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 /**
  * Estilo unico de los campos del formulario.
@@ -532,16 +532,7 @@ export default function NuevoClienteModal({
                 {esEdicion ? 'Editar cliente' : 'Nuevo cliente'}
               </h3>
             </div>
-            <Tooltip texto="Cerrar">
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Cerrar"
-                className="shrink-0 rounded-xl p-2 text-slate-500 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onClose} />
           </div>
 
           <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">

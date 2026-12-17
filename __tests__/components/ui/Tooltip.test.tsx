@@ -102,22 +102,65 @@ describe('Tooltip', () => {
   })
 
   it('el foco que sigue a un toque no abre la ayuda; el del teclado si', () => {
-    render(
-      <Tooltip texto="Ver detalle">
-        <button>ojo</button>
-      </Tooltip>,
-    )
-    const boton = screen.getByRole('button')
+    jest.useFakeTimers()
+    try {
+      render(
+        <Tooltip texto="Ver detalle">
+          <button>ojo</button>
+        </Tooltip>,
+      )
+      const boton = screen.getByRole('button')
 
-    // Tap: pointerdown touch + focus de compatibilidad -> sin ayuda.
-    dispararPuntero(boton, 'pointerdown', 'touch')
-    fireEvent.focus(boton)
-    expect(screen.queryByRole('tooltip')).toBeNull()
-    fireEvent.blur(boton)
+      // Tap: pointerdown touch + focus de compatibilidad -> sin ayuda.
+      dispararPuntero(boton, 'pointerdown', 'touch')
+      fireEvent.focus(boton)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      fireEvent.blur(boton)
 
-    // Tab: foco de teclado sin pointerdown -> ayuda visible.
-    fireEvent.focus(boton)
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Ver detalle')
+      // El foco de teclado llega sin toque reciente: hay que dejar pasar la
+      // ventana de compatibilidad (~1 s) para que el Tab cuente como teclado.
+      act(() => {
+        jest.advanceTimersByTime(1200)
+      })
+      fireEvent.focus(boton)
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Ver detalle')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('en un aparato de dedo el pointerenter no abre aunque diga mouse', () => {
+    // El modo «sitio de escritorio» del navegador reporta el toque como
+    // pointerType 'mouse': en un dispositivo con puntero grueso no hay hover
+    // de verdad y la ayuda solo puede salir por teclado.
+    const original = window.matchMedia
+    window.matchMedia = jest.fn().mockImplementation((consulta: string) => ({
+      matches: consulta === '(pointer: coarse)',
+      media: consulta,
+      onchange: null,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    }))
+    try {
+      render(
+        <Tooltip texto="Cerrar">
+          <button>x</button>
+        </Tooltip>,
+      )
+      const boton = screen.getByRole('button')
+
+      dispararPuntero(boton, 'pointerover', 'mouse')
+      expect(screen.queryByRole('tooltip')).toBeNull()
+
+      // El teclado sigue funcionando: el Tab no es un puntero.
+      fireEvent.focus(boton)
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Cerrar')
+    } finally {
+      window.matchMedia = original
+    }
   })
 
   it('queda enlazado con el control para el lector de pantalla', () => {

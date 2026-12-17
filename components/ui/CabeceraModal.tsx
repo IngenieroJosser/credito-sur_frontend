@@ -1,9 +1,9 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { X, type LucideIcon } from 'lucide-react'
-import Tooltip from '@/components/ui/Tooltip'
+import { type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 export const tonosModal = {
   cielo: {
@@ -50,12 +50,7 @@ export default function CabeceraModal({ idTitulo, titulo, subtitulo, icono: Icon
         <h2 id={idTitulo} className={cn('break-words text-lg font-bold', paleta.texto)}>{titulo}</h2>
         {subtitulo && <div className="mt-0.5 break-words text-xs font-medium text-slate-600">{subtitulo}</div>}
       </div>
-      <Tooltip texto="Cerrar">
-        <button type="button" aria-label="Cerrar" onClick={onClose} disabled={cerrarDeshabilitado}
-          className="grid size-11 shrink-0 place-items-center rounded-lg text-slate-600 transition-colors hover:bg-white hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:opacity-50">
-          <X size={20} aria-hidden="true" />
-        </button>
-      </Tooltip>
+      <BotonCerrarModal onClose={onClose} />
     </header>
   )
 }

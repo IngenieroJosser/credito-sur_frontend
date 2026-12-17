@@ -25,12 +25,12 @@ import {
   TrendingDown,
   TrendingUp,
   Users as UsersIcon,
-  X,
 } from 'lucide-react'
 import { formatFechaHumanaBogota } from '@/lib/format-date'
 import { formatCurrency } from '@/lib/utils'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Tooltip from '@/components/ui/Tooltip'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 export type UsuarioDelDetalle = {
   id: string
@@ -539,16 +539,7 @@ export function DetalleUsuarioModal({
               )}
             </div>
 
-            <Tooltip texto="Cerrar">
-              <button
-                type="button"
-                onClick={onCerrar}
-                aria-label="Cerrar"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors duration-150 ease-out hover:bg-slate-100 hover:text-slate-900 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onCerrar} />
           </div>
         </div>
 

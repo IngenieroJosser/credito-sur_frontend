@@ -22,17 +22,17 @@ import { useState, useEffect } from 'react'
 import { X, MapPin, Phone, Camera, AlertCircle, Megaphone } from 'lucide-react'
 import { toast } from 'sonner'
 import { VisitaRuta } from '@/lib/types/cobranza'
-import { resolveMediaUrl, formatCurrency } from '@/lib/utils'
+import { resolveMediaUrl } from '@/lib/utils'
 import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
 import { resolveCuotaAcumuladaOperativa, resolveCuotaNormalOperativa } from '@/lib/rutas-core'
 import { clientesService, type Cliente } from '@/services/clientes-service'
 import { alertasClientesService, type AlertaCliente } from '@/services/alertas-clientes-service'
 import { Skeleton } from '@/components/ui/Skeleton'
-import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { Selector } from '@/components/ui/Selector'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 // ── Tipos ──────────────────────────────────────────────────────────────────────
 
@@ -299,15 +299,7 @@ export default function ClienteInfoModal({
                 )}
               </div>
             </div>
-            <Tooltip texto="Cerrar">
-              <button
-                onClick={onClose}
-                className="shrink-0 ml-3 p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200 transition-colors shrink-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center"
-                aria-label="Cerrar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onClose} className="ml-3" />
           </div>
 
           {/* Tabs */}
@@ -613,14 +605,10 @@ export default function ClienteInfoModal({
                 <h4 className="mt-1 text-lg font-black text-slate-900">Cliente no ubicado</h4>
                 <p className="mt-1 text-xs font-semibold text-slate-500">{visita.cliente}</p>
               </div>
-              <button aria-label="Cerrar"
-                type="button"
+              <BotonCerrarModal
+                onClose={() => setAlertaOpen(false)}
                 disabled={alertaSubmitting}
-                onClick={() => setAlertaOpen(false)}
-                className="shrink-0 rounded-full bg-slate-100 p-2 text-slate-500 transition hover:bg-slate-200 disabled:opacity-60 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              />
             </div>
 
             <div className="mt-4 space-y-3">

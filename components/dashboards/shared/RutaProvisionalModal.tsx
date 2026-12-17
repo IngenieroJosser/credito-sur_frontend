@@ -4,7 +4,7 @@ import CompartirRuta from './CompartirRuta'
 
 import React, { useState } from 'react'
 import { Portal } from '@/components/dashboards/shared/CobradorElements'
-import { X, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
+import { GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { OPCIONES_DE_PERIODO } from '@/lib/filtros/periodo-de-ruta'
@@ -28,9 +28,9 @@ import {
 } from '@dnd-kit/sortable'
 import type { VisitaRuta } from '@/lib/types/cobranza'
 import { formatCurrency } from '@/lib/utils'
-import Tooltip from '@/components/ui/Tooltip'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { BARRA_DE_ARRASTRE } from '@/lib/ui/hoja-modal'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 function detalleCredito(v: VisitaRuta) {
   const tipo = v.tipoPrestamo === 'ARTICULO' ? v.articuloNombre || 'Artículo'
@@ -160,15 +160,7 @@ export default function RutaProvisionalModal({
                 {resumen} · Pendientes de hoy
               </p>
             </div>
-            <Tooltip texto="Cerrar">
-              <button
-                onClick={onClose}
-                className="shrink-0 p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200 transition-colors shrink-0"
-                aria-label="Cerrar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onClose} />
           </div>
 
           {/* List */}

@@ -13,8 +13,7 @@ import {
   Banknote,
   Receipt,
   ReceiptText,
-  Undo2,
-  X
+  Undo2
 } from 'lucide-react'
 import { formatCurrency, cn } from '@/lib/utils'
 // El `Pago` de mas abajo es el modelo de vista de ESTA pantalla; este es el
@@ -45,6 +44,7 @@ import PaginadorCompartido from '@/components/ui/Paginador'
 import Cifra from '@/components/ui/Cifra'
 import { Skeleton, SkeletonTabla } from '@/components/ui/Skeleton'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 type EstadoPago = 'completado' | 'pendiente' | 'fallido' | 'en_revision'
 
@@ -53,6 +53,8 @@ interface Pago {
   id: string
   fecha: string
   cliente: string
+  /** "P-2024-00125 · Efectivo": a que credito aplico el abono. */
+  credito: string
   cobrador: string
   registradoPor?: string
   ruta: string
@@ -93,11 +95,21 @@ const mapearPago = (p: PagoParcial): Pago => {
 
   const monto = montoTotal > 0 ? montoTotal : capital + interes + mora
 
+  // El credito al que aplico el abono: sin el, un cliente con varios creditos
+  // dejaba filas indistinguibles en el historial.
+  const numeroPrestamo = texto(p?.prestamo?.numeroPrestamo)
+  const tipoCredito =
+    p?.prestamo?.tipoPrestamo === 'ARTICULO' ? 'Artículo' : 'Efectivo'
+  const credito = numeroPrestamo
+    ? `${numeroPrestamo} · ${tipoCredito}`
+    : ''
+
   return {
     pagoId: p.id || '',
     id: p.numeroPago || p.id || '',
     fecha: p.fechaPago || p.creadoEn || '',
     cliente: p.cliente ? `${p.cliente.nombres} ${p.cliente.apellidos}` : (p.clienteId || ''),
+    credito,
     cobrador: p.cobrador ? `${p.cobrador.nombres} ${p.cobrador.apellidos}` : (p.cobradorId || ''),
     // Quien digito el pago; distinto del cobrador cuando lo registro
     // oficina/coordinador/supervisor en nombre de la ruta.
@@ -445,6 +457,7 @@ const HistorialPagosPage = () => {
                 id: q.id,
                 fecha: q.createdAt || toBogotaDateTimeOffsetIso(new Date()),
                 cliente: q.description || '',
+                credito: '',
                 cobrador: '',
                 ruta: '',
                 monto: numero(datos.montoTotal) || 0,
@@ -468,7 +481,7 @@ const HistorialPagosPage = () => {
         setConsultandoPagos(false)
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [busquedaServidor, filtroRutaId, fechaInicio, fechaFin])
 
   const gastosPeticionRef = useRef(0)
@@ -677,6 +690,7 @@ const HistorialPagosPage = () => {
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500 uppercase tracking-wider font-bold">
                     <th className="px-4 py-2.5 text-left">Recibo / Fecha</th>
                     <th className="px-4 py-2.5 text-left">Cliente</th>
+                    <th className="px-4 py-2.5 text-left">Crédito</th>
                     <th className="px-4 py-2.5 text-left">Cobrador / Ruta</th>
                     <th className="px-4 py-2.5 text-right">Capital</th>
                     <th className="px-4 py-2.5 text-right">Interés</th>
@@ -706,6 +720,11 @@ const HistorialPagosPage = () => {
                       </td>
                       <td className="px-4 py-2 align-middle">
                         <span className="text-xs font-bold text-slate-700 truncate block max-w-[150px]">{pago.cliente}</span>
+                      </td>
+                      <td className="px-4 py-2 align-middle">
+                        <span className="text-xs font-medium text-slate-600 truncate block max-w-[130px]">
+                          {pago.credito || '—'}
+                        </span>
                       </td>
                       <td className="px-4 py-2 align-middle">
                         <div className="flex flex-col">
@@ -763,7 +782,7 @@ const HistorialPagosPage = () => {
                   ))}
                   {totalPagos === 0 && (
                     <tr>
-                      <td colSpan={9} className="px-4 py-8 text-center text-sm font-medium text-slate-500">
+                      <td colSpan={10} className="px-4 py-8 text-center text-sm font-medium text-slate-500">
                         No se encontraron resultados
                       </td>
                     </tr>
@@ -796,6 +815,9 @@ const HistorialPagosPage = () => {
                   <div className="min-w-0">
                     <h3 className="font-bold text-sm text-slate-900 line-clamp-1">{pago.cliente}</h3>
                     <p className="text-[11px] text-slate-500">{pago.id} • {formatFechaPago(pago.fecha)}</p>
+                    {pago.credito && (
+                      <p className="text-[10px] font-semibold text-slate-400 truncate">{pago.credito}</p>
+                    )}
                     {regularizadoBadge(pago)}
                   </div>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${getEstadoChipClasses(pago.estado)}`}>
@@ -895,9 +917,7 @@ const HistorialPagosPage = () => {
                     <h3 className="text-sm font-black text-slate-900">{gastoDetalle.numero}</h3>
                   </div>
                 </div>
-                <button aria-label="Cerrar" onClick={() => setGastoDetalle(null)} className="shrink-0 p-2 hover:bg-slate-100 rounded-full transition-colors">
-                  <X className="h-4 w-4 text-slate-400" />
-                </button>
+                <BotonCerrarModal onClose={() => setGastoDetalle(null)} />
               </div>
 
               <div className="px-6 py-5 space-y-4">

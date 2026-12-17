@@ -67,7 +67,6 @@ import {
   ArrowDownLeft,
   Briefcase,
   Wallet,
-  XCircle,
   Eye,
   Edit2,
   Plus,
@@ -117,6 +116,7 @@ import Tooltip from '@/components/ui/Tooltip'
 import CabeceraModal, { tonosModal } from '@/components/ui/CabeceraModal'
 import MenuAcciones from '@/components/ui/MenuAcciones'
 import Paginador from '@/components/ui/Paginador'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 // --- TIPOS DE DATOS ---
 // Definimos la estructura de nuestras "Cajas".
@@ -2024,13 +2024,7 @@ const ModuloContableContent = () => {
                   <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Cajas</p>
                   <h3 className="text-lg font-bold text-slate-900">Crear Caja</h3>
                 </div>
-                <button aria-label="Cerrar"
-                  type="button"
-                  onClick={() => setShowCrearCajaModal(false)}
-                  className="shrink-0 p-2 rounded-2xl hover:bg-slate-100 text-slate-500"
-                >
-                  <XCircle className="h-5 w-5" />
-                </button>
+                <BotonCerrarModal onClose={() => setShowCrearCajaModal(false)} />
               </div>
 
               <div className="p-6 space-y-5">
@@ -2135,16 +2129,12 @@ const ModuloContableContent = () => {
                   <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Cajas</p>
                   <h3 className="text-lg font-bold text-slate-900">Editar Caja</h3>
                 </div>
-                <button aria-label="Cerrar"
-                  type="button"
-                  onClick={() => {
+                <BotonCerrarModal
+                  onClose={() => {
                     setShowEditarCajaModal(false)
                     setCajaSeleccionada(null)
                   }}
-                  className="shrink-0 p-2 rounded-2xl hover:bg-slate-100 text-slate-500"
-                >
-                  <XCircle className="h-5 w-5" />
-                </button>
+                />
               </div>
 
               <div className="p-6 space-y-5">
@@ -3245,12 +3235,9 @@ const ModuloContableContent = () => {
                             </p>
                         </div>
                     </div>
-                    <button aria-label="Cerrar" 
-                        onClick={() => setShowVerArqueoModal(false)} 
-                        className="shrink-0 p-2.5 rounded-full hover:bg-slate-100 text-slate-400 transition-all active:scale-90"
-                    >
-                        <XCircle className="h-7 w-7" />
-                    </button>
+                    <BotonCerrarModal
+                        onClose={() => setShowVerArqueoModal(false)}
+                    />
                 </div>
                 
                 <div className="p-8 space-y-10">

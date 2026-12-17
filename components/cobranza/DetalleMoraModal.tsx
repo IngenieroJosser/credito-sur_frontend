@@ -12,19 +12,18 @@ import { formatFechaBogota } from '@/lib/format-date'
  */
 
 import React from 'react'
-import {
-  X, ShieldAlert, MapPin, Phone,
+import { ShieldAlert, MapPin, Phone,
   ChevronRight, Banknote, DollarSign, Clock
 } from 'lucide-react'
 import { formatCurrency, cn } from '@/lib/utils'
 import { createPortal } from 'react-dom'
-import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 
 import { BARRA_DE_ARRASTRE, FONDO_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 interface DetalleMoraModalProps {
   cuenta: {
     id: string
@@ -127,15 +126,7 @@ export default function DetalleMoraModal({
                 </p>
               </div>
             </div>
-            <Tooltip texto="Cerrar">
-              <button
-                onClick={onClose}
-                className="p-2 bg-white/10 hover:bg-white/20 rounded-full text-white transition-all min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center"
-                aria-label="Cerrar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onClose} />
           </div>
         </div>
 

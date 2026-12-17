@@ -44,6 +44,7 @@ import { useNotification } from '@/components/providers/NotificationProvider'
 import {
   agregarComentarioACredito,
   construirComentarios,
+  etiquetaPrestamoDe,
   pagosHistoricosDeCuotas,
   unirPagosDelCliente,
 } from '@/lib/clientes/comentarios-del-cliente'
@@ -63,6 +64,7 @@ import { Modal } from '@/components/ui/Modal'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { calcularDeudaVencidaFromCuotas, textoCuotasDePagoCliente } from '@/lib/clientes/detalle-financiero'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 
 function Portal({ children }: { children: ReactNode }) {
@@ -316,6 +318,12 @@ export default function ClienteDetalleSupervisorPage() {
     } as Prestamo
   })
 
+  // Etiqueta de cada credito para agrupar el historial de pagos (igual que
+  // en el detalle de admin): con varios creditos los abonos iban mezclados.
+  const etiquetaCredito = new Map(
+    (clienteData.prestamos ?? []).map((p) => [p.id, etiquetaPrestamoDe(p)]),
+  )
+
   const pagos: Pago[] = (clienteData.pagos || []).map((p: PagoDeCliente) => {
     return {
       // Los `?? ''` y el `String(...)`: el pago del backend trae estos campos nulables y
@@ -325,6 +333,9 @@ export default function ClienteDetalleSupervisorPage() {
       // `as Pago` al final, que tapaba justo esa diferencia.
 
       id: p.id,
+
+      prestamoId: p.prestamoId ?? null,
+      prestamoEtiqueta: p.prestamoId ? etiquetaCredito.get(p.prestamoId) : undefined,
 
       fecha: p.fechaPago,
 
@@ -459,16 +470,7 @@ export default function ClienteDetalleSupervisorPage() {
               <div className="p-6">
                 <div className="flex items-center justify-between mb-6">
                   <h3 className="text-xl font-bold text-slate-900">Registrar Pago</h3>
-                  <Tooltip texto="Cerrar">
-                    <button
-                      type="button"
-                      onClick={resetPagoModal}
-                      className="shrink-0 p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200 transition-colors"
-                      aria-label="Cerrar"
-                    >
-                      <X className="h-5 w-5" />
-                    </button>
-                  </Tooltip>
+                  <BotonCerrarModal onClose={resetPagoModal} />
                 </div>
 
                 <div className="space-y-6">
@@ -731,16 +733,7 @@ export default function ClienteDetalleSupervisorPage() {
               <div className="p-6">
                 <div className="flex items-center justify-between mb-6">
                   <h3 className="text-xl font-bold text-slate-900">Crear Nuevo Crédito</h3>
-                  <Tooltip texto="Cerrar">
-                    <button
-                      type="button"
-                      onClick={resetCreditoModal}
-                      className="shrink-0 p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200 transition-colors"
-                      aria-label="Cerrar"
-                    >
-                      <X className="h-5 w-5" />
-                    </button>
-                  </Tooltip>
+                  <BotonCerrarModal onClose={resetCreditoModal} />
                 </div>
 
                 <div className="mb-6">
@@ -994,16 +987,7 @@ export default function ClienteDetalleSupervisorPage() {
               <div className="p-6">
                 <div className="flex items-center justify-between mb-6">
                   <h3 className="text-xl font-bold text-slate-900">Crear Cliente</h3>
-                  <Tooltip texto="Cerrar">
-                    <button
-                      type="button"
-                      onClick={resetNuevoClienteForm}
-                      className="shrink-0 p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200 transition-colors"
-                      aria-label="Cerrar"
-                    >
-                      <X className="h-5 w-5" />
-                    </button>
-                  </Tooltip>
+                  <BotonCerrarModal onClose={resetNuevoClienteForm} />
                 </div>
 
                 <form

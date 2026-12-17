@@ -2,12 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
 import { inventarioService, Producto } from '@/services/inventario-service'
 import { formatCurrency } from '@/lib/utils'
 import { Skeleton, SkeletonTexto, SkeletonTabla } from '@/components/ui/Skeleton'
-import Tooltip from '@/components/ui/Tooltip'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface DetalleProductoModalProps {
   id: string
@@ -65,15 +64,7 @@ export default function DetalleProductoModal({ id, onClose }: DetalleProductoMod
         className={`relative w-full bg-white shadow-2xl flex flex-col transition-all duration-200 ease-out h-[100dvh] sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-2xl sm:max-w-3xl ${visible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <Tooltip texto="Cerrar">
-          <button
-            onClick={handleClose}
-            className="absolute top-4 right-4 z-20 p-2 bg-white/80 backdrop-blur-sm rounded-full shadow-sm border border-slate-200 text-slate-400 hover:text-slate-900 hover:bg-white transition-all"
-            aria-label="Cerrar"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </Tooltip>
+        <BotonCerrarModal onClose={handleClose} className="absolute top-4 right-4" />
 
         <div className="flex-1 overflow-y-auto sm:rounded-2xl p-6">
           {loading ? (

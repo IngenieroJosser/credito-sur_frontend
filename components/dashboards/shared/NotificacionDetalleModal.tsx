@@ -4,7 +4,6 @@ import type { TipoAprobacion } from '@/types/enums'
 
 import React, { useState, useRef } from 'react'
 import {
-  X,
   CheckCircle2,
   Clock,
   Info,
@@ -36,7 +35,6 @@ import PagoRegularizadoNotifModal from '@/components/dashboards/shared/PagoRegul
 import AlertaClienteDetalleModal from '@/components/notificaciones/AlertaClienteDetalleModal'
 import { alertasClientesService, type AlertaClienteParaDetalle } from '@/services/alertas-clientes-service'
 import { logger } from '@/lib/logger'
-import Tooltip from '@/components/ui/Tooltip'
 import { tipoAmortizacionDeSolicitud, totalDeSolicitud } from '@/lib/aprobaciones/total-de-solicitud'
 import { etiquetaTipoInteres, OPCIONES_TIPO_INTERES } from '@/lib/creditos/tipos-interes'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
@@ -48,6 +46,7 @@ import { Selector } from '@/components/ui/Selector'
 import { CampoFecha } from '@/components/ui/CampoFecha'
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 export interface NotificacionDetalleModalProps {
   isOpen: boolean
@@ -803,15 +802,7 @@ export default function NotificacionDetalleModal({
                   </p>
                 </div>
               </div>
-              <Tooltip texto="Cerrar">
-                <button
-                  onClick={onClose}
-                  className="shrink-0 p-2 rounded-full hover:bg-slate-100 transition-colors"
-                  aria-label="Cerrar"
-                >
-                  <X className="h-5 w-5 text-slate-500" />
-                </button>
-              </Tooltip>
+              <BotonCerrarModal onClose={onClose} />
             </div>
 
             <div className="p-4 overflow-y-auto flex-1">
@@ -1882,15 +1873,7 @@ export default function NotificacionDetalleModal({
                 </div>
               </div>
             </div>
-            <Tooltip texto="Cerrar">
-              <button
-                onClick={handleClose}
-                className="shrink-0 p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400"
-                aria-label="Cerrar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={handleClose} />
           </div>
 
           {/* Content */}

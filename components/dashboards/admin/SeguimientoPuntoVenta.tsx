@@ -40,6 +40,7 @@ import Tooltip from '@/components/ui/Tooltip'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import Cifra from '@/components/ui/Cifra'
 import { humanizeEnumLabel } from '@/lib/display-labels'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
@@ -1240,12 +1241,7 @@ export default function SeguimientoPuntoVenta() {
                     />
                     {ventaDetalle.tipoOperacion === 'CONTADO' ? 'Contado' : estadoCfg(ventaDetalle.estado).label}
                   </span>
-                  <button aria-label="Cerrar"
-                    onClick={() => setVentaDetalle(null)}
-                    className="p-2 rounded-xl hover:bg-white/50 text-slate-400 hover:text-slate-600 transition-colors"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
+                  <BotonCerrarModal onClose={() => setVentaDetalle(null)} />
                 </div>
               </div>
             </div>

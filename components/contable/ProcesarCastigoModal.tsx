@@ -1,14 +1,14 @@
 'use client'
 
 import React, { useState } from 'react'
-import { X, Archive, AlertTriangle, FileText, CheckCircle, Calculator } from 'lucide-react'
+import { Archive, AlertTriangle, FileText, CheckCircle, Calculator } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toBogotaDateTimeOffsetIso } from '@/lib/rutas-core'
 import { createPortal } from 'react-dom'
-import Tooltip from '@/components/ui/Tooltip'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface CastigoData {
   cuentaId: string
@@ -80,15 +80,7 @@ export default function ProcesarCastigoModal({ cuenta, onClose, onConfirm }: Pro
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Contabilidad de Cartera</p>
               </div>
             </div>
-            <Tooltip texto="Cerrar">
-              <button 
-                onClick={onClose}
-                className="p-2 bg-white border border-slate-200 rounded-full text-slate-400 hover:text-slate-700 transition-all active:scale-95 shadow-sm"
-                aria-label="Cerrar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onClose} />
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-6 space-y-6">

@@ -13,6 +13,7 @@ import Tooltip from '@/components/ui/Tooltip'
 import CampoFecha from '@/components/ui/CampoFecha'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface GastoModalProps {
   isOpen: boolean
@@ -163,15 +164,7 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
               </div>
               <h3 className="font-bold text-lg text-slate-900">Registrar Gasto</h3>
             </div>
-            <Tooltip texto="Cerrar">
-              <button
-                onClick={handleReset}
-                className="shrink-0 p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200 transition-colors"
-                aria-label="Cerrar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={handleReset} />
           </div>
 
           {/* El formulario es la columna; dentro, el cuerpo hace scroll y los

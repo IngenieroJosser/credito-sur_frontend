@@ -16,16 +16,15 @@ import {
   User,
   Users,
   Video,
-  X,
 } from 'lucide-react'
 import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
 import { formatCurrency, resolveMediaUrl, tiempoTranscurrido } from '@/lib/utils'
-import Tooltip from '@/components/ui/Tooltip'
 import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import type { AlertaClienteParaDetalle, SnapshotClienteAlerta } from '@/services/alertas-clientes-service'
 
 import { humanizeEnumLabel } from '@/lib/display-labels'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 interface AlertaClienteDetalleModalProps {
   alerta: AlertaClienteParaDetalle | null
@@ -349,16 +348,7 @@ export default function AlertaClienteDetalleModal({
                 </p>
               </div>
 
-              <Tooltip texto="Cerrar">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="shrink-0 rounded-2xl bg-slate-100 p-2 text-slate-500 transition hover:bg-slate-200 hover:text-slate-900"
-                  aria-label="Cerrar"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </Tooltip>
+              <BotonCerrarModal onClose={onClose} />
             </div>
 
             <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-2 xl:grid-cols-4">

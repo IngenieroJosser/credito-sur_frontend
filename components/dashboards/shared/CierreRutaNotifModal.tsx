@@ -2,7 +2,6 @@
 
 import React from 'react'
 import {
-  X,
   DollarSign,
   Users,
   TrendingUp,
@@ -19,10 +18,10 @@ import {
 import { Portal } from '@/components/dashboards/shared/CobradorElements'
 import { formatCurrency, cn } from '@/lib/utils'
 import { parseCierreRutaNotif, type NotificacionDeCierreRuta } from '@/lib/notificaciones/cierre-ruta'
-import Tooltip from '@/components/ui/Tooltip'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import Cifra from '@/components/ui/Cifra'
 import AyudaContextual from '@/components/ui/AyudaContextual'
+import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
 export interface CierreRutaNotifModalProps {
   isOpen: boolean
@@ -126,15 +125,7 @@ export default function CierreRutaNotifModal({
             </div>
 
             {/* Botón cerrar */}
-            <Tooltip texto="Cerrar">
-              <button
-                onClick={onClose}
-                className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full bg-white/20 hover:bg-white/30 transition-colors text-white"
-                aria-label="Cerrar"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </Tooltip>
+            <BotonCerrarModal onClose={onClose} className="absolute top-4 right-4" />
 
             {/* Icono + badge */}
             <div className="relative z-10 flex items-center gap-3 mb-3">
