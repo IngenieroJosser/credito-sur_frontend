@@ -179,6 +179,7 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
         setCopiaLocal(false);
         setPrestamo({
           id: data.id || id,
+          version: data.version,
           clienteId: data.clienteId || data.cliente?.id || '',
           clienteNombre: data.cliente ? `${data.cliente.nombres} ${data.cliente.apellidos}` : (data.clienteNombre || ''),
           clienteDni: data.cliente?.dni || data.clienteDni || '',
@@ -235,6 +236,7 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
             montoPagado: c.montoPagado != null ? Number(c.montoPagado) : undefined,
             montoCapital: c.montoCapital != null ? Number(c.montoCapital) : undefined,
             montoInteres: c.montoInteres != null ? Number(c.montoInteres) : undefined,
+            montoInteresMora: c.montoInteresMora != null ? Number(c.montoInteresMora) : undefined,
             estado: c.estado,
             fechaPago: c.fechaPago || undefined,
             estadoVisita: c.estadoVisita ?? null,

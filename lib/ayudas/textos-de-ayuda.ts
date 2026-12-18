@@ -64,6 +64,38 @@ export const TEXTOS_DE_AYUDA = {
     'La parte de lo pagado que bajó la deuda. El resto fue a intereses.',
   interesPagado:
     'La parte de lo pagado que fue a intereses, no a bajar la deuda.',
+  capitalOriginal:
+    'El dinero prestado o financiado, sin intereses. En las tarjetas del ' +
+    'listado suma los créditos del filtro actual; no es la cifra de un ' +
+    'solo crédito.',
+  interesPactado:
+    'Los intereses pactados de los créditos del listado actual. Ya forman ' +
+    'parte de la obligación original: no se cobran aparte.',
+  obligacionOriginal:
+    'Capital más intereses pactados de los créditos del listado actual: lo ' +
+    'que deben en total si cumplen el plan. No descuenta lo ya pagado — ' +
+    'para eso está el saldo pendiente.',
+  precioDeVentaPactado:
+    'El precio total del artículo acordado con el cliente. El capital ' +
+    'financiado es este valor menos la cuota inicial.',
+  capitalFinanciado:
+    'Lo que queda por pagar en cuotas: el precio pactado menos la cuota ' +
+    'inicial.',
+  totalEnCuotas:
+    'La suma de todas las cuotas del plan: capital financiado más sus ' +
+    'intereses. No incluye la cuota inicial.',
+  primeraCuotaDelPlan:
+    'El valor de la primera cuota del plan. Si el plan conserva cuotas con ' +
+    'historial, es la próxima que se ajusta, no la primera del crédito.',
+  totalRecibido:
+    'Todo lo que el cliente ha entregado: pagos registrados más abonos ' +
+    'previos al sistema, y la cuota inicial cuando aplica.',
+  saldoVencido:
+    'La parte del saldo pendiente que ya pasó su fecha de vencimiento sin ' +
+    'pagar.',
+  pagosRealesConservados:
+    'Pagos registrados en el sistema que la corrección mantiene intactos; ' +
+    'solo se rehace lo que la importación había supuesto.',
   frecuenciaDePago:
     'Cada cuánto toca cobrar: diario, semanal, quincenal o mensual. De aquí ' +
     'salen las fechas del plan de pagos.',
