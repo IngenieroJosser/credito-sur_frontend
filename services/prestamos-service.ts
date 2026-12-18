@@ -69,6 +69,11 @@ export interface Cuota {
   montoInteresMora: number
   estado: EstadoCuota
   montoPagado: number
+  /** Desglose de lo pagado en la cuota (real + abonado supuesto de
+   *  importados). Solo lo calcula el backend en créditos históricos. */
+  capitalPagado?: number
+  interesPagado?: number
+  interesMoraPagado?: number
   fechaPago: string | null
   extensionId?: string | null
   cargoProrroga?: number
