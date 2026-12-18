@@ -199,7 +199,8 @@ export const TEXTOS_DE_AYUDA = {
   abonosAnterioresAlSistema:
     'Lo que el cliente abonó al artículo antes de que el crédito entrara al ' +
     'sistema, después de la cuota inicial. No incluya la inicial ni los ' +
-    'pagos ya registrados aquí.',
+    'pagos ya registrados aquí: lo recibido con el crédito ya en el sistema ' +
+    'se registra como pago, no en este campo.',
   ventaDeContado:
     'El cliente paga el artículo entero en el momento. No se crea crédito ' +
     'ni plan de cuotas.',

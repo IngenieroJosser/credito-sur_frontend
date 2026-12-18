@@ -1049,6 +1049,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                         <FieldLabel htmlFor={`${titulo}-notas`}>Notas / observaciones</FieldLabel>
                         <textarea id={`${titulo}-notas`} className={estiloCampo(cambiaNotas)} rows={2} disabled={guardando || !puedeEditarNotas} value={borrador.notas}
                           onChange={(evento) => cambiar('notas', evento.target.value)} />
+                        <p className="mt-1 text-xs text-slate-500">Queda guardada en el crédito y la ven todos en el expediente. No es el motivo de esta corrección.</p>
                       </div>
                       {permiteCorregirCuotas && cuotasCorregibles.length > 0 && (
                         <details open={hayCorrecciones || undefined}
@@ -1382,6 +1383,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     <FieldLabel htmlFor={`${titulo}-motivo`}>Motivo del cambio</FieldLabel>
                     <textarea id={`${titulo}-motivo`} ref={motivoRef} className={campo} rows={2} maxLength={500}
                       value={motivo} onChange={e => { setMotivo(e.target.value); setErrorGuardar(null) }} />
+                    <p className="mt-1 text-xs text-slate-500">Obligatorio para guardar: queda en la auditoría de esta corrección, no en las notas del crédito.</p>
                   </fieldset>
                 )}
               </>
