@@ -134,6 +134,12 @@ export function SelectorConBusqueda<T extends string = string>({
   const hojaRef = useRef<HTMLInputElement>(null)
   const hojaPanelRef = useRef<HTMLDivElement>(null)
   const listaRef = useRef<HTMLUListElement>(null)
+  const mouseDownRef = useRef<EventTarget | null>(null)
+
+  // Al abrir la hoja el cursor lógico ya está en su buscador.
+  useEffect(() => {
+    if (abierto && punteroGrueso) hojaRef.current?.focus()
+  }, [abierto, punteroGrueso])
 
   // Si el valor cambia desde fuera (otro campo del formulario, una
   // reconsulta), el texto acompaña a la opción elegida.
@@ -258,6 +264,74 @@ export function SelectorConBusqueda<T extends string = string>({
     />
   )
 
+  // Con el dedo: una hoja que sube desde abajo con su propio buscador, como
+  // el resto de los diálogos de este proyecto. El cierre por fondo usa el
+  // mismo patrón que `Modal` (mouseDown/mouseUp verificando el target), no
+  // un onClick sobre el fondo.
+  const hojaTactil = (
+    <div
+      className="fixed inset-0 flex items-end bg-slate-900/40 md:backdrop-blur-sm animate-in fade-in duration-200"
+      style={{ zIndex: MODAL_ENCIMA_Z_INDEX }}
+      onMouseDown={(e) => { mouseDownRef.current = e.target }}
+      onMouseUp={(e) => {
+        if (e.target === e.currentTarget && mouseDownRef.current === e.currentTarget) cerrar()
+        mouseDownRef.current = null
+      }}
+    >
+      <div
+        ref={hojaPanelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={etiqueta}
+        className="flex max-h-[75dvh] w-full flex-col rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl animate-in slide-in-from-bottom-4 duration-200"
+      >
+        <div className={BARRA_DE_ARRASTRE} />
+        <p className="px-4 pb-2 pt-1 text-sm font-bold text-slate-900">{etiqueta}</p>
+        <div className="relative px-4 pb-2">
+          <Search size={16} aria-hidden="true"
+            className="pointer-events-none absolute left-7 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            ref={hojaRef}
+            type="text"
+            role="combobox"
+            autoComplete="off"
+            aria-label={`${etiqueta} — buscar`}
+            aria-expanded="true"
+            aria-controls={idHoja}
+            aria-autocomplete="list"
+            placeholder={placeholder}
+            value={texto}
+            onChange={(e) => { setTexto(e.target.value); setActivo(-1) }}
+            onKeyDown={onKeyDown}
+            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+          />
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-2">
+          {listaOpciones}
+        </div>
+      </div>
+    </div>
+  )
+
+  const listaFija = posicion ? (
+    <div
+      className="fixed animate-in fade-in zoom-in-95 duration-150"
+      style={{
+        zIndex: MODAL_ENCIMA_Z_INDEX,
+        top: posicion.haciaArriba ? undefined : posicion.top,
+        bottom: posicion.haciaArriba
+          ? window.innerHeight - posicion.top + 4
+          : undefined,
+        left: posicion.left,
+        width: posicion.width,
+      }}
+    >
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+        {listaOpciones}
+      </div>
+    </div>
+  ) : null
+
   return (
     <div ref={envoltorioRef} className={cn('relative', className)}>
       <div className="relative">
@@ -287,68 +361,12 @@ export function SelectorConBusqueda<T extends string = string>({
           className={cn('pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition-transform',
             abierto && 'rotate-180')} />
       </div>
-      {abierto && !disabled && (
+      {/* El portal se decide antes del JSX para no anidar ternarios. */}
+      {abierto && !disabled ? (
         <Portal>
-          {punteroGrueso ? (
-            // Con el dedo: una hoja que sube desde abajo con su propio
-            // buscador, como el resto de los diálogos de este proyecto.
-            <div
-              className="fixed inset-0 flex items-end bg-slate-900/40 md:backdrop-blur-sm animate-in fade-in duration-200"
-              style={{ zIndex: MODAL_ENCIMA_Z_INDEX }}
-              onClick={cerrar}
-            >
-              <div
-                ref={hojaPanelRef}
-                className="flex max-h-[75dvh] w-full flex-col rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl animate-in slide-in-from-bottom-4 duration-200"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className={BARRA_DE_ARRASTRE} />
-                <p className="px-4 pb-2 pt-1 text-sm font-bold text-slate-900">{etiqueta}</p>
-                <div className="relative px-4 pb-2">
-                  <Search size={16} aria-hidden="true"
-                    className="pointer-events-none absolute left-7 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    ref={hojaRef}
-                    type="text"
-                    autoFocus
-                    role="combobox"
-                    autoComplete="off"
-                    aria-label={`${etiqueta} — buscar`}
-                    aria-expanded="true"
-                    aria-controls={idHoja}
-                    aria-autocomplete="list"
-                    placeholder={placeholder}
-                    value={texto}
-                    onChange={(e) => { setTexto(e.target.value); setActivo(-1) }}
-                    onKeyDown={onKeyDown}
-                    className="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                  />
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto px-2">
-                  {listaOpciones}
-                </div>
-              </div>
-            </div>
-          ) : posicion ? (
-            <div
-              className="fixed animate-in fade-in zoom-in-95 duration-150"
-              style={{
-                zIndex: MODAL_ENCIMA_Z_INDEX,
-                top: posicion.haciaArriba ? undefined : posicion.top,
-                bottom: posicion.haciaArriba
-                  ? window.innerHeight - posicion.top + 4
-                  : undefined,
-                left: posicion.left,
-                width: posicion.width,
-              }}
-            >
-              <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
-                {listaOpciones}
-              </div>
-            </div>
-          ) : null}
+          {punteroGrueso ? hojaTactil : listaFija}
         </Portal>
-      )}
+      ) : null}
     </div>
   )
 }
