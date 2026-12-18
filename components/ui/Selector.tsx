@@ -13,6 +13,7 @@ import {
 import { Check, ChevronDown } from 'lucide-react'
 import Portal, { MODAL_ENCIMA_Z_INDEX } from '@/components/ui/Portal'
 import { usePunteroGrueso } from '@/hooks/use-puntero-grueso'
+import { usePosicionDesplegable } from '@/hooks/use-posicion-desplegable'
 import { BARRA_DE_ARRASTRE } from '@/lib/ui/hoja-modal'
 import { cn } from '@/lib/utils'
 
@@ -103,16 +104,13 @@ export function Selector<T extends string = string>({
 
   const [abierto, setAbierto] = useState(false)
   const [resaltada, setResaltada] = useState(-1)
-  const [posicion, setPosicion] = useState<{
-    top: number
-    left: number
-    width: number
-    haciaArriba: boolean
-  } | null>(null)
 
   const disparadorRef = useRef<HTMLButtonElement>(null)
   const listaRef = useRef<HTMLDivElement>(null)
   const busquedaRef = useRef({ texto: '', en: 0 })
+  // Si no cabe debajo, la lista abre hacia arriba: sin esto, un selector al
+  // final de un formulario largo abriría una lista fuera de la ventana.
+  const posicion = usePosicionDesplegable(disparadorRef, abierto, punteroGrueso)
 
   const elegida = useMemo(
     () => opciones.find((o) => o.value === value) ?? null,
@@ -135,7 +133,6 @@ export function Selector<T extends string = string>({
   const cerrar = useCallback(
     (devolverFoco = true) => {
       setAbierto(false)
-      setPosicion(null)
       if (devolverFoco) disparadorRef.current?.focus()
     },
     [],
@@ -150,43 +147,6 @@ export function Selector<T extends string = string>({
     },
     [opciones, onChange, cerrar],
   )
-
-  /**
-   * Dónde cae la lista cuando se usa con ratón.
-   *
-   * Si no cabe debajo, se abre hacia arriba. Sin esto, un selector al final de
-   * un formulario largo abre una lista que se sale de la ventana y hay que
-   * desplazar la página para ver las opciones.
-   */
-  useEffect(() => {
-    if (!abierto || punteroGrueso) return
-
-    const calcular = () => {
-      const caja = disparadorRef.current?.getBoundingClientRect()
-      if (!caja) return
-
-      const ALTO_MAXIMO = 288
-      const debajo = window.innerHeight - caja.bottom
-      const haciaArriba = debajo < Math.min(ALTO_MAXIMO, 200) && caja.top > debajo
-
-      setPosicion({
-        top: haciaArriba ? caja.top : caja.bottom + 4,
-        left: caja.left,
-        width: caja.width,
-        haciaArriba,
-      })
-    }
-
-    calcular()
-    window.addEventListener('resize', calcular)
-    // `true` para capturar también el desplazamiento de un contenedor interno,
-    // que es lo habitual dentro de un diálogo.
-    window.addEventListener('scroll', calcular, true)
-    return () => {
-      window.removeEventListener('resize', calcular)
-      window.removeEventListener('scroll', calcular, true)
-    }
-  }, [abierto, punteroGrueso])
 
   /** Cerrar al tocar fuera. */
   useEffect(() => {

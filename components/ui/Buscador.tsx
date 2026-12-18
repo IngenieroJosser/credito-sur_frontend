@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Loader2, Search, X } from 'lucide-react'
 import Portal, { MODAL_ENCIMA_Z_INDEX } from '@/components/ui/Portal'
+import { usePunteroGrueso } from '@/hooks/use-puntero-grueso'
+import { usePosicionDesplegable } from '@/hooks/use-posicion-desplegable'
 import { coincideConBusqueda, normalizarBusqueda, tokensDeBusqueda } from '@/lib/busqueda-por-palabras'
 
 type Props = {
@@ -13,6 +15,9 @@ type Props = {
   buscando?: boolean
   relieve?: boolean
 }
+
+/** Alto máximo de la lista de sugerencias (max-h-52). */
+const ALTO_MAXIMO_LISTA = 208
 
 function resaltar(texto: string, consulta: string) {
   const palabras = tokensDeBusqueda(consulta)
@@ -31,21 +36,12 @@ function resaltar(texto: string, consulta: string) {
     : letra)
 }
 
-/** Alto máximo de la lista de sugerencias (max-h-52). */
-const ALTO_MAXIMO_LISTA = 208
-
 export default function Buscador({ valor, cambiar, etiqueta, opciones, buscando, relieve }: Readonly<Props>) {
   const id = useId()
   const campo = useRef<HTMLInputElement>(null)
   const envoltorioRef = useRef<HTMLDivElement>(null)
   const [abierto, abrir] = useState(false)
   const [activo, activar] = useState(-1)
-  const [posicion, setPosicion] = useState<{
-    top: number
-    left: number
-    width: number
-    haciaArriba: boolean
-  } | null>(null)
   const lista: string[] = []
   if (abierto && valor.trim() && !buscando) {
     for (const opcion of opciones) {
@@ -61,38 +57,8 @@ export default function Buscador({ valor, cambiar, etiqueta, opciones, buscando,
     abrir(false)
   }
 
-  /**
-   * La lista va en un portal con posición fija, igual que `Selector`: con
-   * `absolute` dentro del flujo de la página, cualquier tarjeta con
-   * `overflow-hidden` o un contexto de apilado la recortaba o la pintaba
-   * detrás del contenido siguiente — el síntoma era la lista «perdida» tras
-   * el listado. Debajo del campo, o hacia arriba si ahí no cabe.
-   */
-  useEffect(() => {
-    if (lista.length === 0) { setPosicion(null); return }
-
-    const calcular = () => {
-      const caja = envoltorioRef.current?.getBoundingClientRect()
-      if (!caja) return
-      const abajo = window.innerHeight - caja.bottom
-      const haciaArriba = abajo < Math.min(ALTO_MAXIMO_LISTA + 8, 200) && caja.top > abajo
-      setPosicion({
-        top: haciaArriba ? caja.top : caja.bottom + 4,
-        left: caja.left,
-        width: caja.width,
-        haciaArriba,
-      })
-    }
-
-    calcular()
-    window.addEventListener('resize', calcular)
-    // `true` captura el desplazamiento de contenedores internos (diálogos).
-    window.addEventListener('scroll', calcular, true)
-    return () => {
-      window.removeEventListener('resize', calcular)
-      window.removeEventListener('scroll', calcular, true)
-    }
-  }, [lista.length])
+  const punteroGrueso = usePunteroGrueso()
+  const posicion = usePosicionDesplegable(envoltorioRef, abierto && lista.length > 0, punteroGrueso, ALTO_MAXIMO_LISTA)
 
   return (
     <div ref={envoltorioRef} className="relative w-full min-w-0 text-left">

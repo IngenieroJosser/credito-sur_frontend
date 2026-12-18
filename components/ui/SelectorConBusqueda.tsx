@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'rea
 import { Check, ChevronDown, Search } from 'lucide-react'
 import Portal, { MODAL_ENCIMA_Z_INDEX } from '@/components/ui/Portal'
 import { usePunteroGrueso } from '@/hooks/use-puntero-grueso'
+import { usePosicionDesplegable } from '@/hooks/use-posicion-desplegable'
 import { coincideConBusqueda } from '@/lib/busqueda-por-palabras'
 import { BARRA_DE_ARRASTRE } from '@/lib/ui/hoja-modal'
 import { cn } from '@/lib/utils'
@@ -28,7 +29,6 @@ type Props<T extends string = string> = {
 }
 
 const MAXIMO_VISIBLES = 60
-const ALTO_MAXIMO_LISTA = 288
 
 function OpcionesLista<T extends string>({
   idBase,
@@ -123,18 +123,13 @@ export function SelectorConBusqueda<T extends string = string>({
   const [texto, setTexto] = useState(elegida?.label ?? '')
   const [abierto, setAbierto] = useState(false)
   const [activo, setActivo] = useState(-1)
-  const [posicion, setPosicion] = useState<{
-    top: number
-    left: number
-    width: number
-    haciaArriba: boolean
-  } | null>(null)
   const envoltorioRef = useRef<HTMLDivElement>(null)
   const entradaRef = useRef<HTMLInputElement>(null)
   const hojaRef = useRef<HTMLInputElement>(null)
   const hojaPanelRef = useRef<HTMLDivElement>(null)
   const listaRef = useRef<HTMLUListElement>(null)
   const mouseDownRef = useRef<EventTarget | null>(null)
+  const posicion = usePosicionDesplegable(envoltorioRef, abierto, punteroGrueso)
 
   // Al abrir la hoja el cursor lógico ya está en su buscador.
   useEffect(() => {
@@ -160,50 +155,16 @@ export function SelectorConBusqueda<T extends string = string>({
     setTexto(opcion.label)
     setAbierto(false)
     setActivo(-1)
-    setPosicion(null)
     entradaRef.current?.focus()
   }
 
   const cerrar = () => {
     setAbierto(false)
     setActivo(-1)
-    setPosicion(null)
     // Sin elegir nada, el campo vuelve a mostrar lo seleccionado: el texto a
     // medias no es un valor válido.
     setTexto(elegida?.label ?? '')
   }
-
-  /**
-   * Dónde cae la lista con ratón: debajo del campo, o hacia arriba si ahí no
-   * cabe — la misma decisión que `Selector`, porque un campo al final de un
-   * formulario largo abriría una lista fuera de la ventana.
-   */
-  useEffect(() => {
-    if (!abierto || punteroGrueso) return
-
-    const calcular = () => {
-      const caja = envoltorioRef.current?.getBoundingClientRect()
-      if (!caja) return
-      const debajo = window.innerHeight - caja.bottom
-      const haciaArriba = debajo < Math.min(ALTO_MAXIMO_LISTA, 200) && caja.top > debajo
-      setPosicion({
-        top: haciaArriba ? caja.top : caja.bottom + 4,
-        left: caja.left,
-        width: caja.width,
-        haciaArriba,
-      })
-    }
-
-    calcular()
-    window.addEventListener('resize', calcular)
-    // `true` para capturar también el desplazamiento de un contenedor interno,
-    // que es lo habitual dentro de un diálogo.
-    window.addEventListener('scroll', calcular, true)
-    return () => {
-      window.removeEventListener('resize', calcular)
-      window.removeEventListener('scroll', calcular, true)
-    }
-  }, [abierto, punteroGrueso])
 
   /** Cerrar al tocar fuera: el portal vive fuera del árbol del campo. */
   useEffect(() => {
