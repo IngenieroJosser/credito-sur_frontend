@@ -228,8 +228,11 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
   const claveVenc = normalizeDateKey(cuota.fecha);
   // En cartera histórica el abono vive en la cuota (no hay Pago real detrás),
   // así que su fecha se corrige aquí; en créditos normales la fecha del pago
-  // se corrige desde el historial de pagos.
-  const tieneAbono = Boolean(cargaHistoricaEn && cuota.fechaPago);
+  // se corrige desde el historial de pagos. La mayoría de los abonos
+  // importados no conservan fechaPago: con `montoPagado` > 0 el campo también
+  // se habilita para ASIGNARLA por primera vez (el backend lo admite).
+  const tieneAbono = Boolean(cargaHistoricaEn &&
+    (cuota.fechaPago || Number(cuota.montoPagado ?? 0) > 0));
   const claveAbono = tieneAbono && cuota.fechaPago
     ? getBogotaDateKey(cuota.fechaPago)
     : '';
@@ -1096,7 +1099,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
             onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
           {!editandoCuota.tieneAbono && (
             <span className="mt-1 block text-[11px] font-medium text-slate-500">
-              Esta cuota no tiene fecha de pago registrada; solo aplica en cartera importada.
+              Esta cuota no tiene abono registrado; la fecha del pago real se corrige desde el historial de pagos.
             </span>
           )}
         </div>
@@ -1186,10 +1189,10 @@ function cargosReversibles(prestamo: DetallePrestamoProps['prestamo'], puedeEdit
 
 export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<DetallePrestamoProps>) {
   const [activeTab, setActiveTab] = useState<'info' | 'cuotas' | 'documentos'>('cuotas');
-  // Al cambiar de crédito la paginación de cuotas vuelve a la primera página.
-  useEffect(() => { setCuotaPage(1) }, [prestamo?.id])
   const [showClienteModal, setShowClienteModal] = useState(false);
   const [cuotaPage, setCuotaPage] = useState(1);
+  // Al cambiar de crédito la paginación de cuotas vuelve a la primera página.
+  useEffect(() => { setCuotaPage(1) }, [prestamo?.id])
   const CUOTAS_PER_PAGE = Number.MAX_SAFE_INTEGER;
   // Estados de asignación de mora removidos: acción se realiza desde Cuentas en Mora
   const { user } = useAuth();

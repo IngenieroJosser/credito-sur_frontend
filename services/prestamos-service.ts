@@ -230,6 +230,11 @@ export interface CorreccionCuotaObligacion {
   montoCapital: number
   montoInteres: number
   montoInteresMora?: number
+  /**
+   * Abonado registrado corregido. Solo cuotas de cartera histórica
+   * importada (sin pagos reales detrás); el backend lo rechaza en el resto.
+   */
+  montoPagado?: number
 }
 
 export type TratamientoExcedente = 'VENCIDAS' | 'CAPITAL' | 'SALDO_FAVOR' | 'DEVOLUCION'
