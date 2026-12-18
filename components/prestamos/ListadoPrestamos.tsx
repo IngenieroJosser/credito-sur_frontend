@@ -603,21 +603,21 @@ const ListadoPrestamosElegante = () => {
 
               <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
                 <p className="text-xs font-bold text-primary uppercase tracking-wider mb-2">
-                  Capital original
+                  Capital original<AyudaContextual ayuda="capitalOriginal" de="el capital original" tamano="pequeno" />
                 </p>
                 <Cifra valor={Number(estadisticas.montoPrestado)} tamano="normal" as="p" className="font-bold text-slate-900 tracking-tight" />
               </div>
 
               <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
                 <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-2">
-                  Interés pactado
+                  Interés pactado<AyudaContextual ayuda="interesPactado" de="el interés pactado" tamano="pequeno" />
                 </p>
                 <Cifra valor={Number(estadisticas.interesTotal)} tamano="normal" as="p" className="font-bold text-slate-900 tracking-tight" />
               </div>
 
               <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all">
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                  Obligación original
+                  Obligación original<AyudaContextual ayuda="obligacionOriginal" de="la obligación original" tamano="pequeno" />
                 </p>
                 <Cifra valor={Number(estadisticas.montoTotal)} tamano="normal" as="p" className="font-bold text-slate-900 tracking-tight" />
               </div>

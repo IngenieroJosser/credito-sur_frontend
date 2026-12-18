@@ -7,6 +7,8 @@ import { useNotification } from '@/components/providers/NotificationProvider'
 import { useNotificaciones } from '@/components/providers/NotificacionesProvider'
 import { CampoFecha } from '@/components/ui/CampoFecha'
 import FieldLabel from '@/components/ui/FieldLabel'
+import AyudaContextual from '@/components/ui/AyudaContextual'
+import type { ClaveDeAyuda } from '@/lib/ayudas/textos-de-ayuda'
 import TipoCreditoIndicador from '@/components/creditos/TipoCreditoIndicador'
 import { Selector } from '@/components/ui/Selector'
 import { SelectorConBusqueda } from '@/components/ui/SelectorConBusqueda'
@@ -232,15 +234,19 @@ function valorAnterior(actual: number | null | undefined, registrado: number | s
   return actual == null || Number(actual) !== Number(registrado) ? formatoNumero(registrado) : undefined
 }
 
-function ResumenImporte({ etiqueta, valor, anterior, ayuda, proyectado }: {
-  etiqueta: string; valor: string; anterior?: string; ayuda?: string; proyectado?: boolean
+function ResumenImporte({ etiqueta, valor, anterior, nota, ayuda, proyectado }: {
+  etiqueta: string; valor: string; anterior?: string; nota?: string
+  ayuda?: ClaveDeAyuda; proyectado?: boolean
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-semibold text-slate-600">{etiqueta}</dt>
+      <dt className="text-xs font-semibold text-slate-600">
+        {etiqueta}
+        {ayuda && <AyudaContextual ayuda={ayuda} de={etiqueta.toLowerCase()} tamano="pequeno" />}
+      </dt>
       <dd className={cn('mt-1 break-words text-lg font-bold tabular-nums', proyectado ? 'text-emerald-800' : 'text-slate-900')}>{valor}</dd>
       {anterior && <dd className="mt-0.5 break-words text-xs text-slate-600">Registrado: {anterior}</dd>}
-      {ayuda && <dd className="mt-0.5 break-words text-xs text-slate-600">{ayuda}</dd>}
+      {nota && <dd className="mt-0.5 break-words text-xs text-slate-600">{nota}</dd>}
     </div>
   )
 }
@@ -792,39 +798,52 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     <div className="space-y-4 p-4">
                       <dl className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4 lg:grid-cols-2">
                         {esArticulo && <ResumenImporte etiqueta="Precio de venta pactado"
+                          ayuda="precioDeVentaPactado"
                           valor={formatoNumero(cambios.precioPactado !== undefined ? cambios.precioPactado : credito.precioVentaArticulo)}
                           anterior={cambios.precioPactado !== undefined ? valorAnterior(precioPactado, credito.precioVentaArticulo) : undefined}
                           proyectado={cambios.precioPactado !== undefined} />}
-                        <ResumenImporte etiqueta={esArticulo ? 'Capital financiado' : 'Capital prestado'}
-                          valor={formatoNumero(capitalParaResumen(esArticulo, admin, editaPrecio, capitalValido, capital, cambios.monto, credito.monto))}
-                          anterior={cambios.monto !== undefined || editaPrecio ? valorAnterior(capital, credito.monto) : undefined}
-                          proyectado={capitalValido && (cambios.monto !== undefined || editaPrecio)} />
+                        {esArticulo
+                          ? <ResumenImporte etiqueta="Capital financiado" ayuda="capitalFinanciado"
+                              valor={formatoNumero(capitalParaResumen(true, admin, editaPrecio, capitalValido, capital, cambios.monto, credito.monto))}
+                              anterior={cambios.monto !== undefined || editaPrecio ? valorAnterior(capital, credito.monto) : undefined}
+                              proyectado={capitalValido && (cambios.monto !== undefined || editaPrecio)} />
+                          : <ResumenImporte etiqueta="Capital prestado" ayuda="montoPrestado"
+                              valor={formatoNumero(capitalParaResumen(false, admin, editaPrecio, capitalValido, capital, cambios.monto, credito.monto))}
+                              anterior={cambios.monto !== undefined || editaPrecio ? valorAnterior(capital, credito.monto) : undefined}
+                              proyectado={capitalValido && (cambios.monto !== undefined || editaPrecio)} />}
                         <ResumenImporte etiqueta={esArticulo ? 'Cuota inicial' : 'Interés total'}
+                          ayuda={esArticulo ? 'cuotaInicialDeArticulo' : 'interesTotal'}
                           valor={formatoNumero(esArticulo ? nuevaInicial ?? credito.cuotaInicial : interes)}
                           anterior={anteriorCuotaInicial(esArticulo, nuevaInicial, credito.cuotaInicial, cambiaCalendario, interes, interesRegistrado)}
                           proyectado={esArticulo ? nuevaInicial !== undefined : Boolean(plan)} />
-                        <ResumenImporte etiqueta={esArticulo ? 'Total en cuotas' : 'Total del plan'} valor={formatoNumero(total)}
+                        <ResumenImporte etiqueta={esArticulo ? 'Total en cuotas' : 'Total del plan'}
+                          ayuda="totalEnCuotas" valor={formatoNumero(total)}
                           anterior={cambiaCalendario ? valorAnterior(total, totalRegistrado) : undefined} proyectado={Boolean(plan)} />
-                        <ResumenImporte etiqueta={etiquetaPrimeraCuota(plan?.cuotasConservadas, cambiaCalendario)} valor={formatoNumero(primeraCuota)}
+                        <ResumenImporte etiqueta={etiquetaPrimeraCuota(plan?.cuotasConservadas, cambiaCalendario)}
+                          ayuda="primeraCuotaDelPlan"
+                          valor={formatoNumero(primeraCuota)}
                           anterior={cambiaCalendario ? valorAnterior(primeraCuota, siguienteRegistrada) : undefined}
-                          ayuda={frecuencias.find((opcion) => opcion.value === borrador.frecuencia)?.label} proyectado={Boolean(plan)} />
+                          nota={frecuencias.find((opcion) => opcion.value === borrador.frecuencia)?.label} proyectado={Boolean(plan)} />
                       </dl>
                       <dl className={cn('grid grid-cols-2 gap-3 border-t pt-3 sm:grid-cols-4 lg:grid-cols-2',
                         hayCambios ? 'border-emerald-200' : 'border-blue-200')}>
                         <ResumenImporte etiqueta={esArticulo ? 'Total recibido (incluida la inicial)' : 'Total recibido'}
+                          ayuda="totalRecibido"
                           valor={formatoNumero(totalRecibido)} proyectado={corrigeImportes && Boolean(plan)} />
-                        <ResumenImporte etiqueta="Saldo pendiente"
+                        <ResumenImporte etiqueta="Saldo pendiente" ayuda="saldoPendiente"
                           anterior={plan?.saldoPendiente !== undefined ? valorAnterior(plan.saldoPendiente, credito.saldoPendiente) : undefined}
                           valor={formatoNumero(cambiaCalendario && admin ? plan?.saldoPendiente : credito.saldoPendiente ?? credito.montoPendiente)}
                           proyectado={plan?.saldoPendiente !== undefined} />
                         {credito.saldoVencido != null && <ResumenImporte etiqueta="Saldo vencido registrado"
-                          valor={formatoNumero(credito.saldoVencido)} />}
+                          ayuda="saldoVencido" valor={formatoNumero(credito.saldoVencido)} />}
                         {plan?.abonosHistoricos != null && <ResumenImporte etiqueta="Abonos previos al sistema"
+                          ayuda="abonosAnterioresAlSistema"
                           valor={formatoNumero(plan.abonosHistoricos)} proyectado />}
                         {plan?.pagosPosteriores != null && <ResumenImporte etiqueta="Pagos reales conservados"
+                          ayuda="pagosRealesConservados"
                           valor={formatoNumero(plan.pagosPosteriores)} />}
-                        <div><dt className="text-xs text-slate-600">Fecha de inicio</dt><dd className="mt-1 text-sm font-semibold text-slate-900">{fechaCorta(credito.fechaInicio)}</dd></div>
-                        <div><dt className="text-xs text-slate-600">Primer cobro</dt><dd className="mt-1 text-sm font-semibold text-slate-900">{fechaCorta(credito.fechaPrimerCobro ?? credito.cuotas?.[0]?.fechaVencimiento)}</dd></div>
+                        <div><dt className="text-xs text-slate-600">Fecha de inicio<AyudaContextual ayuda="fechaInicio" de="la fecha de inicio" tamano="pequeno" /></dt><dd className="mt-1 text-sm font-semibold text-slate-900">{fechaCorta(credito.fechaInicio)}</dd></div>
+                        <div><dt className="text-xs text-slate-600">Primer cobro<AyudaContextual ayuda="primerCobro" de="el primer cobro" tamano="pequeno" /></dt><dd className="mt-1 text-sm font-semibold text-slate-900">{fechaCorta(credito.fechaPrimerCobro ?? credito.cuotas?.[0]?.fechaVencimiento)}</dd></div>
                       </dl>
                     </div>
                   </section>

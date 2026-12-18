@@ -2,10 +2,12 @@
 
 import React, { useId, useState, useMemo, useEffect } from 'react';
 import { Calendar, User, FileText, TrendingUp, Package, Image as ImageIcon, ChevronRight, Clock, BarChart3, AlertTriangle, History, Pencil } from 'lucide-react';
-import { formatCurrency, cn, resolveMediaUrl } from '@/lib/utils';
+import { formatCurrency, cn, resolveMediaUrl, formatMilesCOP, formatCOPInputValue, parseCOPInputToNumber } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotification } from '@/components/providers/NotificationProvider';
-import { prestamosService } from '@/services/prestamos-service';
+import { prestamosService, type CambiosPlanAdministrativo, type CorreccionCuotaObligacion,
+  type SimulacionEdicionPrestamo, type TratamientoExcedente } from '@/services/prestamos-service';
+import { Selector } from '@/components/ui/Selector'
 import { mensajeDeError } from '@/lib/mensaje-de-error';
 import ClientePortalModal from '@/components/cliente/ClientePortalModal';
 import { getBogotaDateKey, normalizeDateKey } from '@/lib/rutas-core'
@@ -78,6 +80,8 @@ function AvisoPrecioArticulo({ valorArticulo, capitalNoCoincide }: Readonly<{ va
 
 export interface PrestamoDetalle {
   id: string;
+  /** Versión optimista del crédito: la exige la edición administrativa del plan. */
+  version?: number;
   clienteId: string;
   clienteNombre: string;
   clienteDni: string;
@@ -146,6 +150,7 @@ export interface PrestamoDetalle {
     montoPagado?: number;
     montoCapital?: number;
     montoInteres?: number;
+    montoInteresMora?: number;
     estado: string; // Permitir cualquier string para manejar variaciones de enum
     fechaPago?: string;
     estadoVisita?: string | null;
@@ -175,6 +180,10 @@ interface EdicionCuota {
   fecha: string; fechaOriginal: string;
   fechaAbono: string; fechaAbonoOriginal: string; tieneAbono: boolean;
   motivo: string;
+  /** Borrador de la corrección de la obligación, en pesos con miles. */
+  valores: { capital: string; pagado: string };
+  /** Lo registrado: para saber si el borrador cambió algo y qué enviar intacto. */
+  registrado: { capital: number; interes: number; mora: number; pagado: number };
 }
 
 const getCuotaEstadoColor = (estado: string) => {
@@ -236,12 +245,50 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
   const claveAbono = tieneAbono && cuota.fechaPago
     ? getBogotaDateKey(cuota.fechaPago)
     : '';
+  const capital = Number(cuota.montoCapital ?? 0);
+  const interes = Number(cuota.montoInteres ?? 0);
+  const mora = Number(cuota.montoInteresMora ?? 0);
+  const pagado = Number(cuota.montoPagado ?? 0);
   return {
     id: cuota.id as string, numero: cuota.numero,
     fecha: claveVenc, fechaOriginal: claveVenc,
     fechaAbono: claveAbono, fechaAbonoOriginal: claveAbono,
     tieneAbono, motivo: '',
+    valores: {
+      capital: formatMilesCOP(capital), pagado: formatMilesCOP(pagado),
+    },
+    registrado: { capital, interes, mora, pagado },
   };
+}
+
+const pesosEditablesCuota = /^[\d.]*$/
+
+/**
+ * Interpreta el borrador de la corrección por cuota: aquí solo se edita el
+ * CAPITAL (y el abonado en cartera histórica). El interés pactado viaja
+ * intacto y la mora se omite para que el backend conserve el cargo
+ * registrado — corregir esos componentes es cosa de «Editar crédito», no
+ * de esta ventana rápida. Si el nuevo capital queda por debajo de lo
+ * abonado, la diferencia la trata el flujo de excedente de la simulación.
+ */
+function correccionDeValores(
+  editando: EdicionCuota,
+  esHistorica: boolean,
+): { valido: boolean; cambio: boolean; correccion: CorreccionCuotaObligacion | null } {
+  const { capital: tCapital, pagado: tPagado } = editando.valores;
+  const textos = esHistorica ? [tCapital, tPagado] : [tCapital]
+  const capital = parseCOPInputToNumber(tCapital)
+  const pagado = parseCOPInputToNumber(tPagado)
+  const valido = textos.every((v) => pesosEditablesCuota.test(v)) &&
+    [capital, pagado].every((n) => Number.isSafeInteger(n) && n >= 0) &&
+    capital + editando.registrado.interes + editando.registrado.mora > 0
+  const cambio = capital !== editando.registrado.capital ||
+    (esHistorica && pagado !== editando.registrado.pagado)
+  const correccion = cambio && valido ? {
+    cuotaId: editando.id, montoCapital: capital, montoInteres: editando.registrado.interes,
+    ...(esHistorica && pagado !== editando.registrado.pagado ? { montoPagado: pagado } : {}),
+  } : null
+  return { valido, cambio, correccion }
 }
 
 function CeldaGestionRuta({ cuota }: Readonly<{ cuota: CuotaUI }>) {
@@ -314,10 +361,10 @@ function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
           </p>
           {corregible && onEditar ? (
             <button type="button"
-              aria-label={`Corregir fecha de la cuota ${cuota.numero}`}
+              aria-label={`Corregir la cuota ${cuota.numero}`}
               onClick={() => onEditar(datosEdicionCuota(cuota, cargaHistoricaEn))}
               className="mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-50">
-              <Pencil size={12} aria-hidden="true" /> Corregir fecha
+              <Pencil size={12} aria-hidden="true" /> Corregir
             </button>
           ) : null}
         </div>
@@ -459,7 +506,7 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
           {formatDate(cuota.fechaVencimientoProrroga || cuota.fecha)}
           {corregible && (
             <button type="button"
-              aria-label={`Corregir fecha de la cuota ${cuota.numero}`}
+              aria-label={`Corregir la cuota ${cuota.numero}`}
               onClick={() => onEditar(datosEdicionCuota(cuota, cargaHistoricaEn))}
               className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-700">
               <Pencil size={13} aria-hidden="true" />
@@ -1017,7 +1064,7 @@ function TarjetaCuotaActual({ tipoAmortizacion, cuotaActual, cuotaActualUI, cuot
 
 type CargoReversion = { id: string; motivo: string };
 
-function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversar, editandoCuota, onEditandoCuotaChange, onGuardarCorreccion }: Readonly<{
+function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversar, editandoCuota, onEditandoCuotaChange, onGuardarCorreccion, revisionCuota, onVolverRevision, tratamientoExcedente, onTratamientoExcedente, autorizoCuota, onAutorizoCuota, esHistorica }: Readonly<{
   cargos: PrestamoDetalle['cuotas'];
   cargo: CargoReversion | null;
   onCargoChange: React.Dispatch<React.SetStateAction<CargoReversion | null>>;
@@ -1026,6 +1073,13 @@ function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversa
   editandoCuota: EdicionCuota | null;
   onEditandoCuotaChange: React.Dispatch<React.SetStateAction<EdicionCuota | null>>;
   onGuardarCorreccion: () => Promise<void>;
+  revisionCuota: { simulacion: SimulacionEdicionPrestamo; tratamiento: TratamientoExcedente } | null;
+  onVolverRevision: () => void;
+  tratamientoExcedente: TratamientoExcedente;
+  onTratamientoExcedente: (t: TratamientoExcedente) => void;
+  autorizoCuota: boolean;
+  onAutorizoCuota: (v: boolean) => void;
+  esHistorica: boolean;
 }>) {
   return (
     <>
@@ -1057,21 +1111,82 @@ function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversa
 
       <DialogoCorregirCuota editandoCuota={editandoCuota}
         onEditandoCuotaChange={onEditandoCuotaChange}
-        guardando={guardando} onGuardarCorreccion={onGuardarCorreccion} />
+        guardando={guardando} onGuardarCorreccion={onGuardarCorreccion}
+        revisionCuota={revisionCuota} onVolverRevision={onVolverRevision}
+        tratamientoExcedente={tratamientoExcedente} onTratamientoExcedente={onTratamientoExcedente}
+        autorizoCuota={autorizoCuota} onAutorizoCuota={onAutorizoCuota} esHistorica={esHistorica} />
     </>
   );
 }
 
-function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando, onGuardarCorreccion }: Readonly<{
+const tratamientosExcedenteCuota: readonly { value: TratamientoExcedente; label: string; ayuda: string }[] = [
+  { value: 'VENCIDAS', label: 'Cuotas vencidas', ayuda: 'Abona primero las obligaciones vencidas, de la más antigua a la más reciente.' },
+  { value: 'CAPITAL', label: 'Capital', ayuda: 'Como un abono extraordinario: cubre lo exigible y luego prepaga capital desde la última cuota, condonando el interés no corrido.' },
+  { value: 'SALDO_FAVOR', label: 'Saldo a favor', ayuda: 'Reconoce el dinero a favor del cliente sin aplicarlo a ninguna cuota.' },
+  { value: 'DEVOLUCION', label: 'Devolución', ayuda: 'Registra la salida del dinero por caja cuando efectivamente se devuelve.' },
+]
+
+function importeEditadoCuota(valor: string) {
+  return pesosEditablesCuota.test(valor) ? formatCOPInputValue(valor) : valor
+}
+
+function FilaAntesDespues({ etiqueta, antes, despues }: Readonly<{ etiqueta: string; antes: number; despues: number }>) {
+  const cambio = antes !== despues
+  return (
+    <tr className={cambio ? 'bg-emerald-50/60 font-semibold text-emerald-950' : 'text-slate-600'}>
+      <th scope="row" className="px-3 py-1.5 text-left font-medium">{etiqueta}</th>
+      <td className="px-2 py-1.5 text-right tabular-nums">{formatCurrency(antes)}</td>
+      <td className="px-3 py-1.5 text-right tabular-nums">
+        {cambio && <span className="sr-only">Cambio: </span>}{formatCurrency(despues)}
+      </td>
+    </tr>
+  )
+}
+
+function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando, onGuardarCorreccion,
+  revisionCuota, onVolverRevision, tratamientoExcedente, onTratamientoExcedente,
+  autorizoCuota, onAutorizoCuota, esHistorica }: Readonly<{
   editandoCuota: EdicionCuota | null;
   onEditandoCuotaChange: React.Dispatch<React.SetStateAction<EdicionCuota | null>>;
   guardando: boolean;
   onGuardarCorreccion: () => Promise<void>;
+  revisionCuota: { simulacion: SimulacionEdicionPrestamo; tratamiento: TratamientoExcedente } | null;
+  onVolverRevision: () => void;
+  tratamientoExcedente: TratamientoExcedente;
+  onTratamientoExcedente: (t: TratamientoExcedente) => void;
+  autorizoCuota: boolean;
+  onAutorizoCuota: (v: boolean) => void;
+  esHistorica: boolean;
 }>) {
   if (!editandoCuota) return null;
+  const { valido, cambio } = correccionDeValores(editandoCuota, esHistorica);
+  const enRevision = Boolean(revisionCuota);
+  const motivoListo = editandoCuota.motivo.trim().length >= 10;
+  const puedeConfirmar = motivoListo && valido && (!enRevision || autorizoCuota);
+  const resumenCuota = revisionCuota?.simulacion.correccionesCuotas
+    ?.find((c) => c.cuotaId === editandoCuota.id)
+  const excedente = revisionCuota?.simulacion.excedente
+  const ayudaExcedente = tratamientosExcedenteCuota.find((t) => t.value === tratamientoExcedente)?.ayuda
+
+  // Cada cambio en los valores invalida la simulación ya revisada: la
+  // corrección que viajó en la huella ya no describe lo que se quiere guardar.
+  const actualizarValores = (campo: keyof EdicionCuota['valores']) =>
+    (evento: React.ChangeEvent<HTMLInputElement>) => {
+      onEditandoCuotaChange({
+        ...editandoCuota,
+        valores: { ...editandoCuota.valores, [campo]: importeEditadoCuota(evento.target.value) },
+      })
+      if (enRevision) onVolverRevision()
+    }
+
+  const camposValores: ReadonlyArray<readonly [keyof EdicionCuota['valores'], string]> = [
+    ['capital', 'Capital'],
+    ...(esHistorica ? [['pagado', 'Abonado real'] as const] : []),
+  ]
+
   return (
     <Modal isOpen onClose={() => onEditandoCuotaChange(null)}
-      title={`Corregir fechas de la cuota ${editandoCuota.numero}`} size="md"
+      title={`Corregir la cuota ${editandoCuota.numero}`} size="md"
       footer={
         <>
           <button type="button" disabled={guardando}
@@ -1079,40 +1194,144 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
             className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-50">
             Cancelar
           </button>
-          <button type="button" disabled={guardando || !editandoCuota.motivo.trim()}
+          {enRevision && (
+            <button type="button" disabled={guardando}
+              onClick={onVolverRevision}
+              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-50">
+              Volver a editar
+            </button>
+          )}
+          <button type="button" disabled={guardando || !puedeConfirmar}
             onClick={() => void onGuardarCorreccion()}
             className="rounded-xl bg-accion px-4 py-2 text-sm font-semibold text-white hover:bg-accion-fuerte disabled:opacity-50">
-            {guardando ? 'Guardando…' : 'Guardar corrección'}
+            {guardando ? 'Guardando…' : enRevision ? 'Confirmar corrección' : 'Guardar corrección'}
           </button>
         </>
       }>
       <p className="text-xs text-slate-600">
         La corrección aplica aunque la cuota tenga pagos, prórrogas o cargos: conserva su
-        estado y sus movimientos. En cartera histórica también puede corregirse la fecha del
-        abono (el pago real se corrige desde el historial de pagos). El cambio queda auditado.
+        estado y sus movimientos. Las fechas se guardan directo; los valores de la cuota
+        se revisan primero con una simulación antes de confirmarse. El cambio queda auditado.
       </p>
-      <div className="mt-4 grid gap-3">
-        <div className="block text-xs font-semibold text-slate-700">
-          Nueva fecha de pago / abono (opcional)
-          <CampoFecha value={editandoCuota.fechaAbono}
-            disabled={!editandoCuota.tieneAbono}
-            onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
-          {!editandoCuota.tieneAbono && (
-            <span className="mt-1 block text-[11px] font-medium text-slate-500">
-              Esta cuota no tiene abono registrado; la fecha del pago real se corrige desde el historial de pagos.
-            </span>
+      <div className="mt-4 space-y-5">
+        <section aria-label="Fechas de la cuota">
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-500">Fechas</h4>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Fecha de pago / abono (opcional)
+              <CampoFecha value={editandoCuota.fechaAbono}
+                disabled={!editandoCuota.tieneAbono}
+                onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
+              {!editandoCuota.tieneAbono && (
+                <span className="mt-1 block text-[11px] font-medium text-slate-500">
+                  Esta cuota no tiene abono registrado; la fecha del pago real se corrige desde el historial de pagos.
+                </span>
+              )}
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Fecha de vencimiento (opcional)
+              <CampoFecha value={editandoCuota.fecha}
+                onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fecha: valor })} />
+            </label>
+          </div>
+        </section>
+
+        <section aria-label="Valor de la cuota">
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-500">Valor de la cuota</h4>
+          <p className="mt-1 text-[11px] font-medium text-slate-500">
+            Corrija el capital cuando el valor pactado estaba mal registrado —por
+            ejemplo, cuando el cliente dio un abono y no la cuota completa—. El
+            interés pactado y la mora se conservan; si el error está en ellos,
+            corríjalo desde «Editar crédito → Corregir la obligación de una cuota».
+            No hace falta marcar si el abonado fue pago o abono: el sistema lo
+            deduce del capital corregido (si el abonado lo cubre queda pagada;
+            si no, queda parcial con el resto pendiente).
+            {esHistorica && ' En cartera importada también puede corregir el abonado: la carga asumió la cuota completa y aquí se ajusta al abono real.'}
+          </p>
+          <div className={cn('mt-2 grid gap-2', esHistorica ? 'grid-cols-2' : 'grid-cols-1 sm:max-w-xs')}>
+            {camposValores.map(([campo, etiqueta]) => (
+              <div key={campo} className="min-w-0">
+                <label htmlFor={`correccion-cuota-${editandoCuota.id}-${campo}`}
+                  className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">{etiqueta}</label>
+                <input id={`correccion-cuota-${editandoCuota.id}-${campo}`}
+                  className={cn('mt-0.5 min-h-11 w-full rounded-lg border px-3 py-2 text-sm tabular-nums',
+                    cambio ? 'border-blue-400 bg-blue-50' : 'border-slate-300 bg-white')}
+                  inputMode="numeric" disabled={guardando}
+                  value={editandoCuota.valores[campo]}
+                  onChange={actualizarValores(campo)} />
+              </div>
+            ))}
+          </div>
+          {cambio && !valido && (
+            <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+              Los importes deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.
+            </p>
           )}
-        </div>
-        <div className="block text-xs font-semibold text-slate-700">
-          Nueva fecha de vencimiento (opcional)
-          <CampoFecha value={editandoCuota.fecha}
-            onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fecha: valor })} />
-        </div>
+          {cambio && valido && (
+            <div className="mt-3">
+              <label htmlFor="correccion-cuota-tratamiento" className="block text-xs font-semibold text-slate-700">
+                Tratamiento del excedente (si la corrección deja dinero a favor del cliente)
+              </label>
+              <div className="mt-1">
+                <Selector id="correccion-cuota-tratamiento" etiqueta="Tratamiento del excedente"
+                  opciones={tratamientosExcedenteCuota} value={tratamientoExcedente}
+                  disabled={guardando} onChange={onTratamientoExcedente} />
+              </div>
+              {ayudaExcedente && (
+                <p className="mt-1 text-[11px] font-medium text-slate-500">{ayudaExcedente}</p>
+              )}
+            </div>
+          )}
+        </section>
+
+        {enRevision && resumenCuota && (
+          <section aria-label="Revisión de la corrección"
+            className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
+            <h4 className="text-xs font-black uppercase tracking-wider text-emerald-900">Revise antes de confirmar</h4>
+            <table className="mt-2 w-full text-sm">
+              <thead className="text-[11px] text-slate-500">
+                <tr><th scope="col" className="px-3 py-1 text-left font-semibold">Concepto</th>
+                  <th scope="col" className="px-2 py-1 text-right font-semibold">Registrado</th>
+                  <th scope="col" className="px-3 py-1 text-right font-semibold">Corregido</th></tr>
+              </thead>
+              <tbody className="divide-y divide-emerald-100">
+                <FilaAntesDespues etiqueta="Obligación de la cuota" antes={resumenCuota.antes.monto} despues={resumenCuota.despues.monto} />
+                <FilaAntesDespues etiqueta="Abonado" antes={resumenCuota.antes.montoPagado} despues={resumenCuota.despues.montoPagado} />
+                {resumenCuota.antes.montoCapital !== resumenCuota.despues.montoCapital &&
+                  <FilaAntesDespues etiqueta="Capital" antes={resumenCuota.antes.montoCapital} despues={resumenCuota.despues.montoCapital} />}
+                {resumenCuota.antes.montoInteres !== resumenCuota.despues.montoInteres &&
+                  <FilaAntesDespues etiqueta="Interés" antes={resumenCuota.antes.montoInteres} despues={resumenCuota.despues.montoInteres} />}
+                {resumenCuota.antes.montoInteresMora !== resumenCuota.despues.montoInteresMora &&
+                  <FilaAntesDespues etiqueta="Mora" antes={resumenCuota.antes.montoInteresMora} despues={resumenCuota.despues.montoInteresMora} />}
+              </tbody>
+            </table>
+            {revisionCuota?.simulacion.saldoPendiente != null && (
+              <p className="mt-2 text-xs text-emerald-950">
+                Saldo pendiente del crédito después del cambio:{' '}
+                <strong>{formatCurrency(revisionCuota.simulacion.saldoPendiente)}</strong>
+              </p>
+            )}
+            {excedente && excedente.total > 0 && (
+              <p role="alert" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                Excedente a favor del cliente: {formatCurrency(excedente.total)} — se trata según
+                «{tratamientosExcedenteCuota.find((t) => t.value === revisionCuota?.tratamiento)?.label}».
+              </p>
+            )}
+            <label className="mt-3 flex items-start gap-2 text-xs font-medium text-emerald-950">
+              <input type="checkbox" checked={autorizoCuota} disabled={guardando}
+                onChange={(e) => onAutorizoCuota(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300" />
+              Confirmo que los soportes justifican corregir la obligación de esta cuota
+              {excedente && excedente.total > 0 ? ' y el tratamiento del excedente' : ''}.
+            </label>
+          </section>
+        )}
+
         <label className="block text-xs font-semibold text-slate-700">
           Motivo (mínimo 10 caracteres){' '}
           <input type="text" value={editandoCuota.motivo} maxLength={300}
             onChange={(e) => onEditandoCuotaChange({ ...editandoCuota, motivo: e.target.value })}
-            placeholder="Ej.: la cuota quedó con la fecha del plan anterior"
+            placeholder="Ej.: el cliente abonó 300.000 y no la cuota completa"
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </label>
       </div>
@@ -1201,6 +1420,21 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
     Boolean(onCorregirCuota) && prestamo.estado !== 'PERDIDA';
   const [editandoCuota, setEditandoCuota] = useState<EdicionCuota | null>(null);
   const [guardandoCuota, setGuardandoCuota] = useState(false);
+  // Corrección de la obligación por cuota: primero se simula contra el plan
+  // administrativo (misma regla que EditarPrestamoModal) y solo con el
+  // resultado a la vista se confirma con motivo y autorización.
+  const [revisionCuota, setRevisionCuota] = useState<{
+    correccion: CorreccionCuotaObligacion
+    simulacion: SimulacionEdicionPrestamo
+    tratamiento: TratamientoExcedente
+  } | null>(null);
+  const [tratamientoExcedente, setTratamientoExcedente] = useState<TratamientoExcedente>('VENCIDAS');
+  const [autorizoCuota, setAutorizoCuota] = useState(false);
+  useEffect(() => {
+    setRevisionCuota(null);
+    setAutorizoCuota(false);
+    setTratamientoExcedente('VENCIDAS');
+  }, [editandoCuota?.id]);
 
   // La corrección de fecha aplica a cualquier cuota del crédito: las que ya
   // tienen pagos, abonos parciales o prórroga conservan su estado (el backend
@@ -1226,33 +1460,103 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
     }
   }
 
+  /** Aplica los cambios de fecha pendientes por el endpoint documental. */
+  async function guardarFechasCuota(e: EdicionCuota): Promise<boolean> {
+    const cambioVencimiento =
+      e.fecha !== e.fechaOriginal ? e.fecha : undefined;
+    const cambioAbono =
+      e.tieneAbono && e.fechaAbono !== e.fechaAbonoOriginal
+        ? e.fechaAbono
+        : undefined;
+    if (!cambioVencimiento && !cambioAbono) return true;
+    await prestamosService.corregirFechaCuota(prestamo.id, e.id, {
+      ...(cambioVencimiento ? { nuevaFechaVencimiento: cambioVencimiento } : {}),
+      ...(cambioAbono ? { nuevaFechaPago: cambioAbono } : {}),
+      motivo: e.motivo.trim(),
+    });
+    return true;
+  }
+
   async function guardarCorreccionCuota() {
     if (!editandoCuota || guardandoCuota) return;
     if (editandoCuota.motivo.trim().length < 10) {
       showNotification('warning', 'El motivo debe tener al menos 10 caracteres.', 'Corrección de cuota');
       return;
     }
-    const cambioVencimiento =
-      editandoCuota.fecha !== editandoCuota.fechaOriginal ? editandoCuota.fecha : undefined;
-    const cambioAbono =
-      editandoCuota.tieneAbono && editandoCuota.fechaAbono !== editandoCuota.fechaAbonoOriginal
-        ? editandoCuota.fechaAbono
-        : undefined;
-    if (!cambioVencimiento && !cambioAbono) {
-      showNotification('warning', 'No hay cambios que guardar.', 'Corrección de cuota');
+    const esHistorica = Boolean(prestamo.cargaHistoricaEn);
+    const { valido, cambio, correccion } = correccionDeValores(editandoCuota, esHistorica);
+    if (!valido) {
+      showNotification('warning',
+        'Los valores corregidos deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.',
+        'Corrección de cuota');
       return;
     }
+    const cambioVencimiento = editandoCuota.fecha !== editandoCuota.fechaOriginal;
+    const cambioAbono = editandoCuota.tieneAbono && editandoCuota.fechaAbono !== editandoCuota.fechaAbonoOriginal;
+
+    // Paso 1 — si hay valores por corregir y todavía no se revisó la
+    // simulación (o cambió el tratamiento del excedente), se simula primero.
+    if (cambio && (!revisionCuota || revisionCuota.tratamiento !== tratamientoExcedente)) {
+      setGuardandoCuota(true);
+      try {
+        const datos: CambiosPlanAdministrativo = {
+          version: prestamo.version,
+          correccionesCuotas: [correccion!],
+          tratamientoExcedente,
+        };
+        const simulacion = await prestamosService.simularPlanAdministrativo(prestamo.id, datos);
+        setRevisionCuota({ correccion: correccion!, simulacion, tratamiento: tratamientoExcedente });
+        setAutorizoCuota(false);
+      } catch (error) {
+        showNotification('error', mensajeDeError(error, 'No se pudo simular la corrección.', { operacionFinanciera: true }), 'Corrección de cuota');
+      } finally {
+        setGuardandoCuota(false);
+      }
+      return;
+    }
+
     setGuardandoCuota(true);
     try {
-      await prestamosService.corregirFechaCuota(prestamo.id, editandoCuota.id, {
-        ...(cambioVencimiento ? { nuevaFechaVencimiento: cambioVencimiento } : {}),
-        ...(cambioAbono ? { nuevaFechaPago: cambioAbono } : {}),
-        motivo: editandoCuota.motivo.trim(),
-      });
-      showNotification('success', `La fecha de la cuota ${editandoCuota.numero} fue corregida.`, 'Cuota actualizada');
+      if (revisionCuota) {
+        // Paso 2 — confirmar la corrección de la obligación con la huella
+        // simulada. Toda corrección de valores exige autorización: el dinero
+        // ya se movió una vez y esto reescribe la obligación, no un pago.
+        await prestamosService.confirmarPlanAdministrativo(prestamo.id, {
+          version: prestamo.version,
+          correccionesCuotas: [revisionCuota.correccion],
+          tratamientoExcedente: revisionCuota.tratamiento,
+          motivo: editandoCuota.motivo.trim(),
+          huella: revisionCuota.simulacion.huella ?? '',
+          tipoCambio: 'CORRECCION',
+          autorizaAjusteCartera: true,
+        });
+        // Las fechas pendientes se aplican después: son corrección
+        // documental y no entran en la huella del plan.
+        if (cambioVencimiento || cambioAbono) {
+          try {
+            await guardarFechasCuota(editandoCuota);
+          } catch (fechaError) {
+            showNotification('warning',
+              `La cuota quedó corregida, pero la fecha no: ${mensajeDeError(fechaError, 'intente de nuevo.', { operacionFinanciera: true })}`,
+              'Corrección de cuota');
+          }
+        }
+        showNotification('success', `La obligación de la cuota ${editandoCuota.numero} fue corregida.`, 'Cuota actualizada');
+      } else {
+        if (!cambioVencimiento && !cambioAbono) {
+          showNotification('warning', 'No hay cambios que guardar.', 'Corrección de cuota');
+          return;
+        }
+        await guardarFechasCuota(editandoCuota);
+        showNotification('success', `La fecha de la cuota ${editandoCuota.numero} fue corregida.`, 'Cuota actualizada');
+      }
       setEditandoCuota(null);
+      setRevisionCuota(null);
       onCorregirCuota?.();
     } catch (error) {
+      // Una huella rechazada (409) significa que algo cambió desde la
+      // simulación: se descarta la revisión para volver a simular.
+      if ((error as { status?: number })?.status === 409) setRevisionCuota(null);
       showNotification('error', mensajeDeError(error, 'No se pudo corregir la cuota.', { operacionFinanciera: true }), 'Error');
     } finally {
       setGuardandoCuota(false);
@@ -1672,6 +1976,13 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
           editandoCuota={editandoCuota}
           onEditandoCuotaChange={setEditandoCuota}
           onGuardarCorreccion={guardarCorreccionCuota}
+          revisionCuota={revisionCuota}
+          onVolverRevision={() => { setRevisionCuota(null); setAutorizoCuota(false) }}
+          tratamientoExcedente={tratamientoExcedente}
+          onTratamientoExcedente={setTratamientoExcedente}
+          autorizoCuota={autorizoCuota}
+          onAutorizoCuota={setAutorizoCuota}
+          esHistorica={Boolean(prestamo.cargaHistoricaEn)}
         />
           </div>
         )}
