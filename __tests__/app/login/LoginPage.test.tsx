@@ -1,5 +1,12 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import LoginPage from '@/app/login/page'
+import { apiClient } from '@/lib/api/apiClient'
+
+jest.mock('@/lib/api/apiClient', () => ({
+  apiClient: { post: jest.fn() },
+}))
+
+const postMock = apiClient.post as jest.Mock
 
 // 1. Mock de next/navigation
 // Necesitamos mockear useRouter para evitar error fuera de Next.js context
@@ -114,7 +121,85 @@ describe('LoginPage', () => {
     expect(passwordInput).toHaveValue('password123')
   })
 
-  // Nota: Probar la integración real con el server action mockeado es complejo 
-  // debido al import dinámico dentro de la función. 
+  // Nota: Probar la integración real con el server action mockeado es complejo
+  // debido al import dinámico dentro de la función.
   // Para esta prueba unitaria nos centramos en la UI y validaciones.
+})
+
+// ── Login con datos móviles inestables ──────────────────────────────────────
+// La petición puede caer a mitad varias veces seguidas: el login reintenta
+// hasta 3 veces antes de rendirse, y si la sesión offline guardada ya expiró
+// el mensaje debe decir que el servidor no respondió — no «conéctate a
+// internet», porque los datos móviles sí son internet.
+describe('LoginPage — reintentos y sesión offline', () => {
+  const jwtConExp = (exp: number) => `x.${btoa(JSON.stringify({ exp }))}.y`
+
+  const sembrarSesionOffline = (token: string) => {
+    window.localStorage.setItem('offline_session_cache', JSON.stringify({
+      token,
+      user: { id: 'u1', nombres: 'Super', apellidos: 'Admin', rol: 'SUPER_ADMINISTRADOR' },
+      cachedAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(),
+    }))
+  }
+
+  const enviarLogin = () => {
+    fireEvent.change(screen.getByPlaceholderText(/Usuario o correo/i), { target: { value: 'superadmin@creditosur.com' } })
+    fireEvent.change(screen.getByPlaceholderText(/Contraseña/i), { target: { value: 'Clave123!' } })
+    fireEvent.click(screen.getByRole('button', { name: /Acceder al Panel/i }))
+  }
+
+  beforeEach(() => {
+    postMock.mockReset()
+  })
+
+  it('reintenta el login hasta 3 veces ante error de red y entra cuando el servidor responde', async () => {
+    jest.setTimeout(30000)
+    postMock
+      .mockRejectedValueOnce({ statusCode: 0, message: 'Network Error' })
+      .mockRejectedValueOnce({ statusCode: 0, message: 'Network Error' })
+      .mockResolvedValueOnce({
+        data: {
+          access_token: 'tok-ok',
+          usuario: { id: 'u1', nombres: 'Super', apellidos: 'Admin', rol: 'SUPER_ADMINISTRADOR', rutaDefault: '/admin' },
+        },
+      })
+
+    render(<LoginPage />)
+    enviarLogin()
+
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(3), { timeout: 15000 })
+    await waitFor(() => {
+      expect(localStorage.setItem).toHaveBeenCalledWith('token', 'tok-ok')
+    }, { timeout: 5000 })
+  }, 30000)
+
+  it('con sesión offline expirada y servidor caído avisa que no pudo conectar, no «sin internet»', async () => {
+    jest.setTimeout(30000)
+    sembrarSesionOffline(jwtConExp(Math.floor(Date.now() / 1000) - 3600))
+    postMock.mockRejectedValue({ statusCode: 0, message: 'Network Error' })
+
+    render(<LoginPage />)
+    enviarLogin()
+
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(3), { timeout: 15000 })
+    await waitFor(() => {
+      expect(screen.getAllByText(/No pudimos conectar con el servidor/i).length).toBeGreaterThan(0)
+    }, { timeout: 10000 })
+    expect(screen.queryByText(/Conéctate a internet para iniciar sesión/i)).not.toBeInTheDocument()
+  }, 30000)
+
+  it('con sesión offline vigente y servidor caído entra en modo sin conexión', async () => {
+    jest.setTimeout(30000)
+    sembrarSesionOffline(jwtConExp(Math.floor(Date.now() / 1000) + 8 * 3600))
+    postMock.mockRejectedValue({ statusCode: 0, message: 'Network Error' })
+
+    render(<LoginPage />)
+    enviarLogin()
+
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(3), { timeout: 15000 })
+    await waitFor(() => {
+      expect(screen.getAllByText('Modo sin conexión').length).toBeGreaterThan(0)
+    }, { timeout: 10000 })
+  }, 30000)
 })

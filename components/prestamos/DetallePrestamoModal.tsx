@@ -43,7 +43,12 @@ interface DetallePrestamoModalProps {
 
 export default function DetallePrestamoModal({ id, onClose, onUpdated, includeArchived = false, abrirEdicion = false }: DetallePrestamoModalProps) {
   const [prestamo, setPrestamo] = useState<PrestamoDetalle | null>(null);
-  const [editando, setEditando] = useState(abrirEdicion);
+  // `abrirEdicion` no puede montar el modal de edición en el primer render:
+  // ambos diálogos se apilarían en el mismo commit y `useModalDialog` les
+  // daría la MISMA capa (el hijo registra antes que el padre en los efectos
+  // de layout), dejando el de detalle encima y «Guardar cambios» inclickeable.
+  // Se difiere un tick para que el padre entre primero en la pila.
+  const [editando, setEditando] = useState(false);
   const [loading, setLoading] = useState(true);
   const [downloadingContract, setDownloadingContract] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -70,6 +75,15 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
       document.body.style.overflow = overflowAnterior;
     };
   }, []);
+
+  useEffect(() => {
+    // Un tick DESPUÉS de `mounted`: si `editando` sube en el mismo commit en
+    // que aparece el overlay del detalle, los efectos de layout del hijo corren
+    // antes que los del padre y el modal de edición queda DEBAJO en la pila.
+    if (!mounted || !abrirEdicion) return;
+    const frame = requestAnimationFrame(() => setEditando(true));
+    return () => cancelAnimationFrame(frame);
+  }, [mounted, abrirEdicion]);
 
   const handleClose = () => {
     setVisible(false);

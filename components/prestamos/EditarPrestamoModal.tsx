@@ -545,12 +545,13 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   // El botón deshabilitado debe decir por qué: en móvil el motivo suele estar
   // muy abajo en el scroll y sin esta pista parece un bloqueo sin explicación.
   const motivoBloqueo = !puedeGuardar && hayCambios && !guardando ? (
-    errorPlan || errorParametros ? 'Corrige los datos marcados para habilitar el guardado.'
-      : calculando ? 'Calculando la proyección del plan…'
-        : conCalendario && !plan ? 'Revisa los campos marcados: el plan aún no se puede proyectar.'
-          : requiereAutorizacion && !autorizaAjuste
-            ? 'Falta autorizar el ajuste y escribir el motivo en «Confirmar el cambio».'
-            : null
+    errorPlan ? errorPlan
+      : errorParametros ? 'Corrige los datos marcados para habilitar el guardado.'
+        : calculando ? 'Calculando la proyección del plan…'
+          : conCalendario && !plan ? 'Revisa los campos marcados: el plan aún no se puede proyectar.'
+            : requiereAutorizacion && !autorizaAjuste
+              ? 'Falta autorizar el ajuste y escribir el motivo en «Confirmar el cambio».'
+              : null
   ) : null
   // Cuando la proyección pide autorización, el cuadro está muy abajo en el
   // scroll de la hoja: hay que llevarlo a la vista o el botón parece bloqueado
