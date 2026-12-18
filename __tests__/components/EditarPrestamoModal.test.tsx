@@ -67,8 +67,9 @@ it.each(['ADMIN', 'SUPER_ADMINISTRADOR'])('corrige importes históricos desde el
   const refrescar = jest.fn()
   render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} onSuccess={refrescar} />)
   fireEvent.change(await screen.findByLabelText('Precio pactado (COP)'), { target: { value: '300000' } })
-  expect(screen.getByRole('alert')).toHaveTextContent('Ingrese 0')
-  expect(simularHistorico).not.toHaveBeenCalled()
+  // El campo de abonos abre pre-llenado con el pool registrado (aquí 0):
+  // ya no hay que adivinarlo ni escribir «0» para que la simulación arranque.
+  expect(screen.getByLabelText(/Abonos previos/, { selector: 'input' })).toHaveValue('0')
 
   fireEvent.change(screen.getByRole('textbox', { name: 'Cuota inicial (COP)' }), { target: { value: '50000' } })
   fireEvent.change(screen.getByLabelText(/Abonos previos/, { selector: 'input' }), { target: { value: '0' } })

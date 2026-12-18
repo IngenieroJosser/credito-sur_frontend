@@ -157,6 +157,25 @@ function numeroDePlazo(texto?: string): number {
   return Number(texto?.replace(',', '.'))
 }
 
+/**
+ * Lo abonado a las cuotas antes del sistema: el pool que la importación
+ * distribuyó como supuesto histórico (en los artículos ya incluye el
+ * efecto de la inicial). Es el MISMO valor que el backend espera en
+ * `abonosPosterioresALaInicial` — la suma de `montoPagado` de las cuotas
+ * menos lo que cubrieron los pagos reales (DetallePago). Sin este
+ * pre-llenado el campo arrancaba vacío y había que adivinarlo: una cifra
+ * distinta redistribuía el pool y dejaba cuotas pagadas sin abonado ni
+ * fecha de pago.
+ */
+function abonadoHistoricoRegistrado(prestamo: Prestamo): number {
+  const enCuotas = (prestamo.cuotas ?? []).reduce(
+    (suma, cuota) => suma + Number(cuota.montoPagado ?? 0), 0)
+  const pagadoReal = (prestamo.pagos ?? []).reduce(
+    (suma, pago) => suma + (pago.detalles ?? []).reduce(
+      (total, detalle) => total + Number(detalle.montoCapital ?? 0), 0), 0)
+  return Math.max(0, Math.round(enCuotas - pagadoReal))
+}
+
 function datosIniciales(prestamo: Prestamo): Borrador {
   const tipo = tipoInteresRegistrado(prestamo.tipoAmortizacion)
   const plazo = resolverTipoCreditoDeEntidad(prestamo) === 'EFECTIVO' && tipo === TipoAmortizacion.INTERES_SIMPLE
@@ -174,7 +193,7 @@ function datosIniciales(prestamo: Prestamo): Borrador {
     precio: prestamo.precioVentaArticulo != null && Number.isSafeInteger(Number(prestamo.precioVentaArticulo))
       ? formatCOPInputValue(String(Number(prestamo.precioVentaArticulo))) : '',
     articulo: prestamo.producto?.id ?? '',
-    abonos: '',
+    abonos: formatCOPInputValue(String(abonadoHistoricoRegistrado(prestamo))),
     inicio: normalizeDateKey(prestamo.fechaInicio),
     primerCobro: normalizeDateKey(prestamo.fechaPrimerCobro ?? prestamo.cuotas?.[0]?.fechaVencimiento),
     primeraFutura: '',
@@ -423,8 +442,11 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
     } : {}),
   }), [cambios, hayCorrecciones, correccionParsed.lista, tratamientoExcedente])
   const { cuotaInicial: nuevaInicial, ...cambiosCalendario } = cambios
+  // `abonos` viene pre-llenado con el pool registrado: solo cuenta como
+  // cambio cuando el usuario lo movió, no por estar escrito.
+  const abonosCambiados = Boolean(borrador && original && borrador.abonos !== original.abonos)
   const corrigeImportes = articuloHistorico && !bloqueado &&
-    Boolean(cambios.precioPactado !== undefined || nuevaInicial !== undefined || borrador?.abonos)
+    Boolean(cambios.precioPactado !== undefined || nuevaInicial !== undefined || abonosCambiados)
   // La corrección de cuotas no se combina con la corrección de importes del
   // artículo histórico (precio/inicial/abonos): son dos endpoints distintos.
   const correccionesCompatibles = !corrigeImportes || (!hayCorrecciones && cambios.productoId === undefined)
@@ -923,8 +945,8 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             onChange={(valor) => cambiar('articulo', valor)} />
                         </div>}
                         {articuloHistorico && <div className="col-span-2 min-w-0">
-                          <FieldLabel htmlFor={`${titulo}-abonos`} ayuda="abonosAnterioresAlSistema">Abonos previos al sistema (sin contar la inicial)</FieldLabel>
-                          <input id={`${titulo}-abonos`} className={estiloCampo(Boolean(borrador.abonos))}
+                          <FieldLabel htmlFor={`${titulo}-abonos`} ayuda="abonosAnterioresAlSistema">Abonos previos al sistema</FieldLabel>
+                          <input id={`${titulo}-abonos`} className={estiloCampo(Boolean(original && borrador.abonos !== original.abonos))}
                             inputMode="numeric" value={borrador.abonos} onChange={e => cambiar('abonos', importeEditado(e.target.value))} />
                         </div>}
                         <div className="min-w-0">

@@ -197,10 +197,11 @@ export const TEXTOS_DE_AYUDA = {
     'Lo que el cliente entrega al llevarse el artículo. Se descuenta del ' +
     'precio y el resto es lo que se financia.',
   abonosAnterioresAlSistema:
-    'Lo que el cliente abonó al artículo antes de que el crédito entrara al ' +
-    'sistema, después de la cuota inicial. No incluya la inicial ni los ' +
-    'pagos ya registrados aquí: lo recibido con el crédito ya en el sistema ' +
-    'se registra como pago, no en este campo.',
+    'Total abonado a las cuotas antes de que el crédito entrara al ' +
+    'sistema; en los artículos la inicial ya viene incluida en esa cifra. ' +
+    'Viene con el valor que el sistema ya distribuyó en las cuotas: solo ' +
+    'cámbielo si el soporte indica otro total, porque una cifra distinta ' +
+    'mueve la frontera de lo pagado.',
   ventaDeContado:
     'El cliente paga el artículo entero en el momento. No se crea crédito ' +
     'ni plan de cuotas.',
