@@ -39,7 +39,7 @@ test('respeta la prórroga y exige motivo para reversar su cargo sin mover el ve
   expect(reversar).toHaveBeenCalledWith(credito.id, 'prorroga', 'Cargo registrado por error')
 })
 
-test('identifica precio, inicial, total a financiar y abonos sin descontar la inicial dos veces', () => {
+test('identifica precio, inicial, total a financiar y el abonado con la inicial incluida', () => {
   render(<DetallePrestamo prestamo={credito} />)
   const resumen = within(screen.getByRole('region', { name: 'Resumen de la Cuenta' }))
   expect(resumen.getAllByRole('term').map(n => n.textContent)).toEqual([
@@ -47,7 +47,7 @@ test('identifica precio, inicial, total a financiar y abonos sin descontar la in
     'Total de la obligación financiada', 'Abonado a la fecha', 'Saldo pendiente',
   ])
   expect(resumen.getAllByRole('definition').map(n => n.textContent?.replace(/\s/g, ''))).toEqual([
-    '$1.680.000', '$240.000', '$1.440.000', '$0', '$1.440.000', '$90.000', '$1.350.000',
+    '$1.680.000', '$240.000', '$1.440.000', '$0', '$1.440.000', '$330.000', '$1.350.000',
   ])
 })
 
@@ -64,6 +64,7 @@ test('un expediente antiguo sin precio pactado distingue lo desconocido de un ce
   const valores = within(screen.getByRole('region', { name: 'Resumen de la Cuenta' })).getAllByRole('definition')
   expect(valores[0]).toHaveTextContent('—')
   expect(valores[2]).toHaveTextContent('—')
-  expect(valores[5]).toHaveTextContent('—')
+  // Sin totalPagado registrado el abonado muestra solo la inicial cobrada.
+  expect(valores[5]).toHaveTextContent('240.000')
   expect(valores[6]).toHaveTextContent('1.350.000')
 })

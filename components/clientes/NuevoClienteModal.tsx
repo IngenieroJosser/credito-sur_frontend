@@ -638,7 +638,7 @@ export default function NuevoClienteModal({
                   Referencias Personales
                 </p>
                 <p className="text-xs text-slate-400 mb-4">
-                  Complete el nombre completo y teléfono de cada referencia
+                  Opcional: nombre completo y teléfono de cada referencia
                 </p>
 
                 {/* Referencia 1 */}
@@ -651,7 +651,7 @@ export default function NuevoClienteModal({
                   </p>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <FieldLabel htmlFor="nuevoclientemodal-nombre-completo" required className="text-xs text-slate-500 mb-1">
+                      <FieldLabel htmlFor="nuevoclientemodal-nombre-completo" className="text-xs text-slate-500 mb-1">
                         Nombre Completo
                       </FieldLabel>
                       <input
@@ -662,11 +662,10 @@ export default function NuevoClienteModal({
                         }
                         className={CLASE_CAMPO}
                         placeholder="Ej: María López"
-                        required
                       />
                     </div>
                     <div>
-                      <FieldLabel htmlFor="nuevoclientemodal-telefono-2" required className="text-xs text-slate-500 mb-1">
+                      <FieldLabel htmlFor="nuevoclientemodal-telefono-2" className="text-xs text-slate-500 mb-1">
                         Teléfono
                       </FieldLabel>
                       <input
@@ -682,7 +681,6 @@ export default function NuevoClienteModal({
                         }
                         className={CLASE_CAMPO}
                         placeholder="Ej: 3001234567"
-                        required
                       />
                     </div>
                   </div>
@@ -698,7 +696,7 @@ export default function NuevoClienteModal({
                   </p>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <FieldLabel htmlFor="nuevoclientemodal-nombre-completo-2" required className="text-xs text-slate-500 mb-1">
+                      <FieldLabel htmlFor="nuevoclientemodal-nombre-completo-2" className="text-xs text-slate-500 mb-1">
                         Nombre Completo
                       </FieldLabel>
                       <input
@@ -709,11 +707,10 @@ export default function NuevoClienteModal({
                         }
                         className={CLASE_CAMPO}
                         placeholder="Ej: Carlos Martínez"
-                        required
                       />
                     </div>
                     <div>
-                      <FieldLabel htmlFor="nuevoclientemodal-telefono-3" required className="text-xs text-slate-500 mb-1">
+                      <FieldLabel htmlFor="nuevoclientemodal-telefono-3" className="text-xs text-slate-500 mb-1">
                         Teléfono
                       </FieldLabel>
                       <input
@@ -729,7 +726,6 @@ export default function NuevoClienteModal({
                         }
                         className={CLASE_CAMPO}
                         placeholder="Ej: 3109876543"
-                        required
                       />
                     </div>
                   </div>
