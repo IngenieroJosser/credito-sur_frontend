@@ -94,10 +94,12 @@ type Borrador = {
   inicio: string
   primerCobro: string
   primeraFutura: string
+  /** Fecha registrada de la cuota móvil al abrir: la propuesta autollenada. */
+  primeraFuturaBase: string
 }
 
 /** Componentes corregidos de una cuota, en texto editable (pesos). */
-type CorreccionBorrador = { capital: string; interes: string; mora: string }
+type CorreccionBorrador = { capital: string; interes: string; mora: string; pagado: string }
 type CorreccionesBorrador = Record<string, CorreccionBorrador>
 
 const tratamientosExcedente: { value: TratamientoExcedente; label: string; ayuda: string }[] = [
@@ -128,14 +130,23 @@ function correccionesDeBorrador(
     const capital = parseCOPInputToNumber(texto.capital) ?? Number.NaN
     const interes = parseCOPInputToNumber(texto.interes) ?? Number.NaN
     const mora = parseCOPInputToNumber(texto.mora) ?? Number.NaN
+    const registradoPagado = Number(cuota.montoPagado ?? 0)
+    const pagado = texto.pagado === undefined ? registradoPagado : parseCOPInputToNumber(texto.pagado) ?? Number.NaN
     const cambio = capital !== Number(cuota.montoCapital ?? 0) || interes !== Number(cuota.montoInteres ?? 0) ||
-      mora !== Number(cuota.montoInteresMora ?? 0)
+      mora !== Number(cuota.montoInteresMora ?? 0) || pagado !== registradoPagado
     if (!cambio) continue
-    const valida = [texto.capital, texto.interes, texto.mora].every((v) => pesosEditables.test(v)) &&
-      [capital, interes, mora].every((n) => Number.isSafeInteger(n) && n >= 0) &&
+    const textos = [texto.capital, texto.interes, texto.mora,
+      ...(texto.pagado === undefined ? [] : [texto.pagado])]
+    const valida = textos.every((v) => pesosEditables.test(v)) &&
+      [capital, interes, mora, pagado].every((n) => Number.isSafeInteger(n) && n >= 0) &&
       capital + interes + mora > 0
     if (!valida) { invalidas = true; continue }
-    lista.push({ cuotaId, montoCapital: capital, montoInteres: interes, montoInteresMora: mora })
+    lista.push({
+      cuotaId, montoCapital: capital, montoInteres: interes, montoInteresMora: mora,
+      // Solo viaja cuando difiere: enviarlo siempre haría que el backend lo
+      // tratara como corrección de abonado y la rechazara en cuotas con pagos.
+      ...(pagado !== registradoPagado ? { montoPagado: pagado } : {}),
+    })
   }
   return { lista, invalidas }
 }
@@ -165,6 +176,7 @@ function datosIniciales(prestamo: Prestamo): Borrador {
     inicio: normalizeDateKey(prestamo.fechaInicio),
     primerCobro: normalizeDateKey(prestamo.fechaPrimerCobro ?? prestamo.cuotas?.[0]?.fechaVencimiento),
     primeraFutura: '',
+    primeraFuturaBase: '',
   }
 }
 
@@ -197,7 +209,9 @@ function cambiosAdministrativos(actual: Borrador, original: Borrador, esArticulo
   if (esArticulo && actual.articulo !== original.articulo) cambios.productoId = actual.articulo
   if (actual.inicio !== original.inicio) cambios.fechaInicio = actual.inicio
   if (actual.primerCobro !== original.primerCobro) cambios.fechaPrimerCobro = actual.primerCobro
-  if (actual.primeraFutura) cambios.fechaSiguienteCuota = actual.primeraFutura
+  if (actual.primeraFutura && actual.primeraFutura !== actual.primeraFuturaBase) {
+    cambios.fechaSiguienteCuota = actual.primeraFutura
+  }
 }
 
 function condicionesEditadas(actual: Borrador, original: Borrador, esArticulo: boolean, admin: boolean): CambiosPlanAdministrativo {
@@ -384,15 +398,17 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
     ? condicionesEditadas(borrador, original, esArticulo, admin) : {}, [borrador, original, bloqueado, esArticulo, admin])
   const cuotasRegistradas = credito?.cuotas ?? cuotasVacias
   const hoyKey = normalizeDateKey(new Date().toISOString())
+  const esCargaHistorica = Boolean(credito?.cargaHistoricaEn)
   const cuotasCorregibles = permiteCorregirCuotas
-    ? cuotasRegistradas.filter((c) => cuotaCorregible(c, hoyKey)) : []
+    ? cuotasRegistradas.filter((c) => esCargaHistorica || cuotaCorregible(c, hoyKey)) : []
   const correccionParsed = useMemo(
     () => credito ? correccionesDeBorrador(cuotasRegistradas, correcciones) : { lista: [], invalidas: false },
     [credito, cuotasRegistradas, correcciones],
   )
   const hayCorrecciones = correccionParsed.lista.length > 0
   const correccionesInvalidas = correccionParsed.invalidas ||
-    Object.values(correcciones).some((c) => !pesosEditables.test(c.capital) || !pesosEditables.test(c.interes) || !pesosEditables.test(c.mora))
+    Object.values(correcciones).some((c) => !pesosEditables.test(c.capital) || !pesosEditables.test(c.interes) ||
+      !pesosEditables.test(c.mora) || (c.pagado !== undefined && !pesosEditables.test(c.pagado)))
   const cambiosConCorrecciones = useMemo<CambiosPlanAdministrativo>(() => ({
     ...cambios,
     ...(hayCorrecciones ? {
@@ -553,6 +569,18 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const cuotaTramoFuturo = tieneFechasProtegidas
     ? cuotasRegistradas.find((c) => Boolean(c.id) && !cuotaCorregible(c, hoyKey))
     : undefined
+  // Propuesta automática del vencimiento de la primera cuota móvil: la fecha
+  // que ya tiene registrada. Se propone, no se impone — el campo queda
+  // editable y solo viaja al backend si el usuario la cambia.
+  const propuestaTramoFuturo = cuotaTramoFuturo
+    ? normalizeDateKey(cuotaTramoFuturo.fechaVencimientoProrroga ?? cuotaTramoFuturo.fechaVencimiento)
+    : ''
+  useEffect(() => {
+    if (!credito || !admin || !tieneFechasProtegidas || !cuotaTramoFuturo || !propuestaTramoFuturo) return
+    setBorrador((prev) => prev?.primeraFutura === ''
+      ? { ...prev, primeraFutura: propuestaTramoFuturo, primeraFuturaBase: propuestaTramoFuturo }
+      : prev)
+  }, [credito, admin, tieneFechasProtegidas, cuotaTramoFuturo?.id, propuestaTramoFuturo])
   const filaEstadoComparar = plan?.estadoPropuesto && estado && plan.estadoPropuesto !== estado
     ? [['Estado', estados[estado] ?? estado, estados[plan.estadoPropuesto]]]
     : []
@@ -959,11 +987,12 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             className={cn(Boolean(cambios.fechaSiguienteCuota) && campoCambiado)}
                             value={borrador.primeraFutura} onChange={(valor) => cambiar('primeraFutura', valor)} />
                           <p className="mt-1 text-xs text-slate-600">
-                            Es la fecha de la primera cuota que todavía se puede mover: la que no tiene
-                            pagos, mora ni prórroga. Las siguientes cuotas pendientes se recorren solas
-                            según la frecuencia (si es semanal y la mueves del 3 al 10 de mayo, la
-                            siguiente queda el 17). Las cuotas ya protegidas —pagadas, vencidas o con
-                            prórroga— conservan su fecha, y aquí solo cambian fechas, no valores.
+                            Viene propuesta con la fecha registrada de esa cuota; ajústela si el intervalo
+                            está mal y las siguientes se recorren solas según la frecuencia (si es semanal
+                            y la mueves del 3 al 10 de mayo, la siguiente queda el 17). Es la primera cuota
+                            que todavía se puede mover: la que no tiene pagos, mora ni prórroga. Las cuotas ya
+                            protegidas —pagadas, vencidas o con prórroga— conservan su fecha, y aquí solo
+                            cambian fechas, no valores.
                           </p>
                         </div>}
                       </fieldset>
@@ -1021,6 +1050,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             recibidos se conservan; si el nuevo valor queda por debajo de lo abonado, la diferencia
                             se trata como excedente del cliente. No se puede combinar con cambios de capital, precio,
                             inicial, tasa, método ni plazo.
+                            {esCargaHistorica && ' En cartera importada también puede corregir el abonado registrado de cada cuota: el sistema asumió que el cliente pagó la cuota completa y aquí se ajusta al abono real.'}
                           </p>
                           <div className="mt-3 space-y-2">
                             {cuotasCorregibles.map((cuota) => {
@@ -1029,6 +1059,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                                 capital: Number(cuota.montoCapital ?? 0),
                                 interes: Number(cuota.montoInteres ?? 0),
                                 mora: Number(cuota.montoInteresMora ?? 0),
+                                pagado: Number(cuota.montoPagado ?? 0),
                               }
                               const correccion = correcciones[cuotaId]
                               const valor = (campo: keyof CorreccionBorrador) =>
@@ -1036,7 +1067,8 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                               const corregida = Boolean(correccion) &&
                                 (parseCOPInputToNumber(correccion!.capital) !== registrado.capital ||
                                   parseCOPInputToNumber(correccion!.interes) !== registrado.interes ||
-                                  parseCOPInputToNumber(correccion!.mora) !== registrado.mora)
+                                  parseCOPInputToNumber(correccion!.mora) !== registrado.mora ||
+                                  (esCargaHistorica && parseCOPInputToNumber(correccion!.pagado ?? '') !== registrado.pagado))
                               return (
                                 <div key={cuotaId}
                                   className={cn('rounded-lg border bg-white p-3', corregida ? 'border-blue-400' : 'border-slate-200')}>
@@ -1049,11 +1081,12 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                                       {cuota.estado != null && cuota.estado !== 'PENDIENTE' && ` · ${cuota.estado}`}
                                     </p>
                                   </div>
-                                  <div className="mt-2 grid grid-cols-3 gap-2">
+                                  <div className={cn('mt-2 grid gap-2', esCargaHistorica ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
                                     {([
                                       ['capital', 'Capital corregido'],
                                       ['interes', 'Interés corregido'],
                                       ['mora', 'Mora / prórroga corregida'],
+                                      ...(esCargaHistorica ? [['pagado', 'Abonado corregido'] as const] : []),
                                     ] as const).map(([campoCorreccion, etiqueta]) => (
                                       <div key={campoCorreccion} className="min-w-0">
                                         <label htmlFor={`${titulo}-correccion-${cuotaId}-${campoCorreccion}`}
@@ -1069,6 +1102,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                                               capital: valor('capital'),
                                               interes: valor('interes'),
                                               mora: valor('mora'),
+                                              pagado: valor('pagado'),
                                               [campoCorreccion]: importeEditado(evento.target.value),
                                             },
                                           }))} />
@@ -1168,7 +1202,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           <th scope="col" className="p-1">N.º</th>
                           <th scope="col" className="p-1 text-right">Registrada</th>
                           <th scope="col" className="p-1 text-right">Corregida</th>
-                          <th scope="col" className="p-1 text-right">Abonado conservado</th>
+                          <th scope="col" className="p-1 text-right">Abonado</th>
                           <th scope="col" className="p-1 text-right">Pendiente</th>
                         </tr></thead>
                         <tbody className="divide-y divide-slate-100">
@@ -1177,7 +1211,11 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                               <th scope="row" className="p-1 font-medium">{c.numeroCuota}</th>
                               <td className="p-1 text-right">{formatoNumero(c.antes.monto)}</td>
                               <td className="p-1 text-right font-semibold text-blue-900">{formatoNumero(c.despues.monto)}</td>
-                              <td className="p-1 text-right">{formatoNumero(c.despues.montoPagado)}</td>
+                              <td className="p-1 text-right">
+                                {formatoNumero(c.despues.montoPagado)}
+                                {c.antes.montoPagado !== c.despues.montoPagado &&
+                                  <span className="block text-xs text-slate-500">antes {formatoNumero(c.antes.montoPagado)}</span>}
+                              </td>
                               <td className="p-1 text-right">{formatoNumero(Math.max(0, c.despues.monto - c.despues.montoPagado))}</td>
                             </tr>
                           ))}

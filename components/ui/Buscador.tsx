@@ -2,6 +2,9 @@
 
 import { useId, useRef, useState } from 'react'
 import { Loader2, Search, X } from 'lucide-react'
+import Portal, { MODAL_ENCIMA_Z_INDEX } from '@/components/ui/Portal'
+import { usePunteroGrueso } from '@/hooks/use-puntero-grueso'
+import { usePosicionDesplegable } from '@/hooks/use-posicion-desplegable'
 import { coincideConBusqueda, normalizarBusqueda, tokensDeBusqueda } from '@/lib/busqueda-por-palabras'
 
 type Props = {
@@ -12,6 +15,9 @@ type Props = {
   buscando?: boolean
   relieve?: boolean
 }
+
+/** Alto máximo de la lista de sugerencias (max-h-52). */
+const ALTO_MAXIMO_LISTA = 208
 
 function resaltar(texto: string, consulta: string) {
   const palabras = tokensDeBusqueda(consulta)
@@ -33,6 +39,7 @@ function resaltar(texto: string, consulta: string) {
 export default function Buscador({ valor, cambiar, etiqueta, opciones, buscando, relieve }: Readonly<Props>) {
   const id = useId()
   const campo = useRef<HTMLInputElement>(null)
+  const envoltorioRef = useRef<HTMLDivElement>(null)
   const [abierto, abrir] = useState(false)
   const [activo, activar] = useState(-1)
   const lista: string[] = []
@@ -50,8 +57,11 @@ export default function Buscador({ valor, cambiar, etiqueta, opciones, buscando,
     abrir(false)
   }
 
+  const punteroGrueso = usePunteroGrueso()
+  const posicion = usePosicionDesplegable(envoltorioRef, abierto && lista.length > 0, punteroGrueso, ALTO_MAXIMO_LISTA)
+
   return (
-    <div className="relative w-full min-w-0 text-left">
+    <div ref={envoltorioRef} className="relative w-full min-w-0 text-left">
       {buscando && valor.trim()
         ? <Loader2 aria-label="Buscando" role="status" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-blue-600" />
         : <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />}
@@ -77,22 +87,37 @@ export default function Buscador({ valor, cambiar, etiqueta, opciones, buscando,
         className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full p-2 text-slate-500 hover:bg-slate-100">
         <X className="size-4" />
       </button>}
-      {lista.length > 0 && <ul id={id} role="listbox" aria-label="Sugerencias"
-        className="absolute inset-x-0 top-full z-40 mt-1 max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-        {lista.map((texto, i) => (
-          <li key={texto} id={id + '-' + i} role="option" aria-selected={i === activo}
-            onMouseDown={e => e.preventDefault()} onClick={() => elegir(texto)}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                elegir(texto)
-              }
-            }}
-            className="cursor-pointer break-words px-3 py-2 text-sm text-slate-700 hover:bg-sky-50 aria-selected:bg-sky-50">
-            {resaltar(texto, valor)}
-          </li>
-        ))}
-      </ul>}
+      {lista.length > 0 && posicion && <Portal>
+        <div
+          className="fixed animate-in fade-in zoom-in-95 duration-150"
+          style={{
+            zIndex: MODAL_ENCIMA_Z_INDEX,
+            top: posicion.haciaArriba ? undefined : posicion.top,
+            bottom: posicion.haciaArriba
+              ? window.innerHeight - posicion.top + 4
+              : undefined,
+            left: posicion.left,
+            width: posicion.width,
+          }}
+        >
+          <ul id={id} role="listbox" aria-label="Sugerencias"
+            className="max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+            {lista.map((texto, i) => (
+              <li key={texto} id={id + '-' + i} role="option" aria-selected={i === activo}
+                onMouseDown={e => e.preventDefault()} onClick={() => elegir(texto)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    elegir(texto)
+                  }
+                }}
+                className="cursor-pointer break-words px-3 py-2 text-sm text-slate-700 hover:bg-sky-50 aria-selected:bg-sky-50">
+                {resaltar(texto, valor)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Portal>}
     </div>
   )
 }
