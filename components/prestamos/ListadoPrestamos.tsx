@@ -29,12 +29,16 @@ import {
   RefreshCw,
   Loader2,
   FileDown,
+  Banknote,
 } from 'lucide-react'
 import { formatCurrency, cn } from '@/lib/utils'
 import { useNotificaciones } from '@/components/providers/NotificacionesProvider'
 import FiltroRuta from '@/components/filtros/FiltroRuta'
 import EditarPrestamoModal from '@/components/prestamos/EditarPrestamoModal'
 import DetallePrestamoModal from '@/components/prestamos/DetallePrestamoModal'
+import { PagoOficinaModal } from '@/components/cobranza/PagoOficina'
+import { puedeCobrarEnOficina } from '@/lib/pagos/cobro-en-oficina'
+import { clientesService } from '@/services/clientes-service'
 import CrearCreditoModal from '@/components/dashboards/shared/CrearCreditoModal'
 import { useNotification } from '@/components/providers/NotificationProvider'
 import { loansServiceExt as loansService, type LoansFilters } from '@/services/loans-service'
@@ -76,7 +80,7 @@ const ListadoPrestamosElegante = () => {
   const { showNotification } = useNotification()
   const router = useRouter()
   const pathname = usePathname()
-  const { can, canForPath } = usePermission()
+  const { can, canForPath, rol } = usePermission()
 
   const isCoordinador = pathname?.includes('/coordinador')
   const isSupervisor = pathname?.includes('/supervisor')
@@ -127,6 +131,9 @@ const ListadoPrestamosElegante = () => {
   const [dataSource, setDataSource] = useState<'online' | 'offline'>('online')
   const [prestamoAEliminar, setPrestamoAEliminar] = useState<{ id: string; nombre: string } | null>(null)
   const [idPrestamoDetalle, setIdPrestamoDetalle] = useState<string | null>(null)
+  const cobraEnOficina = puedeCobrarEnOficina(rol)
+  const [clienteParaCobro, setClienteParaCobro] = useState<{ id: string; nombres: string; apellidos: string; dni?: string | null } | null>(null)
+  const [cargandoClienteCobro, setCargandoClienteCobro] = useState(false)
   const { socket } = useNotificaciones()
 
   /*
@@ -269,6 +276,21 @@ const ListadoPrestamosElegante = () => {
 
   // Refresca silenciosamente al volver al foco o reconectar socket
   usePageFocusRefresh(handleRefresh)
+
+  // El modal de pago en oficina necesita el cliente completo (nombres,
+  // apellidos, cédula): el listado solo trae el nombre compuesto.
+  const abrirPagoEnOficina = async (prestamo: PrestamoDelListado) => {
+    if (!cobraEnOficina || !prestamo.clienteId || cargandoClienteCobro) return
+    setCargandoClienteCobro(true)
+    try {
+      const cliente = await clientesService.obtenerPorId(prestamo.clienteId)
+      setClienteParaCobro({ id: cliente.id, nombres: cliente.nombres, apellidos: cliente.apellidos, dni: cliente.dni })
+    } catch (error) {
+      showNotification('error', mensajeDeError(error, 'No se pudo consultar el cliente.'), 'Error')
+    } finally {
+      setCargandoClienteCobro(false)
+    }
+  }
 
   const handleEliminarPrestamo = async () => {
     if (!prestamoAEliminar) return
@@ -856,6 +878,16 @@ const ListadoPrestamosElegante = () => {
                                   <Eye className="h-4 w-4" />
                                 </button>
                               </Tooltip>
+                              {cobraEnOficina && prestamo.clienteId ? (
+                                <Tooltip texto="Registrar pago en oficina">
+                                  <button aria-label="Registrar pago en oficina"
+                                    onClick={() => void abrirPagoEnOficina(prestamo)}
+                                    className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all"
+                                  >
+                                    <Banknote className="h-4 w-4" />
+                                  </button>
+                                </Tooltip>
+                              ) : null}
                               {can('CREDITOS_EDIT') ||
                               can('LOANS_EDIT') ||
                               canForPath(baseRoute) ? (
@@ -1064,6 +1096,13 @@ const ListadoPrestamosElegante = () => {
                       <MenuAcciones
                         etiqueta={`Acciones del crédito de ${prestamo.cliente || prestamo.clienteNombre || 'este cliente'}`}
                         acciones={[
+                          ...(cobraEnOficina && prestamo.clienteId
+                            ? [{
+                                etiqueta: 'Registrar pago en oficina',
+                                icono: <Banknote className="h-4 w-4" />,
+                                onClick: () => void abrirPagoEnOficina(prestamo),
+                              }]
+                            : []),
                           ...((can('CREDITOS_EDIT') || can('LOANS_EDIT') || canForPath(baseRoute))
                             ? [{
                                 etiqueta: 'Editar préstamo',
@@ -1147,6 +1186,15 @@ const ListadoPrestamosElegante = () => {
 
       {idPrestamoDetalle && (
         <DetallePrestamoModal id={idPrestamoDetalle} onClose={() => setIdPrestamoDetalle(null)} />
+      )}
+
+      {cobraEnOficina && clienteParaCobro && (
+        <PagoOficinaModal
+          key={clienteParaCobro.id}
+          cliente={clienteParaCobro}
+          onClose={() => setClienteParaCobro(null)}
+          onRegistrado={() => { setClienteParaCobro(null); handleRefresh() }}
+        />
       )}
 
       {/* Modal de Crear Crédito */}
