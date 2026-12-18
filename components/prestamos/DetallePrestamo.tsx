@@ -286,6 +286,17 @@ const pesosEditablesCuota = /^[\d.]*$/
  * de esta ventana rápida. Si el nuevo capital queda por debajo de lo
  * abonado, la diferencia la trata el flujo de excedente de la simulación.
  */
+/**
+ * La fecha del abono se corrige cuando la cuota ya tiene abonado registrado
+ * (`tieneAbono`) o cuando el borrador histórico le está asignando uno en la
+ * misma corrección: los valores se confirman primero y la fecha después, así
+ * que al llegar al endpoint el `montoPagado` ya quedó guardado.
+ */
+function permiteCorregirFechaAbono(editando: EdicionCuota, esHistorica: boolean): boolean {
+  return editando.tieneAbono ||
+    (esHistorica && parseCOPInputToNumber(editando.valores.pagado) > 0);
+}
+
 function correccionDeValores(
   editando: EdicionCuota,
   esHistorica: boolean,
@@ -802,7 +813,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
                 ['A financiar', datos.aFinanciar, 'text-slate-900'],
                 ['Interés total', prestamo.interesTotal, 'text-amber-700'],
                 ['Total de la obligación financiada', datos.obligacionFinanciada, 'text-slate-900'],
-                ['Abonado a la fecha', prestamo.totalPagado, 'text-emerald-700'],
+                ['Abonado a la fecha', Number(prestamo.totalPagado ?? 0) + Number(datos.inicial ?? 0), 'text-emerald-700'],
                 ['Saldo pendiente', prestamo.saldoPendiente, 'text-rose-600'],
               ] as const).map(([etiqueta, valor, color]) => (
                 <div key={etiqueta} className="flex min-w-0 flex-col justify-between h-28 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
@@ -1193,6 +1204,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
 }>) {
   if (!editandoCuota) return null;
   const { valido, cambio } = correccionDeValores(editandoCuota, esHistorica);
+  const fechaAbonoEditable = permiteCorregirFechaAbono(editandoCuota, esHistorica);
   const enRevision = Boolean(revisionCuota);
   const motivoListo = editandoCuota.motivo.trim().length >= 10;
   const puedeConfirmar = motivoListo && valido && (!enRevision || autorizoCuota);
@@ -1263,9 +1275,9 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
             <label className="block text-xs font-semibold text-slate-700">
               Fecha de pago / abono (opcional)
               <CampoFecha value={editandoCuota.fechaAbono}
-                disabled={!editandoCuota.tieneAbono}
+                disabled={!fechaAbonoEditable}
                 onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
-              {!editandoCuota.tieneAbono && (
+              {!fechaAbonoEditable && (
                 <span className="mt-1 block text-[11px] font-medium text-slate-500">
                   Esta cuota no tiene abono registrado; la fecha del pago real se corrige desde el historial de pagos.
                 </span>
@@ -1599,12 +1611,13 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
 
   /** Aplica los cambios de fecha pendientes por el endpoint documental. */
   async function guardarFechasCuota(e: EdicionCuota): Promise<boolean> {
+    const esHistorica = Boolean(prestamo.cargaHistoricaEn);
     const cambioVencimiento =
       e.fecha !== e.fechaOriginal ? e.fecha : undefined;
-    const cambioAbono =
-      e.tieneAbono && e.fechaAbono !== e.fechaAbonoOriginal
-        ? e.fechaAbono
-        : undefined;
+    const cambioAbono = permiteCorregirFechaAbono(e, esHistorica) &&
+      e.fechaAbono !== e.fechaAbonoOriginal
+      ? e.fechaAbono
+      : undefined;
     if (!cambioVencimiento && !cambioAbono) return true;
     await prestamosService.corregirFechaCuota(prestamo.id, e.id, {
       ...(cambioVencimiento ? { nuevaFechaVencimiento: cambioVencimiento } : {}),
@@ -1629,7 +1642,8 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
       return;
     }
     const cambioVencimiento = editandoCuota.fecha !== editandoCuota.fechaOriginal;
-    const cambioAbono = editandoCuota.tieneAbono && editandoCuota.fechaAbono !== editandoCuota.fechaAbonoOriginal;
+    const cambioAbono = permiteCorregirFechaAbono(editandoCuota, esHistorica) &&
+      editandoCuota.fechaAbono !== editandoCuota.fechaAbonoOriginal;
 
     // Paso 1 — si hay valores por corregir y todavía no se revisó la
     // simulación (o cambió el tratamiento del excedente), se simula primero.
