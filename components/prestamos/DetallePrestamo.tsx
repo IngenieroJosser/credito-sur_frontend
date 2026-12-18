@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useId, useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
 import { Calendar, User, FileText, TrendingUp, Package, Image as ImageIcon, ChevronRight, Clock, BarChart3, AlertTriangle, History, Pencil } from 'lucide-react';
 import { formatCurrency, cn, resolveMediaUrl, formatMilesCOP, formatCOPInputValue, parseCOPInputToNumber } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -151,6 +152,10 @@ export interface PrestamoDetalle {
     montoCapital?: number;
     montoInteres?: number;
     montoInteresMora?: number;
+    /** Desglose de lo pagado (real + supuesto de importados), por cuota. */
+    capitalPagado?: number;
+    interesPagado?: number;
+    interesMoraPagado?: number;
     estado: string; // Permitir cualquier string para manejar variaciones de enum
     fechaPago?: string;
     estadoVisita?: string | null;
@@ -184,6 +189,8 @@ interface EdicionCuota {
   valores: { capital: string; pagado: string };
   /** Lo registrado: para saber si el borrador cambió algo y qué enviar intacto. */
   registrado: { capital: number; interes: number; mora: number; pagado: number };
+  /** Reparto de lo ya abonado (capital/interés/mora), si el backend lo trajo. */
+  desglose?: { capital: number; interes: number; mora: number };
 }
 
 const getCuotaEstadoColor = (estado: string) => {
@@ -258,6 +265,14 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
       capital: formatMilesCOP(capital), pagado: formatMilesCOP(pagado),
     },
     registrado: { capital, interes, mora, pagado },
+    desglose: (Number(cuota.capitalPagado ?? 0) + Number(cuota.interesPagado ?? 0) +
+      Number(cuota.interesMoraPagado ?? 0)) > 0
+      ? {
+          capital: Number(cuota.capitalPagado ?? 0),
+          interes: Number(cuota.interesPagado ?? 0),
+          mora: Number(cuota.interesMoraPagado ?? 0),
+        }
+      : undefined,
   };
 }
 
@@ -415,6 +430,7 @@ function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
               tamano="normal"
               className="font-bold text-amber-700"
             />
+            <DesgloseAbonoCuota cuota={cuota} className="mt-0.5" />
           </div>
         ) : null}
       </div>
@@ -477,6 +493,25 @@ function ResumenVisitaCuota({ cuota }: Readonly<{ cuota: CuotaUI }>) {
   );
 }
 
+/**
+ * Reparto del abono de la cuota: capital / interés / mora. El backend lo
+ * calcula en créditos históricos (los abonos supuestos no tienen
+ * DetallePago, pero su orden interés → capital es el de la importación).
+ * Sin datos no se pinta nada.
+ */
+function DesgloseAbonoCuota({ cuota, className }: Readonly<{ cuota: CuotaUI; className?: string }>) {
+  const capital = Number(cuota.capitalPagado ?? 0);
+  const interes = Number(cuota.interesPagado ?? 0);
+  const mora = Number(cuota.interesMoraPagado ?? 0);
+  if (capital + interes + mora <= 0) return null;
+  return (
+    <span className={cn('block text-[10px] font-semibold text-slate-400 leading-tight', className)}>
+      Capital {formatCurrency(capital)} · Interés {formatCurrency(interes)}
+      {mora > 0 ? ` · Mora ${formatCurrency(mora)}` : ''}
+    </span>
+  );
+}
+
 function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, onEditar }: Readonly<{
   cuota: CuotaUI;
   esCuotaActual: boolean;
@@ -519,6 +554,7 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-amber-700">
         {abonoConocido != null ? formatCurrency(abonoConocido) : '—'}
+        <DesgloseAbonoCuota cuota={cuota} />
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-700">
         {pendienteCuota != null ? formatCurrency(pendienteCuota) : '—'}
@@ -945,24 +981,27 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
              </div>
           </div>
 
-          {/* h-28 fijo desbordaba: «Gestionar en Cuentas en Mora» parte en
-              dos líneas y el contenido ya no cabe en 112px. min-h deja que
-              la tarjeta crezca sin cambiar el alto en escritorio. */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between min-h-28 min-w-0">
-            <div className="flex items-start justify-between gap-2 min-w-0">
+          {/* Mismo patrón que las tarjetas vecinas (ícono + etiqueta + valor)
+              y h-28 fijo: antes llevaba un «—» suelto y dos líneas de texto
+              que la hacían más alta que el resto de la fila. */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between h-28">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-amber-50 flex items-center justify-center text-amber-600 shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
               <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest inline-flex items-center gap-1 min-w-0 leading-tight">
-                {/* El texto va en su propio span con min-w-0: como item flex
-                    su min-width:auto le impedía encogerse y «Interés por Mora»
-                    se salía de la tarjeta en vez de partirse en dos líneas. */}
                 <span className="min-w-0 break-words">Interés por Mora</span>
                 <AyudaContextual ayuda="interesPorMora" de="el interés por mora" tamano="pequeno" />
               </span>
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             </div>
-            <p className="text-2xl font-black text-rose-600 tracking-tight">—</p>
             <div className="min-w-0">
-              <span className="text-[10px] font-bold text-slate-500 block">Días en mora: {datos.diasMora}</span>
-              <span className="text-[10px] font-medium text-slate-400 break-words leading-snug">Gestionar en Cuentas en Mora</span>
+              <span className="text-base font-bold text-rose-600 block leading-none">
+                Días en mora: {datos.diasMora}
+              </span>
+              <Link href="/cuentas-mora"
+                className="text-[10px] font-medium text-slate-400 hover:text-accion hover:underline break-words leading-snug">
+                Gestionar en Cuentas en Mora
+              </Link>
             </div>
           </div>
         </div>
@@ -1262,6 +1301,26 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
               </div>
             ))}
           </div>
+          {editandoCuota.desglose && (
+            <p className="mt-2 text-[11px] font-medium text-slate-500">
+              De lo abonado:{' '}
+              <span className="font-semibold text-blue-700">
+                capital {formatCurrency(editandoCuota.desglose.capital)}
+              </span>
+              {' · '}
+              <span className="font-semibold text-violet-700">
+                interés {formatCurrency(editandoCuota.desglose.interes)}
+              </span>
+              {editandoCuota.desglose.mora > 0 && (
+                <>
+                  {' · '}
+                  <span className="font-semibold text-amber-700">
+                    mora {formatCurrency(editandoCuota.desglose.mora)}
+                  </span>
+                </>
+              )}
+            </p>
+          )}
           {cambio && !valido && (
             <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
               Los importes deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.
