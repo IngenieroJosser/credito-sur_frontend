@@ -577,7 +577,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
     : ''
   useEffect(() => {
     if (!credito || !admin || !tieneFechasProtegidas || !cuotaTramoFuturo || !propuestaTramoFuturo) return
-    setBorrador((prev) => prev && prev.primeraFutura === ''
+    setBorrador((prev) => prev?.primeraFutura === ''
       ? { ...prev, primeraFutura: propuestaTramoFuturo, primeraFuturaBase: propuestaTramoFuturo }
       : prev)
   }, [credito, admin, tieneFechasProtegidas, cuotaTramoFuturo?.id, propuestaTramoFuturo])

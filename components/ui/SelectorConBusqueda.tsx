@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import Portal, { MODAL_ENCIMA_Z_INDEX } from '@/components/ui/Portal'
 import { usePunteroGrueso } from '@/hooks/use-puntero-grueso'
@@ -29,6 +29,62 @@ type Props<T extends string = string> = {
 
 const MAXIMO_VISIBLES = 60
 const ALTO_MAXIMO_LISTA = 288
+
+function OpcionesLista<T extends string>({
+  idBase,
+  filtradas,
+  value,
+  activo,
+  listaRef,
+  elegir,
+  marcarActivo,
+}: Readonly<{
+  idBase: string
+  filtradas: readonly OpcionBusqueda<T>[]
+  value: T | ''
+  activo: number
+  listaRef: RefObject<HTMLUListElement | null>
+  elegir: (opcion: OpcionBusqueda<T>) => void
+  marcarActivo: (i: number) => void
+}>) {
+  return (
+    <ul
+      ref={listaRef}
+      id={idBase}
+      role="listbox"
+      aria-label="Opciones"
+      className="max-h-56 overflow-y-auto py-1"
+    >
+      {filtradas.length === 0 ? (
+        <li className="px-3 py-2 text-sm text-slate-500">Sin coincidencias</li>
+      ) : (
+        filtradas.map((opcion, i) => (
+          <li
+            key={opcion.value}
+            id={`${idBase}-${i}`}
+            role="option"
+            aria-selected={opcion.value === value}
+            // mousedown antes que el blur del input, o la lista se cierra
+            // antes de registrar la elección.
+            onMouseDown={(e) => { e.preventDefault(); elegir(opcion) }}
+            onMouseEnter={() => marcarActivo(i)}
+            className={cn(
+              'flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm',
+              i === activo ? 'bg-blue-50 text-blue-950' : 'text-slate-800',
+              opcion.value === value && 'font-semibold',
+            )}
+          >
+            <span className="min-w-0">
+              <span className="block truncate">{opcion.label}</span>
+              {opcion.detalle ? <span className="block truncate text-xs text-slate-500">{opcion.detalle}</span> : null}
+            </span>
+            {opcion.value === value ? <Check size={15} aria-hidden="true" className="shrink-0 text-primary" /> : null}
+          </li>
+        ))
+      )}
+    </ul>
+  )
+}
 
 /**
  * Selector con buscador: un campo de texto que filtra las opciones mientras
@@ -61,6 +117,7 @@ export function SelectorConBusqueda<T extends string = string>({
   const idCampo = id || `buscador-${idGenerado}`
   const idLista = `${idCampo}-lista`
   const idHoja = `${idCampo}-hoja`
+  const idVigente = punteroGrueso ? idHoja : idLista
 
   const elegida = useMemo(() => opciones.find((o) => o.value === value) ?? null, [opciones, value])
   const [texto, setTexto] = useState(elegida?.label ?? '')
@@ -75,6 +132,7 @@ export function SelectorConBusqueda<T extends string = string>({
   const envoltorioRef = useRef<HTMLDivElement>(null)
   const entradaRef = useRef<HTMLInputElement>(null)
   const hojaRef = useRef<HTMLInputElement>(null)
+  const hojaPanelRef = useRef<HTMLDivElement>(null)
   const listaRef = useRef<HTMLUListElement>(null)
 
   // Si el valor cambia desde fuera (otro campo del formulario, una
@@ -148,7 +206,7 @@ export function SelectorConBusqueda<T extends string = string>({
       const destino = evento.target as Node
       if (envoltorioRef.current?.contains(destino)) return
       if (listaRef.current?.contains(destino)) return
-      if (hojaRef.current?.closest('[role="dialog"]')?.contains(destino)) return
+      if (hojaPanelRef.current?.contains(destino)) return
       cerrar()
     }
     document.addEventListener('mousedown', alTocar)
@@ -189,41 +247,15 @@ export function SelectorConBusqueda<T extends string = string>({
   }
 
   const listaOpciones = (
-    <ul
-      ref={listaRef}
-      id={punteroGrueso ? idHoja : idLista}
-      role="listbox"
-      aria-label={etiqueta}
-      className="max-h-56 overflow-y-auto py-1"
-    >
-      {filtradas.length === 0 ? (
-        <li className="px-3 py-2 text-sm text-slate-500">Sin coincidencias</li>
-      ) : (
-        filtradas.map((opcion, i) => (
-          <li
-            key={opcion.value}
-            id={`${punteroGrueso ? idHoja : idLista}-${i}`}
-            role="option"
-            aria-selected={opcion.value === value}
-            // mousedown antes que el blur del input, o la lista se cierra
-            // antes de registrar la elección.
-            onMouseDown={(e) => { e.preventDefault(); elegir(opcion) }}
-            onMouseEnter={() => setActivo(i)}
-            className={cn(
-              'flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm',
-              i === activo ? 'bg-blue-50 text-blue-950' : 'text-slate-800',
-              opcion.value === value && 'font-semibold',
-            )}
-          >
-            <span className="min-w-0">
-              <span className="block truncate">{opcion.label}</span>
-              {opcion.detalle ? <span className="block truncate text-xs text-slate-500">{opcion.detalle}</span> : null}
-            </span>
-            {opcion.value === value ? <Check size={15} aria-hidden="true" className="shrink-0 text-primary" /> : null}
-          </li>
-        ))
-      )}
-    </ul>
+    <OpcionesLista
+      idBase={idVigente}
+      filtradas={filtradas}
+      value={value}
+      activo={activo}
+      listaRef={listaRef}
+      elegir={elegir}
+      marcarActivo={setActivo}
+    />
   )
 
   return (
@@ -239,8 +271,8 @@ export function SelectorConBusqueda<T extends string = string>({
           autoComplete="off"
           aria-label={etiqueta}
           aria-expanded={abierto}
-          aria-controls={abierto ? (punteroGrueso ? idHoja : idLista) : undefined}
-          aria-activedescendant={abierto && activo >= 0 ? `${punteroGrueso ? idHoja : idLista}-${activo}` : undefined}
+          aria-controls={abierto ? idVigente : undefined}
+          aria-activedescendant={abierto && activo >= 0 ? `${idVigente}-${activo}` : undefined}
           aria-autocomplete="list"
           disabled={disabled}
           placeholder={placeholder}
@@ -266,8 +298,7 @@ export function SelectorConBusqueda<T extends string = string>({
               onClick={cerrar}
             >
               <div
-                role="dialog"
-                aria-label={etiqueta}
+                ref={hojaPanelRef}
                 className="flex max-h-[75dvh] w-full flex-col rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl animate-in slide-in-from-bottom-4 duration-200"
                 onClick={(e) => e.stopPropagation()}
               >
