@@ -212,7 +212,7 @@ const LoginPage = () => {
     // usuario. Mejor decirlo aquí que dejarlo entrar para botarlo después.
     const sesionGuardada = getCachedSession();
     if (sesionGuardada && isTokenExpired(sesionGuardada.token)) {
-      setError('Tu sesión guardada expiró. Conéctate a internet para iniciar sesión.');
+      setError('Tu sesión guardada expiró y no se puede renovar sin conexión. Conéctate a internet para iniciar sesión.');
       showToast('Sesión expirada', 'Conéctate a internet para entrar', 'error');
       return;
     }
@@ -253,20 +253,24 @@ const LoginPage = () => {
 
       logger.log('Iniciando proceso de login directo al backend...');
       
-      // 1. Enviamos petición directa a Render (el browser espera tranquilamente 60s).
-      // En datos móviles la primera conexión suele caer a mitad: un reintento
-      // automático antes de rendirse evita entrar al modo offline por una
-      // intermitencia que se habría resuelto sola un segundo después.
-      // Solo se reintenta cuando el servidor NO respondió (red/timeout): un
-      // error HTTP como 401 o 429 se muestra tal cual, sin repetirlo.
+      // 1. Enviamos petición directa a Render (el browser espera tranquilamente 65s).
+      // En datos móviles la conexión cae a mitad con frecuencia y una sola
+      // reconexión no alcanza: se reintenta hasta 3 veces con espera creciente
+      // antes de rendirse y caer al modo offline. Solo se reintenta cuando el
+      // servidor NO respondió (red/timeout): un error HTTP como 401 o 429 se
+      // muestra tal cual, sin repetirlo.
+      const ESPERAS_REINTENTO = [1500, 4000];
       let res;
-      try {
-        res = await apiClient.post('/auth/login', payload, { timeout: 65000 });
-      } catch (errorLogin) {
-        const statusLogin = estadoDeError(errorLogin);
-        if (statusLogin !== undefined && statusLogin > 0) throw errorLogin;
-        await new Promise((r) => setTimeout(r, 1500));
-        res = await apiClient.post('/auth/login', payload, { timeout: 65000 });
+      for (let intento = 0; ; intento++) {
+        try {
+          res = await apiClient.post('/auth/login', payload, { timeout: 65000 });
+          break;
+        } catch (errorLogin) {
+          const statusLogin = estadoDeError(errorLogin);
+          if (statusLogin !== undefined && statusLogin > 0) throw errorLogin;
+          if (intento >= ESPERAS_REINTENTO.length) throw errorLogin;
+          await new Promise((r) => setTimeout(r, ESPERAS_REINTENTO[intento]));
+        }
       }
       const result = res.data;
 
@@ -371,8 +375,11 @@ const LoginPage = () => {
           // puede renovarse sin internet y el servidor lo rechazaría.
           const sesionGuardada = getCachedSession();
           if (sesionGuardada && isTokenExpired(sesionGuardada.token)) {
-            setError('Tu sesión guardada expiró. Conéctate a internet para iniciar sesión.');
-            showToast('Sesión expirada', 'Conéctate a internet para entrar', 'error');
+            // El login falló por red y la sesión guardada ya no sirve: el
+            // problema no es «no tener internet» (los datos móviles lo son),
+            // es que el servidor no respondió. Se dice eso, no otra cosa.
+            setError('No pudimos conectar con el servidor y tu sesión guardada expiró. Inténtalo de nuevo en un momento.');
+            showToast('No se pudo conectar', 'El servidor no respondió; reintenta', 'error');
             setIsLoading(false);
             return;
           }
