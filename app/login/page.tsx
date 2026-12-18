@@ -25,7 +25,7 @@ import { Eye, EyeOff, Lock, User, ChevronRight, WifiOff } from 'lucide-react';
 import { LoginData } from '@/lib/types/autenticacion-type';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
-import { restoreOfflineSession, hasValidOfflineSession, getOfflineSessionDaysRemaining, isTokenExpired, cacheSession, guardarHashCredencial, verificarCredencialOffline, hayCredencialOffline } from '@/lib/auth/offlineAuth';
+import { restoreOfflineSession, hasValidOfflineSession, getOfflineSessionDaysRemaining, isTokenExpired, cacheSession, guardarHashCredencial, verificarCredencialOffline, hayCredencialOffline, getCachedSession } from '@/lib/auth/offlineAuth';
 import { esErrorDeRed } from '@/lib/offline/conRespaldoOffline';
 import { apiClient } from '@/lib/api/apiClient';
 import { formatRoleLabel } from '@/lib/display-labels';
@@ -206,6 +206,16 @@ const LoginPage = () => {
         return;
       }
     }
+    // La sesión offline puede tener 30 días de validez pero el token JWT
+    // solo dura 8 h: restaurar una expirada entraba al modo sin conexión y
+    // el primer contacto real con el servidor devolvía 401 y sacaba al
+    // usuario. Mejor decirlo aquí que dejarlo entrar para botarlo después.
+    const sesionGuardada = getCachedSession();
+    if (sesionGuardada && isTokenExpired(sesionGuardada.token)) {
+      setError('Tu sesión guardada expiró. Conéctate a internet para iniciar sesión.');
+      showToast('Sesión expirada', 'Conéctate a internet para entrar', 'error');
+      return;
+    }
     const restored = restoreOfflineSession();
     if (!restored) {
       showToast('Error al restaurar sesión offline', '', 'error');
@@ -243,8 +253,21 @@ const LoginPage = () => {
 
       logger.log('Iniciando proceso de login directo al backend...');
       
-      // 1. Enviamos petición directa a Render (el browser espera tranquilamente 60s)
-      const res = await apiClient.post('/auth/login', payload, { timeout: 65000 });
+      // 1. Enviamos petición directa a Render (el browser espera tranquilamente 60s).
+      // En datos móviles la primera conexión suele caer a mitad: un reintento
+      // automático antes de rendirse evita entrar al modo offline por una
+      // intermitencia que se habría resuelto sola un segundo después.
+      // Solo se reintenta cuando el servidor NO respondió (red/timeout): un
+      // error HTTP como 401 o 429 se muestra tal cual, sin repetirlo.
+      let res;
+      try {
+        res = await apiClient.post('/auth/login', payload, { timeout: 65000 });
+      } catch (errorLogin) {
+        const statusLogin = estadoDeError(errorLogin);
+        if (statusLogin !== undefined && statusLogin > 0) throw errorLogin;
+        await new Promise((r) => setTimeout(r, 1500));
+        res = await apiClient.post('/auth/login', payload, { timeout: 65000 });
+      }
       const result = res.data;
 
       if (!result || !result.access_token) {
@@ -344,6 +367,15 @@ const LoginPage = () => {
         }
 
         if (permitido) {
+          // Misma guarda que handleOfflineAccess: un token JWT vencido no
+          // puede renovarse sin internet y el servidor lo rechazaría.
+          const sesionGuardada = getCachedSession();
+          if (sesionGuardada && isTokenExpired(sesionGuardada.token)) {
+            setError('Tu sesión guardada expiró. Conéctate a internet para iniciar sesión.');
+            showToast('Sesión expirada', 'Conéctate a internet para entrar', 'error');
+            setIsLoading(false);
+            return;
+          }
           const restored = restoreOfflineSession();
           if (restored) {
             const user = restored.user;

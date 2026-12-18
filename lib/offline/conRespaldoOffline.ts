@@ -9,6 +9,7 @@
  * ya no procede, la operación cae al pipeline de conflictos.
  */
 import { logger } from '@/lib/logger';
+import { estadoDeError } from '@/lib/mensaje-de-error';
 import { syncService } from './syncService';
 
 /**
@@ -29,6 +30,15 @@ import { syncService } from './syncService';
  * es el que atrapa los errores de axios: ese lo atrapa `statusCode === 0`.
  */
 export function esErrorDeRed(error: unknown): boolean {
+  // Si el servidor respondió con un estado HTTP, el error es de negocio
+  // (credenciales, permisos, validación), no de red. Esta comprobación va
+  // ANTES que `navigator.onLine`: en datos móviles ese flag parpadea a
+  // `false` aunque la petición sí haya llegado y contestado, y sin este
+  // orden un 401 o un 500 se clasificaban como «sin conexión» y el login
+  // caía al modo offline con una sesión que el servidor iba a rechazar.
+  const status = estadoDeError(error);
+  if (status !== undefined && status > 0) return false;
+
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
 
   if (!error || typeof error !== 'object') return false;

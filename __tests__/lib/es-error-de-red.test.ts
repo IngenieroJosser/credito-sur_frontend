@@ -37,10 +37,25 @@ describe('esErrorDeRed', () => {
     })
   })
 
-  it('el navegador sin conexión basta, venga lo que venga', () => {
+  it('el navegador sin conexión basta cuando el error no trae estado HTTP', () => {
     conNavigatorOnline(false, () => {
-      expect(esErrorDeRed({ statusCode: 403 })).toBe(true)
       expect(esErrorDeRed(null)).toBe(true)
+      expect(esErrorDeRed({ code: 'ERR_NETWORK' })).toBe(true)
+      expect(esErrorDeRed({ statusCode: 0 })).toBe(true)
+    })
+  })
+
+  it('un error con respuesta HTTP del servidor NO es de red ni offline', () => {
+    // En datos móviles `navigator.onLine` parpadea a `false` aunque la
+    // petición sí llegó y el servidor contestó. Si ese 401/403/500 se
+    // clasificara como «sin conexión», el login caía al modo offline y la
+    // sesión restaurada la rechazaba el servidor al primer contacto real.
+    conNavigatorOnline(false, () => {
+      for (const statusCode of [400, 401, 403, 404, 409, 422, 500]) {
+        expect(esErrorDeRed({ statusCode })).toBe(false)
+      }
+      // Axios sin normalizar: el status viaja en `response.status`.
+      expect(esErrorDeRed({ response: { status: 401 } })).toBe(false)
     })
   })
 

@@ -403,6 +403,12 @@ function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
             tamano="normal"
             className="font-bold text-slate-900"
           />
+          {(cuota.montoCapital != null || cuota.montoInteres != null) && (
+            <p className="text-[10px] font-semibold text-slate-400">
+              cap. {cuota.montoCapital != null ? formatCurrency(cuota.montoCapital) : '—'}
+              {' · '}int. {cuota.montoInteres != null ? formatCurrency(cuota.montoInteres) : '—'}
+            </p>
+          )}
         </div>
         <div>
           <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
@@ -436,18 +442,6 @@ function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 pt-2 text-[11px] font-semibold">
-        <span className="text-blue-700">
-          Capital{' '}
-          {cuota.montoCapital != null
-            ? formatCurrency(cuota.montoCapital)
-            : '—'}
-        </span>
-        <span className="text-violet-700">
-          Interés{' '}
-          {cuota.montoInteres != null
-            ? formatCurrency(cuota.montoInteres)
-            : '—'}
-        </span>
         <span className="text-slate-500">
           Saldo {formatCurrency(cuota.saldoRestante)}
         </span>
@@ -551,6 +545,12 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-900">
         {formatCurrency(montoCuota)}
+        {(cuota.montoCapital != null || cuota.montoInteres != null) && (
+          <span className="block text-[10px] font-semibold text-slate-400">
+            cap. {cuota.montoCapital != null ? formatCurrency(cuota.montoCapital) : '—'}
+            {' · '}int. {cuota.montoInteres != null ? formatCurrency(cuota.montoInteres) : '—'}
+          </span>
+        )}
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-amber-700">
         {abonoConocido != null ? formatCurrency(abonoConocido) : '—'}
@@ -558,12 +558,6 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-700">
         {pendienteCuota != null ? formatCurrency(pendienteCuota) : '—'}
-      </td>
-      <td className="px-3 py-2 whitespace-nowrap text-xs text-blue-700 font-medium">
-        {cuota.montoCapital != null ? formatCurrency(cuota.montoCapital) : '-'}
-      </td>
-      <td className="px-3 py-2 whitespace-nowrap text-xs text-violet-700 font-medium">
-        {cuota.montoInteres != null ? formatCurrency(cuota.montoInteres) : '-'}
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-600">
         {formatCurrency(cuota.saldoRestante)}
@@ -1207,6 +1201,23 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   const excedente = revisionCuota?.simulacion.excedente
   const ayudaExcedente = tratamientosExcedenteCuota.find((t) => t.value === tratamientoExcedente)?.ayuda
 
+  // Cifras en vivo para que se vea la relación obligación ↔ abonado mientras
+  // se corrige: el interés y la mora viajan intactos, así que el total y el
+  // pendiente se recalculan solos con lo que haya en los campos.
+  const capitalBorrador = parseCOPInputToNumber(editandoCuota.valores.capital)
+  const pagadoBorrador = parseCOPInputToNumber(editandoCuota.valores.pagado)
+  const capitalVivo = Number.isSafeInteger(capitalBorrador) && capitalBorrador >= 0
+    ? capitalBorrador : editandoCuota.registrado.capital
+  const pagadoVivo = Number.isSafeInteger(pagadoBorrador) && pagadoBorrador >= 0
+    ? pagadoBorrador : editandoCuota.registrado.pagado
+  const abonadoVivo = esHistorica ? pagadoVivo : editandoCuota.registrado.pagado
+  const obligacionViva = capitalVivo + editandoCuota.registrado.interes + editandoCuota.registrado.mora
+  const pendienteVivo = Math.max(0, obligacionViva - abonadoVivo)
+  const excedenteVivo = Math.max(0, abonadoVivo - obligacionViva)
+  // El selector solo aparece cuando la corrección realmente genera excedente:
+  // estimado en vivo y confirmado por la simulación si ya corrió.
+  const hayExcedente = excedenteVivo > 0 || (excedente?.total ?? 0) > 0
+
   // Cada cambio en los valores invalida la simulación ya revisada: la
   // corrección que viajó en la huella ya no describe lo que se quiere guardar.
   const actualizarValores = (campo: keyof EdicionCuota['valores']) =>
@@ -1217,11 +1228,6 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
       })
       if (enRevision) onVolverRevision()
     }
-
-  const camposValores: ReadonlyArray<readonly [keyof EdicionCuota['valores'], string]> = [
-    ['capital', 'Capital'],
-    ...(esHistorica ? [['pagado', 'Abonado real'] as const] : []),
-  ]
 
   return (
     <Modal isOpen onClose={() => onEditandoCuotaChange(null)}
@@ -1248,9 +1254,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
         </>
       }>
       <p className="text-xs text-slate-600">
-        La corrección aplica aunque la cuota tenga pagos, prórrogas o cargos: conserva su
-        estado y sus movimientos. Las fechas se guardan directo; los valores de la cuota
-        se revisan primero con una simulación antes de confirmarse. El cambio queda auditado.
+        Corrija las fechas y la obligación de la cuota; el cambio queda auditado.
       </p>
       <div className="mt-4 space-y-5">
         <section aria-label="Fechas de la cuota">
@@ -1278,55 +1282,129 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
         <section aria-label="Valor de la cuota">
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-500">Valor de la cuota</h4>
           <p className="mt-1 text-[11px] font-medium text-slate-500">
-            Corrija el capital cuando el valor pactado estaba mal registrado —por
-            ejemplo, cuando el cliente dio un abono y no la cuota completa—. El
-            interés pactado y la mora se conservan; si el error está en ellos,
-            corríjalo desde «Editar crédito → Corregir la obligación de una cuota».
-            No hace falta marcar si el abonado fue pago o abono: el sistema lo
-            deduce del capital corregido (si el abonado lo cubre queda pagada;
-            si no, queda parcial con el resto pendiente).
-            {esHistorica && ' En cartera importada también puede corregir el abonado: la carga asumió la cuota completa y aquí se ajusta al abono real.'}
+            Corrija el capital de la obligación y, en cartera importada, el abonado real.
+            <AyudaContextual ayuda="correccionDeCuota" de="cómo corregir la cuota" tamano="pequeno" />
           </p>
-          <div className={cn('mt-2 grid gap-2', esHistorica ? 'grid-cols-2' : 'grid-cols-1 sm:max-w-xs')}>
-            {camposValores.map(([campo, etiqueta]) => (
-              <div key={campo} className="min-w-0">
-                <label htmlFor={`correccion-cuota-${editandoCuota.id}-${campo}`}
-                  className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">{etiqueta}</label>
-                <input id={`correccion-cuota-${editandoCuota.id}-${campo}`}
-                  className={cn('mt-0.5 min-h-11 w-full rounded-lg border px-3 py-2 text-sm tabular-nums',
-                    cambio ? 'border-blue-400 bg-blue-50' : 'border-slate-300 bg-white')}
-                  inputMode="numeric" disabled={guardando}
-                  value={editandoCuota.valores[campo]}
-                  onChange={actualizarValores(campo)} />
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+              <legend className="px-1 text-[11px] font-black uppercase tracking-wider text-slate-500">
+                Obligación de la cuota
+              </legend>
+              <div className="space-y-2">
+                <div>
+                  <label htmlFor={`correccion-cuota-${editandoCuota.id}-capital`}
+                    className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
+                    Capital
+                  </label>
+                  <input id={`correccion-cuota-${editandoCuota.id}-capital`}
+                    className={cn('mt-0.5 min-h-11 w-full rounded-lg border px-3 py-2 text-sm tabular-nums',
+                      cambio ? 'border-blue-400 bg-blue-50' : 'border-slate-300 bg-white')}
+                    inputMode="numeric" disabled={guardando}
+                    value={editandoCuota.valores.capital}
+                    onChange={actualizarValores('capital')} />
+                </div>
+                <dl className="space-y-1 text-xs">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-500">Interés pactado</dt>
+                    <dd className="tabular-nums font-semibold text-slate-600">
+                      {formatCurrency(editandoCuota.registrado.interes)}
+                    </dd>
+                  </div>
+                  {editandoCuota.registrado.mora > 0 && (
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-slate-500">Mora registrada</dt>
+                      <dd className="tabular-nums font-semibold text-slate-600">
+                        {formatCurrency(editandoCuota.registrado.mora)}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 pt-1.5">
+                    <dt className="font-bold text-slate-700">Total obligación</dt>
+                    <dd className={cn('tabular-nums font-black',
+                      obligacionViva !== editandoCuota.registrado.capital + editandoCuota.registrado.interes + editandoCuota.registrado.mora
+                        ? 'text-blue-700' : 'text-slate-800')}>
+                      {formatCurrency(obligacionViva)}
+                    </dd>
+                  </div>
+                </dl>
               </div>
-            ))}
+            </fieldset>
+
+            <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+              <legend className="px-1 text-[11px] font-black uppercase tracking-wider text-slate-500">
+                Abonado
+              </legend>
+              <div className="space-y-2">
+                {esHistorica ? (
+                  <div>
+                    <label htmlFor={`correccion-cuota-${editandoCuota.id}-pagado`}
+                      className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
+                      Abonado real
+                    </label>
+                    <input id={`correccion-cuota-${editandoCuota.id}-pagado`}
+                      className={cn('mt-0.5 min-h-11 w-full rounded-lg border px-3 py-2 text-sm tabular-nums',
+                        cambio ? 'border-blue-400 bg-blue-50' : 'border-slate-300 bg-white')}
+                      inputMode="numeric" disabled={guardando}
+                      value={editandoCuota.valores.pagado}
+                      onChange={actualizarValores('pagado')} />
+                    <p className="mt-1 text-[11px] font-medium text-slate-500">
+                      Cuánto entregó realmente el cliente; la carga lo había asumido.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-600">
+                    Abonado registrado:{' '}
+                    <strong className="tabular-nums text-slate-800">
+                      {formatCurrency(editandoCuota.registrado.pagado)}
+                    </strong>
+                    <span className="mt-0.5 block text-[11px] font-medium text-slate-500">
+                      Los pagos reales se corrigen desde el historial de pagos, no aquí.
+                    </span>
+                  </p>
+                )}
+                {editandoCuota.desglose && (
+                  <p className="text-[11px] font-medium text-slate-500">
+                    De lo abonado:{' '}
+                    <span className="font-semibold text-blue-700">
+                      capital {formatCurrency(editandoCuota.desglose.capital)}
+                    </span>
+                    {' · '}
+                    <span className="font-semibold text-violet-700">
+                      interés {formatCurrency(editandoCuota.desglose.interes)}
+                    </span>
+                    {editandoCuota.desglose.mora > 0 && (
+                      <>
+                        {' · '}
+                        <span className="font-semibold text-amber-700">
+                          mora {formatCurrency(editandoCuota.desglose.mora)}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                )}
+                <dl className="space-y-1 border-t border-slate-200 pt-2 text-xs">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-500">Pendiente por cobrar</dt>
+                    <dd className="tabular-nums font-bold text-slate-800">
+                      {formatCurrency(pendienteVivo)}
+                    </dd>
+                  </div>
+                  {excedenteVivo > 0 && (
+                    <p role="alert" className="text-[11px] font-semibold text-amber-700">
+                      El abonado supera la obligación por {formatCurrency(excedenteVivo)}:
+                      se genera un excedente a favor del cliente.
+                    </p>
+                  )}
+                </dl>
+              </div>
+            </fieldset>
           </div>
-          {editandoCuota.desglose && (
-            <p className="mt-2 text-[11px] font-medium text-slate-500">
-              De lo abonado:{' '}
-              <span className="font-semibold text-blue-700">
-                capital {formatCurrency(editandoCuota.desglose.capital)}
-              </span>
-              {' · '}
-              <span className="font-semibold text-violet-700">
-                interés {formatCurrency(editandoCuota.desglose.interes)}
-              </span>
-              {editandoCuota.desglose.mora > 0 && (
-                <>
-                  {' · '}
-                  <span className="font-semibold text-amber-700">
-                    mora {formatCurrency(editandoCuota.desglose.mora)}
-                  </span>
-                </>
-              )}
-            </p>
-          )}
           {cambio && !valido && (
             <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
               Los importes deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.
             </p>
           )}
-          {cambio && valido && (
+          {cambio && valido && hayExcedente && (
             <div className="mt-3">
               <label htmlFor="correccion-cuota-tratamiento" className="block text-xs font-semibold text-slate-700">
                 Tratamiento del excedente (si la corrección deja dinero a favor del cliente)
@@ -2002,8 +2080,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Cuota</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Abono</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Pendiente</th>
-                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Capital</th>
-                  <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Interés</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Saldo Capital</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Estado</th>
                   <th scope="col" className="px-3 py-3 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Gestión ruta</th>
