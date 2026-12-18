@@ -96,6 +96,12 @@ export const TEXTOS_DE_AYUDA = {
   pagosRealesConservados:
     'Pagos registrados en el sistema que la corrección mantiene intactos; ' +
     'solo se rehace lo que la importación había supuesto.',
+  correccionDeCuota:
+    'Corrige el capital de la obligación y, solo en cartera importada, el ' +
+    'abonado real que la importación asumió. En créditos del sistema cada ' +
+    'pago tiene su registro y se corrige desde el historial. El interés y ' +
+    'la mora se conservan; si el abonado supera la obligación, la ' +
+    'diferencia queda como excedente a favor del cliente.',
   frecuenciaDePago:
     'Cada cuánto toca cobrar: diario, semanal, quincenal o mensual. De aquí ' +
     'salen las fechas del plan de pagos.',
