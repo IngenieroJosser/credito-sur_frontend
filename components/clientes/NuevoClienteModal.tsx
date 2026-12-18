@@ -117,6 +117,10 @@ export default function NuevoClienteModal({
   // Motivo de la restricción: solo se exige al AGREGAR a la lista negra;
   // quitarla no lo necesita. El backend lo guarda en `razonListaNegra`.
   const [razonListaNegra, setRazonListaNegra] = useState('')
+  // Cliente activo que ya tiene esta cédula: el servidor lo rechaza con 409,
+  // pero avisar aquí evita el viaje y el conflicto de sincronización.
+  const [dniDuplicado, setDniDuplicado] = useState<Cliente | null>(null)
+  const [verificandoDocumento, setVerificandoDocumento] = useState(false)
 
   /**
    * Lo escrito sobrevive a una recarga.
@@ -249,8 +253,49 @@ export default function NuevoClienteModal({
     }
   }, [esEdicion, cliente?.id]) // Usar ID como dependencia para mayor estabilidad
 
+  /*
+   * La cédula se valida contra la lista antes de crear: el backend ya
+   * responde 409, pero el cobrador offline se enteraba por el conflicto de
+   * sincronización, que parece un fallo del sistema y no un duplicado.
+   * Sin conexión la consulta falla y se deja pasar: la cola offline y el
+   * 409 del servidor siguen siendo la red de seguridad.
+   */
+  const buscarDuplicadoPorDocumento = async (dni: string): Promise<Cliente | null> => {
+    if (esEdicion || !/^\d{6,10}$/.test(dni)) return null
+    try {
+      const encontrados = await clientesService.buscarClientes(dni, { limit: 10 })
+      return encontrados.find((c) => c.dni === dni && !c.eliminadoEn) ?? null
+    } catch {
+      return null
+    }
+  }
+
+  const verificarDocumento = async () => {
+    const dni = formulario.dni.trim()
+    setVerificandoDocumento(true)
+    try {
+      setDniDuplicado(await buscarDuplicadoPorDocumento(dni))
+    } finally {
+      setVerificandoDocumento(false)
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+
+    // Última verificación antes de enviar: el blur puede no haberse disparado.
+    if (!esEdicion) {
+      const duplicado = dniDuplicado ?? (await buscarDuplicadoPorDocumento(formulario.dni.trim()))
+      if (duplicado) {
+        showNotification(
+          'warning',
+          `Ya existe un cliente con el documento ${duplicado.dni}: ${duplicado.nombres} ${duplicado.apellidos} (${duplicado.codigo}).`,
+          'Cliente duplicado',
+        )
+        setDniDuplicado(duplicado)
+        return
+      }
+    }
 
     // La lista negra no viaja en la edición del cliente (el backend la
     // descarta en PUT): se aplica por su propio endpoint, que exige motivo
@@ -553,11 +598,21 @@ export default function NuevoClienteModal({
                       onChange={(e) => {
                         const val = e.target.value.replace(/\D/g, '')
                         setFormulario((prev) => ({ ...prev, dni: val }))
+                        if (dniDuplicado) setDniDuplicado(null)
                       }}
+                      onBlur={verificarDocumento}
                       className={CLASE_CAMPO}
                       placeholder="Solo números"
                       required
                     />
+                    {dniDuplicado && (
+                      <p className="mt-1.5 text-xs font-semibold text-rose-600">
+                        Ya existe {dniDuplicado.nombres} {dniDuplicado.apellidos} con este documento ({dniDuplicado.codigo}).
+                      </p>
+                    )}
+                    {!dniDuplicado && verificandoDocumento && (
+                      <p className="mt-1.5 text-xs text-slate-400">Verificando documento…</p>
+                    )}
                   </div>
                   <div>
                     <FieldLabel htmlFor="nuevoclientemodal-telefono" required>Teléfono</FieldLabel>
@@ -919,7 +974,7 @@ export default function NuevoClienteModal({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || Boolean(dniDuplicado)}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accion py-3 font-bold text-white shadow-lg shadow-accion/25 transition-all hover:bg-accion-fuerte active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accion focus-visible:ring-offset-2 disabled:opacity-50"
               >
                 {isSubmitting ? (
