@@ -186,7 +186,13 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   // Valor con el que nacería la cuota nueva si no se escribe otro: el de la
   // última cuota del plan (en artículos todas valen lo mismo).
   const valorCuotaNuevaPorDefecto = Math.trunc(Number(credito?.valorCuota) || 0)
-  const valorAdicional = cuotaAdicional ? parseCOPInputToNumber(valorCuotaAdicional) : undefined
+  // Vacío = undefined (el servidor usa el valor de la última cuota). Ojo:
+  // parseCOPInputToNumber('') devuelve 0, no undefined, así que el vacío se
+  // detecta sobre el texto crudo antes de parsear.
+  const valorAdicional =
+    cuotaAdicional && valorCuotaAdicional.trim() !== ''
+      ? parseCOPInputToNumber(valorCuotaAdicional)
+      : undefined
   const valorAdicionalValido =
     !cuotaAdicional ||
     valorAdicional === undefined ||
@@ -608,10 +614,11 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             </p>
           </div>
 
-          {/* Cuota adicional: la tarjeta física llevaba una cuota más de las
-              que el plan registra. El pago crea la cuota siguiente y el
-              dinero cae desde ella, sin tocar el saldo de las anteriores. */}
-          {credito?.tipoPrestamo === 'ARTICULO' && (
+          {/* Cuota adicional: el plan registraba una cuota menos de las que
+              el cliente debe (efectivo o artículo). El pago crea la cuota
+              siguiente y el dinero cae desde ella, sin tocar el saldo de
+              las anteriores. */}
+          {(
             <div className="rounded-xl border border-slate-200 px-4 py-3">
               <label className="flex cursor-pointer items-start gap-2.5">
                 <input
@@ -626,7 +633,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
                     El pago es por una cuota nueva
                   </span>
                   <span className="mt-0.5 block text-xs font-medium text-slate-500">
-                    La tarjeta física tiene una cuota más de las que muestra el plan.
+                    El plan tiene una cuota menos de las que el cliente debe.
                     {valorCuotaNuevaPorDefecto > 0 &&
                       ` Se creará la siguiente cuota por ${formatCurrency(valorCuotaNuevaPorDefecto)}`}
                     {' '}y este pago se aplicará desde ella, sin tocar el saldo de las anteriores.
