@@ -86,6 +86,8 @@ export interface Cuota {
   cobradorVisita?: string | null
   /** Quien registro la gestion; puede ser oficina/supervisor, no el cobrador. */
   registradoPorVisita?: string | null
+  /** `GET /loans/:id/cuotas` lo incluye: DetallePago real detrás de la cuota. */
+  _count?: { detallesPago: number }
   creadoEn: string
   actualizadoEn: string
 }

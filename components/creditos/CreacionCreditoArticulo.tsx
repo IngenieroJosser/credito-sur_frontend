@@ -642,10 +642,10 @@ export default function CreacionCreditoArticulo({
                       <div className="flex flex-col gap-4 mb-4">
                         <div className="buscador-3d">
                           <Search className="icon w-4 h-4" />
-                          <input 
+                          <input
                             type="text"
                             placeholder="Buscar artículos..."
-                            defaultValue={busquedaProducto}
+                            value={busquedaProducto}
                             onChange={(e) => setBusquedaProducto(e.target.value)}
                             className="buscador-3d-input"
                           />

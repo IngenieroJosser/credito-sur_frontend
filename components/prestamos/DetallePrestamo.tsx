@@ -169,6 +169,9 @@ export interface PrestamoDetalle {
     cobradorVisita?: string | null;
     /** Quien registro la gestion de ruta; puede ser oficina/supervisor. */
     registradoPorVisita?: string | null;
+    /** La cuota tiene DetallePago real detrás: su fecha de pago se corrige
+     *  desde el historial de pagos, no desde «Corregir cuota». */
+    tienePagoReal?: boolean;
   }[];
 }
 
@@ -184,6 +187,7 @@ interface EdicionCuota {
   id: string; numero: number;
   fecha: string; fechaOriginal: string;
   fechaAbono: string; fechaAbonoOriginal: string; tieneAbono: boolean;
+  tienePagoReal: boolean;
   motivo: string;
   /** Borrador de la corrección de la obligación, en pesos con miles. */
   valores: { capital: string; pagado: string };
@@ -241,12 +245,17 @@ function datosCuota(cuota: CuotaUI) {
 }
 
 function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCuota {
-  const claveVenc = normalizeDateKey(cuota.fecha);
-  // En cartera histórica el abono vive en la cuota (no hay Pago real detrás),
-  // así que su fecha se corrige aquí; en créditos normales la fecha del pago
-  // se corrige desde el historial de pagos. La mayoría de los abonos
-  // importados no conservan fechaPago: con `montoPagado` > 0 el campo también
-  // se habilita para ASIGNARLA por primera vez (el backend lo admite).
+  // La tabla muestra la fecha efectiva (prórroga si la hay); el diálogo
+  // debe editar esa misma fecha o el guardado parecería no hacer nada:
+  // el backend escribe sobre `fechaVencimientoProrroga` cuando existe.
+  const claveVenc = normalizeDateKey(cuota.fechaVencimientoProrroga || cuota.fecha);
+  // En cartera histórica el abono vive en la cuota: el importado no tiene
+  // Pago detrás (no sale en el historial) y hasta uno real posterior no
+  // quita que la fecha del abono se corrige aquí — el backend lo admite.
+  // En créditos normales la fecha del pago se corrige desde el historial.
+  // La mayoría de los abonos importados no conservan fechaPago: con
+  // `montoPagado` > 0 el campo también se habilita para ASIGNARLA por
+  // primera vez.
   const tieneAbono = Boolean(cargaHistoricaEn &&
     (cuota.fechaPago || Number(cuota.montoPagado ?? 0) > 0));
   const claveAbono = tieneAbono && cuota.fechaPago
@@ -260,7 +269,7 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
     id: cuota.id as string, numero: cuota.numero,
     fecha: claveVenc, fechaOriginal: claveVenc,
     fechaAbono: claveAbono, fechaAbonoOriginal: claveAbono,
-    tieneAbono, motivo: '',
+    tieneAbono, tienePagoReal: Boolean(cuota.tienePagoReal), motivo: '',
     valores: {
       capital: formatMilesCOP(capital), pagado: formatMilesCOP(pagado),
     },
@@ -293,6 +302,8 @@ const pesosEditablesCuota = /^[\d.]*$/
  * que al llegar al endpoint el `montoPagado` ya quedó guardado.
  */
 function permiteCorregirFechaAbono(editando: EdicionCuota, esHistorica: boolean): boolean {
+  // `tieneAbono` ya implica cartera histórica; en créditos normales el
+  // abono no existe aquí y su fecha se corrige en el historial de pagos.
   return editando.tieneAbono ||
     (esHistorica && parseCOPInputToNumber(editando.valores.pagado) > 0);
 }
@@ -1279,7 +1290,9 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                 onChange={(valor) => onEditandoCuotaChange({ ...editandoCuota, fechaAbono: valor })} />
               {!fechaAbonoEditable && (
                 <span className="mt-1 block text-[11px] font-medium text-slate-500">
-                  Esta cuota no tiene abono registrado; la fecha del pago real se corrige desde el historial de pagos.
+                  {editandoCuota.tienePagoReal
+                    ? 'Esta cuota tiene un pago real registrado: su fecha se corrige desde el historial de pagos.'
+                    : 'Esta cuota no tiene abono registrado; la fecha del pago real se corrige desde el historial de pagos.'}
                 </span>
               )}
             </label>

@@ -550,10 +550,10 @@ function CuentasVencidasContent() {
                       <tr key={c.id} className="hover:bg-slate-50/50 transition-colors group">
                         <td className="px-6 py-4">
                           <div className="font-bold text-slate-900 group-hover:text-primary transition-colors">
-                            {c.numeroPrestamo}
-                          </div>
-                          <div className="text-xs text-slate-600 font-medium">
                             {c.cliente.nombre}
+                          </div>
+                          <div className="text-xs font-medium text-slate-500 tabular-nums">
+                            {c.numeroPrestamo}
                           </div>
                           <div className="text-[10px] text-slate-400">{c.ruta}</div>
                         </td>
@@ -652,11 +652,11 @@ function CuentasVencidasContent() {
                     <div className="p-5 flex-1 space-y-4">
                       <div className="flex justify-between items-start">
                         <div className="min-w-0">
-                          <div className="font-black text-slate-900 group-hover:text-primary transition-colors">
-                            {cuenta.numeroPrestamo}
-                          </div>
-                          <div className="text-sm text-slate-600 font-medium">
+                          <div className="font-bold text-slate-900 group-hover:text-primary transition-colors">
                             {cuenta.cliente.nombre}
+                          </div>
+                          <div className="text-xs font-medium text-slate-500 tabular-nums">
+                            {cuenta.numeroPrestamo}
                           </div>
                           <div className="text-xs text-slate-400">{cuenta.cliente.documento}</div>
                         </div>
@@ -820,8 +820,8 @@ function TarjetaCuentaVencida({
     <article className="px-4 py-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="font-black text-slate-900 truncate">{cuenta.numeroPrestamo}</div>
-          <div className="text-sm text-slate-600 font-medium truncate">{cuenta.cliente.nombre}</div>
+          <div className="font-bold text-slate-900 truncate">{cuenta.cliente.nombre}</div>
+          <div className="text-xs font-medium text-slate-500 tabular-nums truncate">{cuenta.numeroPrestamo}</div>
           <div className="text-xs text-slate-400 truncate">{cuenta.ruta || 'Sin ruta'}</div>
         </div>
         <div className="flex flex-col items-end gap-1.5 shrink-0">

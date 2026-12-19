@@ -29,6 +29,7 @@ import { useAuth } from '@/hooks/useAuth'
 import Cifra from '@/components/ui/Cifra'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { Selector } from '@/components/ui/Selector'
+import { SelectorConBusqueda } from '@/components/ui/SelectorConBusqueda'
 import { CampoFecha } from '@/components/ui/CampoFecha'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
@@ -763,7 +764,7 @@ export default function CrearCreditoModal({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <FieldLabel htmlFor="crearcreditomodal-articulo" required>Artículo</FieldLabel>
-                      <Selector
+                      <SelectorConBusqueda
                         id="crearcreditomodal-articulo"
                         value={articuloSeleccionadoId}
                         onChange={(v) => {
@@ -772,11 +773,14 @@ export default function CrearCreditoModal({
                           setEsContado(Boolean(defaultVentaContado || lockVentaContado))
                         }}
                         etiqueta="Artículo"
-                        placeholder="Seleccionar artículo..."
-                        className="bg-slate-50 p-3 font-bold text-slate-900"
+                        placeholder="Escribe para buscar el artículo…"
+                        className="bg-slate-50"
                         opciones={articulos.map((articulo) => ({
                           value: articulo.id,
                           label: articulo.nombre,
+                          detalle: [articulo.categoria, articulo.descripcion]
+                            .filter(Boolean)
+                            .join(' · '),
                         }))}
                       />
                     </div>
