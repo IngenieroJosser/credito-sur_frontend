@@ -731,7 +731,7 @@ const ListadoPrestamosElegante = () => {
                     <th className="px-6 py-4 font-bold tracking-wider text-slate-600">
                       Préstamo / Cliente
                     </th>
-                    <th className="px-6 py-4 font-bold tracking-wider text-slate-600">Producto</th>
+                    <th className="px-6 py-4 font-bold tracking-wider text-slate-600 w-52">Producto</th>
                     <th className="px-6 py-4 font-bold tracking-wider text-slate-600">Estado</th>
                     <th className="px-6 py-4 font-bold tracking-wider text-slate-600 text-right">
                       Capital Prestado
@@ -807,9 +807,12 @@ const ListadoPrestamosElegante = () => {
                             </div>
                           </td>
                           <td className="px-6 py-4">
-                            <div className="flex items-center gap-2 text-slate-600 font-medium">
+                            <div
+                              className="flex items-center gap-2 text-slate-600 font-medium max-w-44"
+                              title={prestamo.producto || ''}
+                            >
                               {getProductoIcono(prestamo.tipoProducto ?? undefined)}
-                              <span>{prestamo.producto || ''}</span>
+                              <span className="truncate">{prestamo.producto || ''}</span>
                             </div>
                           </td>
                           <td className="px-6 py-4">
