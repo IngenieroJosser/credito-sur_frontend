@@ -133,21 +133,21 @@ export default function AlertaClienteGlobal() {
   return (
     <>
       <div className="mx-3 mt-3 sm:mx-4 sm:mt-4">
-        <div className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-2xl border-2 border-red-300 bg-white shadow-md">
           <button
             type="button"
             onClick={() => setAbierto((v) => !v)}
             aria-expanded={abierto}
             className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-red-50/60"
           >
-            <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600">
+            <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white">
               <AlertTriangle className="h-5 w-5" />
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-black text-white ring-2 ring-white">
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-900 px-1 text-[10px] font-black text-white ring-2 ring-white">
                 {alertas.length}
               </span>
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-black text-slate-900">
+              <span className="block truncate text-sm font-black text-red-700">
                 {alertas.length === 1
                   ? '1 cliente no ubicado'
                   : `${alertas.length} clientes no ubicados`}
