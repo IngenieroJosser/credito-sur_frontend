@@ -133,7 +133,7 @@ export default function AlertaClienteGlobal() {
   return (
     <>
       <div className="mx-3 mt-3 sm:mx-4 sm:mt-4">
-        <div className="overflow-hidden rounded-2xl border-2 border-red-300 bg-white shadow-md">
+        <div className="overflow-hidden rounded-2xl border-2 border-red-400 bg-white shadow-lg ring-1 ring-red-200">
           <button
             type="button"
             onClick={() => setAbierto((v) => !v)}
