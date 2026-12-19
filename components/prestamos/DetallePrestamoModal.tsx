@@ -441,28 +441,35 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
           )}
         </div>
       </div>
-      {clienteCobro && (
-        <PagoOficinaModal
-          key={clienteCobro.id}
-          cliente={clienteCobro}
-          onClose={() => setClienteCobro(null)}
-          onRegistrado={() => {
-            setRevision(actual => actual + 1);
-            onUpdated?.();
-          }}
-        />
-      )}
-      {editando && (
-        <EditarPrestamoModal
-          id={id}
-          onClose={() => setEditando(false)}
-          onSuccess={() => {
-            setEditando(false);
-            setRevision(actual => actual + 1);
-            onUpdated?.();
-          }}
-        />
-      )}
+      {/* Los modales anidados se portalan a document.body pero los eventos de
+          React burbujean por el árbol de componentes, no por el DOM: sin este
+          corte, cualquier clic dentro de ellos llega al onClick del fondo y
+          cierra todo el expediente. `contents` no genera caja ni altera el
+          layout del flex padre. */}
+      <div className="contents" onClick={(e) => e.stopPropagation()}>
+        {clienteCobro && (
+          <PagoOficinaModal
+            key={clienteCobro.id}
+            cliente={clienteCobro}
+            onClose={() => setClienteCobro(null)}
+            onRegistrado={() => {
+              setRevision(actual => actual + 1);
+              onUpdated?.();
+            }}
+          />
+        )}
+        {editando && (
+          <EditarPrestamoModal
+            id={id}
+            onClose={() => setEditando(false)}
+            onSuccess={() => {
+              setEditando(false);
+              setRevision(actual => actual + 1);
+              onUpdated?.();
+            }}
+          />
+        )}
+      </div>
     </div>,
     document.body
   );
