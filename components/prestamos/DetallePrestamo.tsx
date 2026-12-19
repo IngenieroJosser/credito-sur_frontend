@@ -849,7 +849,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
                 ['Cuota inicial', datos.inicial, 'text-slate-900'],
                 ['A financiar', datos.aFinanciar, 'text-slate-900'],
                 ['Interés total', prestamo.interesTotal, 'text-amber-700'],
-                ['Total de la obligación financiada', datos.obligacionFinanciada, 'text-slate-900'],
+                ['Total de la obligación', datos.obligacionFinanciada, 'text-slate-900'],
                 [
                   'Abonado a la fecha',
                   datos.obligacionFinanciada != null
@@ -1777,8 +1777,12 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     : null;
   const capitalNoCoincide = aFinanciar !== null &&
     Math.round(aFinanciar * 100) !== Math.round(prestamo.montoPrestamo * 100);
+  // La obligación total del crédito de artículo es el precio del artículo más
+  // el interés: la inicial forma parte de la obligación y se descuenta del
+  // abonado, no del capital financiado. Así «Abonado a la fecha» (inicial +
+  // cuotas) resta contra esta cifra y el saldo cuadra.
   const obligacionFinanciada = aFinanciar !== null && prestamo.interesTotal != null
-    ? (Math.round(aFinanciar * 100) + Math.round(prestamo.interesTotal * 100)) / 100
+    ? (Math.round((aFinanciar + (inicial ?? 0)) * 100) + Math.round(prestamo.interesTotal * 100)) / 100
     : null;
 
   // La cabecera nombra el articulo financiado; sin el, el expediente de un
