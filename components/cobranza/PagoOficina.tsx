@@ -186,7 +186,13 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   // Valor con el que nacería la cuota nueva si no se escribe otro: el de la
   // última cuota del plan (en artículos todas valen lo mismo).
   const valorCuotaNuevaPorDefecto = Math.trunc(Number(credito?.valorCuota) || 0)
-  const valorAdicional = cuotaAdicional ? parseCOPInputToNumber(valorCuotaAdicional) : undefined
+  // Vacío = undefined (el servidor usa el valor de la última cuota). Ojo:
+  // parseCOPInputToNumber('') devuelve 0, no undefined, así que el vacío se
+  // detecta sobre el texto crudo antes de parsear.
+  const valorAdicional =
+    cuotaAdicional && valorCuotaAdicional.trim() !== ''
+      ? parseCOPInputToNumber(valorCuotaAdicional)
+      : undefined
   const valorAdicionalValido =
     !cuotaAdicional ||
     valorAdicional === undefined ||
