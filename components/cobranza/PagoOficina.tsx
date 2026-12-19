@@ -122,6 +122,11 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   const [enviando, setEnviando] = useState(false)
   const [errorPago, setErrorPago] = useState('')
   const [confirmacion, setConfirmacion] = useState<{ pendiente: boolean; saldoNuevo?: number } | null>(null)
+  /* Cuota adicional: la tarjeta física llevaba una cuota más de las que el
+     plan registra. El pago crea la cuota siguiente y el dinero cae desde
+     ella, sin tocar el saldo que conservan las anteriores. */
+  const [cuotaAdicional, setCuotaAdicional] = useState(false)
+  const [valorCuotaAdicional, setValorCuotaAdicional] = useState('')
   const envio = useRef(false)
   const intento = useRef<{ firma: string; llave: string } | null>(null)
 
@@ -178,14 +183,24 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
   // se deja pasar hasta un peso por encima del saldo para no frenar el pago por
   // diferencias de redondeo, y el backend sigue siendo quien valida el limite.
   const saldo = credito?.montoPendiente ?? 0
+  // Valor con el que nacería la cuota nueva si no se escribe otro: el de la
+  // última cuota del plan (en artículos todas valen lo mismo).
+  const valorCuotaNuevaPorDefecto = Math.trunc(Number(credito?.valorCuota) || 0)
+  const valorAdicional = cuotaAdicional ? parseCOPInputToNumber(valorCuotaAdicional) : undefined
+  const valorAdicionalValido =
+    !cuotaAdicional ||
+    valorAdicional === undefined ||
+    (Number.isSafeInteger(valorAdicional) && valorAdicional >= 1)
+  // Con cuota adicional el techo sube en el valor de la cuota que se crea.
+  const topeDelPago = saldo + (cuotaAdicional ? (valorAdicional ?? valorCuotaNuevaPorDefecto) : 0)
   // Un abono tiene un mínimo; un pago, no (cubre la cuota del crédito).
   const minimoDelModo = modo === 'ABONO' ? MONTO_MINIMO_ABONO_COP : 1
   const montoValido =
-    !!credito && Number.isSafeInteger(importe) && importe >= minimoDelModo && importe <= saldo + 1
-  const excedeSaldo = !!credito && Number.isSafeInteger(importe) && importe > saldo + 1
+    !!credito && Number.isSafeInteger(importe) && importe >= minimoDelModo && importe <= topeDelPago + 1
+  const excedeSaldo = !!credito && Number.isSafeInteger(importe) && importe > topeDelPago + 1
   const abonoInsuficiente =
     !!credito && modo === 'ABONO' && Number.isSafeInteger(importe) && importe > 0 && importe < MONTO_MINIMO_ABONO_COP
-  const saldoEstimado = credito && montoValido ? Math.max(0, saldo - importe) : null
+  const saldoEstimado = credito && montoValido ? Math.max(0, topeDelPago - importe) : null
 
   // El modo decide el importe de partida, igual que en el modal del cobrador:
   // un PAGO abre con la cuota del crédito ya puesta (y el campo bloqueado), un
@@ -195,9 +210,17 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
     setMonto(modo === 'PAGO' ? formatCOPDesdeNumero(cuotaQueCubreUnPago(credito)) : '')
   }, [credito, modo])
 
+  // La cuota adicional es por crédito: al cambiar de crédito se reinicia.
+  const creditoId = credito?.id
+  useEffect(() => {
+    setCuotaAdicional(false)
+    setValorCuotaAdicional('')
+  }, [creditoId])
+
+
   async function registrar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!credito || !montoValido || envio.current || confirmacion) return
+    if (!credito || !montoValido || !valorAdicionalValido || envio.current || confirmacion) return
     envio.current = true
     if (enviandoRef) enviandoRef.current = true
     setEnviando(true)
@@ -205,6 +228,8 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
     try {
       const pago = { clienteId: cliente.id, prestamoId: credito.id, montoTotal: importe,
         metodoPago: MetodoPago.EFECTIVO, tipoRegistro: modo, notas: notas.trim() || undefined,
+        cuotaAdicional: cuotaAdicional || undefined,
+        valorCuotaAdicional: valorAdicional,
         // El dia en que se recibio el dinero. Solo viaja si de verdad es otro
         // dia: el caso normal sigue dejando que lo ponga el servidor. Entra en
         // la firma de idempotencia a proposito, porque cambiar la fecha
@@ -583,6 +608,61 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             </p>
           </div>
 
+          {/* Cuota adicional: la tarjeta física llevaba una cuota más de las
+              que el plan registra. El pago crea la cuota siguiente y el
+              dinero cae desde ella, sin tocar el saldo de las anteriores. */}
+          {credito?.tipoPrestamo === 'ARTICULO' && (
+            <div className="rounded-xl border border-slate-200 px-4 py-3">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                  checked={cuotaAdicional}
+                  disabled={enviando}
+                  onChange={(e) => { setCuotaAdicional(e.target.checked); setErrorPago('') }}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-slate-800">
+                    El pago es por una cuota nueva
+                  </span>
+                  <span className="mt-0.5 block text-xs font-medium text-slate-500">
+                    La tarjeta física tiene una cuota más de las que muestra el plan.
+                    {valorCuotaNuevaPorDefecto > 0 &&
+                      ` Se creará la siguiente cuota por ${formatCurrency(valorCuotaNuevaPorDefecto)}`}
+                    {' '}y este pago se aplicará desde ella, sin tocar el saldo de las anteriores.
+                  </span>
+                </span>
+              </label>
+              {cuotaAdicional && (
+                <div className="mt-3">
+                  <FieldLabel htmlFor={`${idFormulario}-valor-cuota-adicional`}>
+                    Valor de la cuota nueva (opcional)
+                  </FieldLabel>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400" aria-hidden>$</span>
+                    <input
+                      id={`${idFormulario}-valor-cuota-adicional`}
+                      className={cn(CAMPO, 'pl-8 text-sm font-semibold tabular-nums')}
+                      inputMode="numeric"
+                      value={valorCuotaAdicional}
+                      placeholder={valorCuotaNuevaPorDefecto > 0 ? formatCOPInputValue(String(valorCuotaNuevaPorDefecto)) : '0'}
+                      disabled={enviando}
+                      onChange={(e) => { setValorCuotaAdicional(formatCOPInputValue(e.target.value)); setErrorPago('') }}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-xs font-medium text-slate-500">
+                    Vacío = el valor de la última cuota del plan.
+                  </p>
+                  {!valorAdicionalValido && (
+                    <p role="alert" className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-rose-700">
+                      <AlertCircle className="h-4 w-4 shrink-0" aria-hidden /> El valor de la cuota debe ser un entero positivo.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Registro del importe. En un PAGO el campo va bloqueado con la
               cuota del crédito; en un ABONO se escribe, con un mínimo. */}
           <div>
@@ -608,7 +688,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
             </div>
             {excedeSaldo ? (
               <p role="alert" className="mt-2 flex items-center gap-1.5 text-sm font-medium text-rose-700">
-                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden /> El monto no puede exceder el saldo pendiente del préstamo ({formatCurrency(saldo)}).
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden /> El monto no puede exceder {cuotaAdicional ? 'el saldo más la cuota nueva' : 'el saldo pendiente del préstamo'} ({formatCurrency(topeDelPago)}).
               </p>
             ) : saldoEstimado !== null ? (
               <p className="mt-2 text-sm font-medium text-slate-600">
