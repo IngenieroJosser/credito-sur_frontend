@@ -268,6 +268,7 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
             fechaVisita: c.fechaVisita ?? null,
             rutaVisita: c.rutaVisita ?? null,
             cobradorVisita: c.cobradorVisita ?? null,
+            registradoPorVisita: c.registradoPorVisita ?? null,
             tienePagoReal: (c._count?.detallesPago ?? 0) > 0,
           })),
         });
