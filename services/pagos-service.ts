@@ -198,6 +198,14 @@ export interface CrearPagoDto {
   origenGestion?: string;
   cuotaId?: string;
   rutaId?: string;
+  /**
+   * La tarjeta física llevaba una cuota más de las que el plan registra:
+   * el pago crea la cuota N+1 (por `valorCuotaAdicional` o el valor de la
+   * última del plan) y el dinero se aplica desde ella, sin tocar el saldo
+   * de las anteriores. Solo oficina, efectivo y artículos.
+   */
+  cuotaAdicional?: boolean;
+  valorCuotaAdicional?: number;
 }
 
 export const pagosService = {
@@ -363,6 +371,8 @@ export const pagosService = {
         if (payload.fechaPago) formData.append('fechaPago', payload.fechaPago);
         if (payload.fechaOperativaRuta) formData.append('fechaOperativaRuta', payload.fechaOperativaRuta);
         if (payload.origenGestion) formData.append('origenGestion', payload.origenGestion);
+        if (payload.cuotaAdicional) formData.append('cuotaAdicional', 'true');
+        if (payload.valorCuotaAdicional != null) formData.append('valorCuotaAdicional', String(payload.valorCuotaAdicional));
         
         if (payload.comprobante) {
           formData.append('comprobante', payload.comprobante);
