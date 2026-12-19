@@ -43,6 +43,17 @@ apiClient.interceptors.response.use(
     // Si el error es de red (desconexión, timeout) y no hemos reintentado ya
     if (!config._retry && (!error.response || error.code === 'ECONNABORTED' || error.message === 'Network Error')) {
 
+      // Las escrituras multipart no son idempotentes: si el primer intento
+      // llegó al servidor (un timeout no garantiza que no), reintentarla en
+      // el servidor de contingencia duplica el registro — un pago, un gasto
+      // o un archivo en el almacenamiento. Se rechaza directo.
+      const esEscrituraArchivo =
+        config.data instanceof FormData &&
+        !['get', 'head', 'options'].includes(String(config.method || 'get').toLowerCase());
+      if (esEscrituraArchivo) {
+        return Promise.reject(error);
+      }
+
       // Si el navegador está offline, NO tiene sentido conmutar al servidor de
       // contingencia: ese intento solo produce un error de red extra (o un
       // error de CORS al golpear el backend público desde localhost). Se

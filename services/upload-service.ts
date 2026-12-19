@@ -41,6 +41,11 @@ export const uploadService = {
         'Content-Type': 'multipart/form-data',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
+      // Los videos pueden pesar decenas de MB: con el timeout global de 30 s
+      // la subida abortaba del lado del cliente aunque el servidor la hubiera
+      // completado, mostrando "tardando demasiado" con el archivo ya subido.
+      // Se escala con el tamaño asumiendo ~100 KB/s de subida como piso.
+      timeout: Math.min(600000, Math.max(120000, Math.ceil(file.size / (100 * 1024)) * 1000)),
     });
 
     return response.data;

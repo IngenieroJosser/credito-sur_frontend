@@ -160,8 +160,13 @@ const ejecutarPeticion = async <T>(
     headers["Content-Type"] = "application/json";
   }
 
-  // Separar cacheTTL del config y manejar timeout
-  const { cacheTTL, timeout = 30000, ...axiosConfig } = config || {};
+  // Separar cacheTTL del config y manejar timeout.
+  // Los FormData son subidas de archivos (comprobantes, fotos, videos): un
+  // video de decenas de MB en una subida lenta pasa de sobra los 30 s y el
+  // aborto del cliente no cancela el envío que el servidor ya recibió — el
+  // archivo quedaba subido pero la pantalla mostraba "tardando demasiado".
+  // Se les da una ventana propia; el resto de peticiones conserva 30 s.
+  const { cacheTTL, timeout = data instanceof FormData ? 600000 : 30000, ...axiosConfig } = config || {};
 
   try {
     const response = await apiClient.request<T>({
