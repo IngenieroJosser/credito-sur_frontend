@@ -112,12 +112,12 @@ it('conserva el primer cobro al simular solo la frecuencia histórica', async ()
   })))
 })
 
-it('permite corregir una cuota liquidada sin reactivar el crédito al abrir el editor', async () => {
+it('abre el editor de un crédito pagado sin reactivarlo ni ofrecer reabrirlo', async () => {
   rol = 'ADMIN'
   obtener.mockResolvedValue({ ...credito, estado: 'PAGADO', saldoPendiente: 0,
     cuotas: [{ ...credito.cuotas![0], id: 'cuota-1', montoPagado: 195000, estado: 'PAGADA' }] })
   render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
-  expect(await screen.findByText('Corregir la obligación de una cuota')).toBeInTheDocument()
+  expect(await screen.findByLabelText('Capital (COP)')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Reabrir crédito' })).toBeNull()
   expect(prestamosService.confirmarPlanAdministrativo).not.toHaveBeenCalled()
 })

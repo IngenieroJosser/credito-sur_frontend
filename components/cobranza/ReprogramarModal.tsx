@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Clock, AlertTriangle, CheckCircle2, Calendar, Loader2 } from 'lucide-react'
-import { VisitaRuta } from '@/lib/types/cobranza'
+import { VisitaRuta, type PeriodoRuta } from '@/lib/types/cobranza'
 import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { getBogotaDateKey,
@@ -13,8 +13,20 @@ import { CampoFecha } from '@/components/ui/CampoFecha'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
+/**
+ * Contexto de oficina: el mismo diálogo abierto desde el expediente del
+ * crédito, sin visita de ruta. La cuota va explícita porque en oficina no
+ * hay "la cuota del día" que la visita ya traía resuelta.
+ */
+export interface ContextoReprogramacionOficina {
+  cliente: string
+  periodo: PeriodoRuta
+  cuotaId?: string
+}
+
 interface ReprogramarModalProps {
-  visita: VisitaRuta
+  visita?: VisitaRuta
+  oficina?: ContextoReprogramacionOficina
   onClose: () => void
   /** Al confirmar se pasa la fecha, motivo e ID de la cuota seleccionada */
   onConfirm: (fecha: string, motivo: string, cuotaId?: string) => void | Promise<void>
@@ -29,9 +41,11 @@ const LIMITES_DIAS: Record<string, number> = {
 }
 
 
-export default function ReprogramarModal({ visita, onClose, onConfirm }: ReprogramarModalProps) {
+export default function ReprogramarModal({ visita, oficina, onClose, onConfirm }: ReprogramarModalProps) {
+  const periodo = oficina?.periodo ?? visita?.periodoRuta ?? 'SEMANA'
+  const nombreCliente = oficina?.cliente ?? visita?.cliente ?? ''
   // Validación de límite de días
-  const limite = LIMITES_DIAS[visita.periodoRuta] ?? 30
+  const limite = LIMITES_DIAS[periodo] ?? 30
   // `hoyEnBogota()` y no `new Date()` con `setHours(0,0,0,0)`: de aqui salen
   // la fecha minima y la maxima a las que se puede reprogramar un cobro, y con
   // el huso del telefono mal puesto se podia elegir una fecha que el backend
@@ -45,7 +59,7 @@ export default function ReprogramarModal({ visita, onClose, onConfirm }: Reprogr
   const manana = new Date(hoy)
   manana.setDate(manana.getDate() + 1)
   // Si el crédito es DIARIO, saltar domingos en la fecha por defecto
-  const esDiario = visita.periodoRuta === 'DIA'
+  const esDiario = periodo === 'DIA'
   if (esDiario) {
     while (manana.getDay() === 0) {
       manana.setDate(manana.getDate() + 1)
@@ -83,6 +97,7 @@ export default function ReprogramarModal({ visita, onClose, onConfirm }: Reprogr
   const handleGuardar = async () => {
     if (!canSubmit) return
     const cuotaId =
+      oficina?.cuotaId ||
       (visita)?.cuotaId ||
       (visita)?.cuotaObjetivoId ||
       (visita)?.cuotaObjetivoPrestamoId ||
@@ -127,7 +142,7 @@ export default function ReprogramarModal({ visita, onClose, onConfirm }: Reprogr
                 </div>
                 <div>
                   <h3 className="text-lg font-bold text-slate-900">Solicitar reprogramación<AyudaContextual ayuda="reprogramar" de="una reprogramación" /></h3>
-                  <p className="text-xs text-slate-500 font-medium mt-0.5">{visita.cliente}</p>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">{nombreCliente}</p>
                 </div>
               </div>
               <BotonCerrarModal onClose={onClose} />
@@ -139,7 +154,7 @@ export default function ReprogramarModal({ visita, onClose, onConfirm }: Reprogr
             <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
               <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <p className="text-xs text-amber-700 font-medium leading-relaxed">
-                Los créditos <strong>{periodLabel[visita.periodoRuta] || visita.periodoRuta}</strong> solo pueden reprogramarse hasta <strong>{limite} día{limite !== 1 ? 's' : ''}</strong> desde hoy. La solicitud será enviada para aprobación del supervisor.
+                Los créditos <strong>{periodLabel[periodo] || periodo}</strong> solo pueden reprogramarse hasta <strong>{limite} día{limite !== 1 ? 's' : ''}</strong> desde hoy. La nueva fecha se aplica de inmediato y la solicitud queda registrada para revisión.
               </p>
             </div>
 
@@ -173,7 +188,7 @@ export default function ReprogramarModal({ visita, onClose, onConfirm }: Reprogr
               {excedeLimite && (
                 <div className="flex items-center gap-1.5 mt-2 text-red-600 text-xs font-semibold">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  Excede el límite de {limite} días para créditos {periodLabel[visita.periodoRuta] || ''}
+                  Excede el límite de {limite} días para créditos {periodLabel[periodo] || ''}
                 </div>
               )}
               {fechaAnteriorHoy && (
@@ -231,7 +246,7 @@ export default function ReprogramarModal({ visita, onClose, onConfirm }: Reprogr
                 ) : (
                   <Calendar className="h-4 w-4" />
                 )}
-                {isSubmitting ? 'Enviando...' : 'Enviar al supervisor'}
+                {isSubmitting ? 'Enviando...' : oficina ? 'Reprogramar' : 'Enviar al supervisor'}
               </button>
           </div>
         </div>
