@@ -1,6 +1,7 @@
 'use client'
 
 import Buscador from '@/components/ui/Buscador'
+import Tooltip from '@/components/ui/Tooltip'
 import { humanizeEnumLabel } from '@/lib/display-labels'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Paginador from '@/components/ui/Paginador'
@@ -807,12 +808,11 @@ const ListadoPrestamosElegante = () => {
                             </div>
                           </td>
                           <td className="px-6 py-4">
-                            <div
-                              className="flex items-center gap-2 text-slate-600 font-medium max-w-44"
-                              title={prestamo.producto || ''}
-                            >
+                            <div className="flex items-center gap-2 text-slate-600 font-medium max-w-44">
                               {getProductoIcono(prestamo.tipoProducto ?? undefined)}
-                              <span className="truncate">{prestamo.producto || ''}</span>
+                              <Tooltip texto={prestamo.producto || ''}>
+                                <span className="truncate">{prestamo.producto || ''}</span>
+                              </Tooltip>
                             </div>
                           </td>
                           <td className="px-6 py-4">

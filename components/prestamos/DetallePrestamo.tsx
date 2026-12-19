@@ -850,13 +850,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
                 ['A financiar', datos.aFinanciar, 'text-slate-900'],
                 ['Interés total', prestamo.interesTotal, 'text-amber-700'],
                 ['Total de la obligación', datos.obligacionFinanciada, 'text-slate-900'],
-                [
-                  'Abonado a la fecha',
-                  datos.obligacionFinanciada != null
-                    ? Math.round((datos.obligacionFinanciada - Number(prestamo.saldoPendiente ?? 0)) * 100) / 100
-                    : datos.montoAbonado,
-                  'text-emerald-700',
-                ],
+                ['Abonado a la fecha', Number(prestamo.totalPagado ?? 0) + Number(datos.inicial ?? 0), 'text-emerald-700'],
                 ['Saldo pendiente', prestamo.saldoPendiente, 'text-rose-600'],
               ] as const).map(([etiqueta, valor, color]) => (
                 <div key={etiqueta} className="flex min-w-0 flex-col justify-between h-28 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
