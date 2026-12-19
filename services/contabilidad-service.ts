@@ -1142,6 +1142,25 @@ export async function registrarGasto(data: {
   }
 
   try {
+    // Con foto del gasto el envío es multipart: el archivo viaja en el campo
+    // 'file', el mismo nombre que usa la cola offline al reenviar. Antes el
+    // `comprobante` solo entraba a la cola y en línea se descartaba en
+    // silencio: el gasto quedaba sin soporte.
+    if (data.comprobante) {
+      const formData = new FormData()
+      formData.append('descripcion', data.descripcion)
+      formData.append('valor', String(data.valor))
+      formData.append('rutaId', data.rutaId)
+      formData.append('cobradorId', data.cobradorId)
+      if (data.categoriaId) formData.append('categoriaId', data.categoriaId)
+      if (data.esPersonal !== undefined) formData.append('esPersonal', String(data.esPersonal))
+      if (data.comprobanteUrl) formData.append('comprobanteUrl', data.comprobanteUrl)
+      if (data.fotoRecibo) formData.append('fotoRecibo', data.fotoRecibo)
+      formData.append('idempotencyKey', idempotencyKey)
+      if (data.fechaEfectiva) formData.append('fechaEfectiva', data.fechaEfectiva)
+      formData.append('file', data.comprobante)
+      return await apiRequest('POST', '/accounting/gastos', formData)
+    }
     return await apiRequest('POST', '/accounting/gastos', payload)
   } catch (error) {
     if (esErrorDeRed(error)) {
