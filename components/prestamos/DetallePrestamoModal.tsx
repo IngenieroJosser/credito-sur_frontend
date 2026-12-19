@@ -345,12 +345,13 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
     String(prestamo.tipoPrestamo || '').toUpperCase() === 'ARTICULO';
 
   return createPortal(
-    /* La capa sale de la pila de modales abiertos, no de un numero escrito
+    <>
+    {/* La capa sale de la pila de modales abiertos, no de un numero escrito
        aqui: este modal abre el del cliente al pulsar su nombre, y antes se
        habia quedado con `z-[2147483620]` —la capa de los TOOLTIPS—, por
        encima de el. El del cliente salia por detras y, como este cierra al
        tocar su fondo, el clic para cerrar el de arriba cerraba este y se
-       iban los dos. */
+       iban los dos. */}
     <div
       style={{ zIndex: capa }}
       className="fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -441,36 +442,34 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
           )}
         </div>
       </div>
-      {/* Los modales anidados se portalan a document.body pero los eventos de
-          React burbujean por el árbol de componentes, no por el DOM: sin este
-          corte, cualquier clic dentro de ellos llega al onClick del fondo y
-          cierra todo el expediente. `contents` no genera caja ni altera el
-          layout del flex padre. */}
-      <div className="contents" onClick={(e) => e.stopPropagation()}>
-        {clienteCobro && (
-          <PagoOficinaModal
-            key={clienteCobro.id}
-            cliente={clienteCobro}
-            onClose={() => setClienteCobro(null)}
-            onRegistrado={() => {
-              setRevision(actual => actual + 1);
-              onUpdated?.();
-            }}
-          />
-        )}
-        {editando && (
-          <EditarPrestamoModal
-            id={id}
-            onClose={() => setEditando(false)}
-            onSuccess={() => {
-              setEditando(false);
-              setRevision(actual => actual + 1);
-              onUpdated?.();
-            }}
-          />
-        )}
-      </div>
-    </div>,
+    </div>
+    {/* Los modales anidados viven FUERA del wrapper con onClick de cierre:
+        aunque se portalan a document.body, los eventos de React burbujean
+        por el árbol de componentes — dentro del wrapper, cualquier clic en
+        la edición o en el registro de pago cerraba todo el expediente. */}
+    {clienteCobro && (
+      <PagoOficinaModal
+        key={clienteCobro.id}
+        cliente={clienteCobro}
+        onClose={() => setClienteCobro(null)}
+        onRegistrado={() => {
+          setRevision(actual => actual + 1);
+          onUpdated?.();
+        }}
+      />
+    )}
+    {editando && (
+      <EditarPrestamoModal
+        id={id}
+        onClose={() => setEditando(false)}
+        onSuccess={() => {
+          setEditando(false);
+          setRevision(actual => actual + 1);
+          onUpdated?.();
+        }}
+      />
+    )}
+    </>,
     document.body
   );
 }
