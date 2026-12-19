@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { Modal } from '@/components/ui/Modal'
 import { inventarioService } from '@/services/inventario-service'
 import { toast } from 'sonner'
-import { Selector } from '@/components/ui/Selector'
+import { SelectorConBusqueda } from '@/components/ui/SelectorConBusqueda'
 
 type ArticuloLike = {
   id: string
@@ -103,15 +103,16 @@ export default function IngresoMercanciaModal({
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-bold text-slate-700 mb-2">Artículo</label>
-          <Selector
+          <SelectorConBusqueda
             value={articuloId}
             onChange={setArticuloId}
             etiqueta="Artículo"
-            placeholder="Seleccione un artículo"
+            placeholder="Escribe para buscar el artículo…"
             className="text-sm font-bold text-slate-900"
             opciones={articulos.map((a) => ({
               value: a.id,
-              label: `${a.codigo} — ${a.nombre}`,
+              label: a.nombre,
+              detalle: `código ${a.codigo} · stock ${a.stock}`,
             }))}
           />
           {selected && (

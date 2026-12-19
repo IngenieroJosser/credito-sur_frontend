@@ -241,7 +241,10 @@ function datosCuota(cuota: CuotaUI) {
 }
 
 function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCuota {
-  const claveVenc = normalizeDateKey(cuota.fecha);
+  // La tabla muestra la fecha efectiva (prórroga si la hay); el diálogo
+  // debe editar esa misma fecha o el guardado parecería no hacer nada:
+  // el backend escribe sobre `fechaVencimientoProrroga` cuando existe.
+  const claveVenc = normalizeDateKey(cuota.fechaVencimientoProrroga || cuota.fecha);
   // En cartera histórica el abono vive en la cuota (no hay Pago real detrás),
   // así que su fecha se corrige aquí; en créditos normales la fecha del pago
   // se corrige desde el historial de pagos. La mayoría de los abonos
