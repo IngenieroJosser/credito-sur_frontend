@@ -429,7 +429,7 @@ export default function ClienteInfoModal({
 
                 {/* Cuota proyectada */}
                 <div className="bg-white border border-slate-200 p-4 rounded-2xl flex justify-between items-center shadow-sm">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-[10px] text-slate-500 font-black uppercase mb-0.5">Cuota normal</p>
                     <Cifra valor={Number(cuotaProyectada)} tamano="grande" className="font-black text-slate-900" />
                   </div>

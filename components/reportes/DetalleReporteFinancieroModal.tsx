@@ -287,7 +287,7 @@ export default function DetalleReporteFinancieroModal({ id, onClose }: DetalleRe
             <div className="bg-white p-4 rounded-xl border border-slate-200 mb-4 shadow-sm">
               <div className="flex justify-between items-center">
                 <span className="text-sm font-bold text-slate-500 uppercase">Utilidad Operativa</span>
-                <Cifra valor={Number(utilidadOperativa)} tamano="enorme" as="span" className={`font-black ${utilidadOperativa >= 0 ? 'text-emerald-600' : 'text-rose-600'}`} />
+                <Cifra valor={Number(utilidadOperativa)} tamano="enorme" as="span" className={`font-black ${utilidadOperativa >= 0 ? 'text-emerald-600' : 'text-rose-600'}`} classNameCaja="min-w-0 flex-1 text-right" />
               </div>
               <p className="text-xs text-slate-400 mt-1">Fórmula: Ingresos operativos - Gastos operativos - Costos</p>
             </div>
@@ -295,7 +295,7 @@ export default function DetalleReporteFinancieroModal({ id, onClose }: DetalleRe
             <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 shadow-md">
               <div className="flex justify-between items-center">
                 <span className="text-sm font-bold text-slate-300 uppercase">Utilidad Neta</span>
-                <Cifra valor={Number(utilidadNeta)} tamano="enorme" as="span" className={`font-black ${utilidadNeta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`} />
+                <Cifra valor={Number(utilidadNeta)} tamano="enorme" as="span" className={`font-black ${utilidadNeta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`} classNameCaja="min-w-0 flex-1 text-right" />
               </div>
             </div>
           </section>

@@ -93,7 +93,7 @@ function AbonoModal({ cobrador, onClose, onConfirm, cajas }: AbonoModalProps) {
         <div className="px-6 py-5 space-y-4">
           <div className="flex items-center justify-between p-3 bg-rose-50 rounded-xl border border-rose-100">
             <span className="text-xs text-rose-600 font-bold">Deuda actual</span>
-            <Cifra valor={-Number(cobrador.totalDeuda)} tamano="normal" className="font-black text-rose-700" />
+            <Cifra valor={-Number(cobrador.totalDeuda)} tamano="normal" className="font-black text-rose-700" classNameCaja="min-w-0 flex-1 text-right" />
           </div>
 
           <div>
@@ -116,7 +116,7 @@ function AbonoModal({ cobrador, onClose, onConfirm, cajas }: AbonoModalProps) {
           {valido && (
             <div className="flex items-center justify-between p-3 bg-emerald-50 rounded-xl border border-emerald-100">
               <span className="text-xs text-emerald-600 font-bold">Deuda restante</span>
-              <Cifra valor={Number(cobrador.totalDeuda) - Number(monto)} tamano="normal" className="font-black text-emerald-700" />
+              <Cifra valor={Number(cobrador.totalDeuda) - Number(monto)} tamano="normal" className="font-black text-emerald-700" classNameCaja="min-w-0 flex-1 text-right" />
             </div>
           )}
 
@@ -600,8 +600,8 @@ export default function DeudorasCobradorCard() {
                         </div>
                         <div className="col-span-2 flex justify-between items-center px-3 py-2.5 bg-slate-50 rounded-xl border border-slate-100">
                           <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total a Saldar</span>
-                          <span className="flex items-center gap-0.5 font-black text-rose-700">
-                            <Minus className="h-3 w-3 stroke-[3]" /><Cifra valor={Number(d.totalDeuda)} tamano="normal" className="font-black text-rose-700" />
+                          <span className="flex min-w-0 flex-1 items-center justify-end gap-0.5 font-black text-rose-700">
+                            <Minus className="h-3 w-3 shrink-0 stroke-[3]" /><Cifra valor={Number(d.totalDeuda)} tamano="normal" className="font-black text-rose-700" classNameCaja="min-w-0 flex-1" />
                           </span>
                         </div>
 
@@ -642,8 +642,8 @@ export default function DeudorasCobradorCard() {
                     <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
                     <span className="text-[10px] font-black uppercase tracking-widest">Deuda Total del Equipo</span>
                   </div>
-                  <span className="flex items-center gap-0.5 font-black text-rose-700">
-                    <Minus className="h-3.5 w-3.5 stroke-[3]" /><Cifra valor={Number(totalGlobal)} tamano="normal" className="font-black text-rose-700" />
+                  <span className="flex min-w-0 flex-1 items-center justify-end gap-0.5 font-black text-rose-700">
+                    <Minus className="h-3.5 w-3.5 shrink-0 stroke-[3]" /><Cifra valor={Number(totalGlobal)} tamano="normal" className="font-black text-rose-700" classNameCaja="min-w-0 flex-1" />
                   </span>
                 </div>
               </div>
