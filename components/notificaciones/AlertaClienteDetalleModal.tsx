@@ -240,6 +240,14 @@ export default function AlertaClienteDetalleModal({
     enfocarAlAbrir: false,
   })
 
+  // Mismo cerrojo que el resto de modales: sin esto la rueda del mouse
+  // sigue moviendo la página de fondo aunque el detalle tenga su scroll.
+  React.useEffect(() => {
+    const anterior = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = anterior }
+  }, [])
+
   const metadata = alerta?.metadata || {}
   const snapshot = alerta?.snapshotCliente || metadata.snapshotCliente || {}
   const cliente: NonNullable<SnapshotClienteAlerta['cliente']> =
