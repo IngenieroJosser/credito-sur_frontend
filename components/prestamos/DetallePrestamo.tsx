@@ -307,11 +307,13 @@ const pesosEditablesCuota = /^[\d.]*$/
  * misma corrección: los valores se confirman primero y la fecha después, así
  * que al llegar al endpoint el `montoPagado` ya quedó guardado.
  */
-function permiteCorregirFechaAbono(editando: EdicionCuota, esHistorica: boolean): boolean {
-  // `tieneAbono` ya implica cartera histórica; en créditos normales el
-  // abono no existe aquí y su fecha se corrige en el historial de pagos.
-  return editando.tieneAbono ||
-    (esHistorica && parseCOPInputToNumber(editando.valores.pagado) > 0);
+function permiteCorregirFechaAbono(_editando: EdicionCuota, esHistorica: boolean): boolean {
+  // En cartera histórica el abono vive en la cuota y no siempre hay Pago
+  // detrás (el historial de pagos no lo muestra), así que la fecha se
+  // corrige —o se asigna por primera vez— aquí siempre, tenga o no monto.
+  // En créditos normales el abono es un pago real y su fecha se corrige en
+  // el historial de pagos.
+  return esHistorica;
 }
 
 function correccionDeValores(
