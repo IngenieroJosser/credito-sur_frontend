@@ -1353,6 +1353,23 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
     c.antes.montoCapital !== c.despues.montoCapital || c.antes.montoInteres !== c.despues.montoInteres ||
     c.antes.montoInteresMora !== c.despues.montoInteresMora) ?? [];
   const excedenteLote = lote?.revision?.simulacion.excedente;
+  // El selector de tratamiento solo tiene sentido cuando una corrección
+  // deja abonado > obligación: se estima en vivo por fila y se confirma
+  // con la simulación cuando ya corrió.
+  const excedenteEstimadoLote = filasLote.some((f) => {
+    if (!f.edicion.id) return false;
+    const { cambio } = correccionDeValores(f.edicion, esHistorica);
+    if (!cambio) return false;
+    const capital = parseCOPInputToNumber(f.edicion.valores.capital);
+    const pagado = parseCOPInputToNumber(f.edicion.valores.pagado);
+    if (!Number.isSafeInteger(capital) || capital < 0) return false;
+    const abonado = esHistorica
+      ? (Number.isSafeInteger(pagado) && pagado >= 0 ? pagado : f.edicion.registrado.pagado)
+      : f.edicion.registrado.pagado;
+    const obligacion = capital + f.edicion.registrado.interes + f.edicion.registrado.mora;
+    return abonado > obligacion;
+  });
+  const hayExcedenteLote = excedenteEstimadoLote || (excedenteLote?.total ?? 0) > 0;
 
   return (
     <Modal isOpen onClose={onCerrar}
@@ -1488,7 +1505,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
             </section>
           )}
 
-          {filasLote.some((f) => correccionDeValores(f.edicion, esHistorica).cambio) && (
+          {hayExcedenteLote && (
             <div>
               <label htmlFor="correccion-lote-tratamiento" className="block text-xs font-semibold text-slate-700">
                 Si alguna corrección deja dinero a favor del cliente, ¿cómo se trata?
