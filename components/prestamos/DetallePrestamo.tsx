@@ -249,14 +249,14 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
   // debe editar esa misma fecha o el guardado parecería no hacer nada:
   // el backend escribe sobre `fechaVencimientoProrroga` cuando existe.
   const claveVenc = normalizeDateKey(cuota.fechaVencimientoProrroga || cuota.fecha);
-  // En cartera histórica el abono vive en la cuota (no hay Pago real detrás),
-  // así que su fecha se corrige aquí; en créditos normales la fecha del pago
-  // se corrige desde el historial de pagos. La mayoría de los abonos
-  // importados no conservan fechaPago: con `montoPagado` > 0 el campo también
-  // se habilita para ASIGNARLA por primera vez (el backend lo admite).
-  // Con pago real detrás (`tienePagoReal`) la fecha del abono no se corrige
-  // aquí: el backend la rechaza y manda al historial de pagos.
-  const tieneAbono = Boolean(cargaHistoricaEn && !cuota.tienePagoReal &&
+  // En cartera histórica el abono vive en la cuota: el importado no tiene
+  // Pago detrás (no sale en el historial) y hasta uno real posterior no
+  // quita que la fecha del abono se corrige aquí — el backend lo admite.
+  // En créditos normales la fecha del pago se corrige desde el historial.
+  // La mayoría de los abonos importados no conservan fechaPago: con
+  // `montoPagado` > 0 el campo también se habilita para ASIGNARLA por
+  // primera vez.
+  const tieneAbono = Boolean(cargaHistoricaEn &&
     (cuota.fechaPago || Number(cuota.montoPagado ?? 0) > 0));
   const claveAbono = tieneAbono && cuota.fechaPago
     ? getBogotaDateKey(cuota.fechaPago)
@@ -302,8 +302,10 @@ const pesosEditablesCuota = /^[\d.]*$/
  * que al llegar al endpoint el `montoPagado` ya quedó guardado.
  */
 function permiteCorregirFechaAbono(editando: EdicionCuota, esHistorica: boolean): boolean {
-  return !editando.tienePagoReal && (editando.tieneAbono ||
-    (esHistorica && parseCOPInputToNumber(editando.valores.pagado) > 0));
+  // `tieneAbono` ya implica cartera histórica; en créditos normales el
+  // abono no existe aquí y su fecha se corrige en el historial de pagos.
+  return editando.tieneAbono ||
+    (esHistorica && parseCOPInputToNumber(editando.valores.pagado) > 0);
 }
 
 function correccionDeValores(
