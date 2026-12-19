@@ -44,10 +44,10 @@ test('identifica precio, inicial, total a financiar y el abonado con la inicial 
   const resumen = within(screen.getByRole('region', { name: 'Resumen de la Cuenta' }))
   expect(resumen.getAllByRole('term').map(n => n.textContent)).toEqual([
     'Valor del artículo', 'Cuota inicial', 'A financiar', 'Interés total',
-    'Total de la obligación financiada', 'Abonado a la fecha', 'Saldo pendiente',
+    'Total de la obligación', 'Abonado a la fecha', 'Saldo pendiente',
   ])
   expect(resumen.getAllByRole('definition').map(n => n.textContent?.replace(/\s/g, ''))).toEqual([
-    '$1.680.000', '$240.000', '$1.440.000', '$0', '$1.440.000', '$330.000', '$1.350.000',
+    '$1.680.000', '$240.000', '$1.440.000', '$0', '$1.680.000', '$330.000', '$1.350.000',
   ])
 })
 

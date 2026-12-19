@@ -128,6 +128,13 @@ export interface CrearPrestamoDto {
   cuotaInicial?: number
   notas?: string
   garantia?: string
+  /**
+   * Ruta destino del crédito. El backend la valida contra las rutas del
+   * creador (cobrador/supervisor/coordinador solo las suyas) y la usa tanto
+   * para `Prestamo.rutaId` como para asignar al cliente si aún no está en
+   * ella. Sin ella, se usa la ruta activa del cliente o falla si no tiene.
+   */
+  rutaId?: string
 }
 
 /**

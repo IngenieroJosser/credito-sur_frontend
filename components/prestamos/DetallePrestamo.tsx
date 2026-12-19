@@ -2,7 +2,7 @@
 
 import React, { useId, useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
-import { Calendar, User, FileText, TrendingUp, Package, Image as ImageIcon, ChevronRight, Clock, BarChart3, AlertTriangle, History, Pencil } from 'lucide-react';
+import { Calendar, User, FileText, TrendingUp, Package, Image as ImageIcon, ChevronRight, Clock, BarChart3, AlertTriangle, History, Pencil, Plus, Trash2 } from 'lucide-react';
 import { formatCurrency, cn, resolveMediaUrl, formatMilesCOP, formatCOPInputValue, parseCOPInputToNumber } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotification } from '@/components/providers/NotificationProvider';
@@ -293,6 +293,24 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
 
 const pesosEditablesCuota = /^[\d.]*$/
 
+/** Una fila del lote de corrección: la cuota a corregir y su borrador. */
+interface FilaCorreccionLote {
+  clave: string;
+  edicion: EdicionCuota;
+}
+
+/** Fila sin cuota elegida todavía: el selector la completa. */
+function edicionCuotaVacia(): EdicionCuota {
+  return {
+    id: '', numero: 0,
+    fecha: '', fechaOriginal: '',
+    fechaAbono: '', fechaAbonoOriginal: '', tieneAbono: false, tienePagoReal: false,
+    motivo: '',
+    valores: { capital: '', pagado: '' },
+    registrado: { capital: 0, interes: 0, mora: 0, pagado: 0 },
+  };
+}
+
 /**
  * Interpreta el borrador de la corrección por cuota: aquí solo se edita el
  * CAPITAL (y el abonado en cartera histórica). El interés pactado viaja
@@ -314,6 +332,12 @@ function permiteCorregirFechaAbono(_editando: EdicionCuota, esHistorica: boolean
   // En créditos normales el abono es un pago real y su fecha se corrige en
   // el historial de pagos.
   return esHistorica;
+}
+
+/** ¿La fila tiene algún cambio de fecha pendiente de aplicar? */
+function tieneCambioFechasCuota(e: EdicionCuota, esHistorica: boolean): boolean {
+  return e.fecha !== e.fechaOriginal ||
+    (permiteCorregirFechaAbono(e, esHistorica) && e.fechaAbono !== e.fechaAbonoOriginal);
 }
 
 function correccionDeValores(
@@ -849,7 +873,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
                 ['Cuota inicial', datos.inicial, 'text-slate-900'],
                 ['A financiar', datos.aFinanciar, 'text-slate-900'],
                 ['Interés total', prestamo.interesTotal, 'text-amber-700'],
-                ['Total de la obligación financiada', datos.obligacionFinanciada, 'text-slate-900'],
+                ['Total de la obligación', datos.obligacionFinanciada, 'text-slate-900'],
                 ['Abonado a la fecha', Number(prestamo.totalPagado ?? 0) + Number(datos.inicial ?? 0), 'text-emerald-700'],
                 ['Saldo pendiente', prestamo.saldoPendiente, 'text-rose-600'],
               ] as const).map(([etiqueta, valor, color]) => (
@@ -1145,22 +1169,13 @@ function TarjetaCuotaActual({ tipoAmortizacion, cuotaActual, cuotaActualUI, cuot
 
 type CargoReversion = { id: string; motivo: string };
 
-function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversar, editandoCuota, onEditandoCuotaChange, onGuardarCorreccion, revisionCuota, onVolverRevision, tratamientoExcedente, onTratamientoExcedente, autorizoCuota, onAutorizoCuota, esHistorica }: Readonly<{
+function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversar, editandoCuota }: Readonly<{
   cargos: PrestamoDetalle['cuotas'];
   cargo: CargoReversion | null;
   onCargoChange: React.Dispatch<React.SetStateAction<CargoReversion | null>>;
   guardando: boolean;
   onReversar: () => Promise<void>;
   editandoCuota: EdicionCuota | null;
-  onEditandoCuotaChange: React.Dispatch<React.SetStateAction<EdicionCuota | null>>;
-  onGuardarCorreccion: () => Promise<void>;
-  revisionCuota: { simulacion: SimulacionEdicionPrestamo; tratamiento: TratamientoExcedente } | null;
-  onVolverRevision: () => void;
-  tratamientoExcedente: TratamientoExcedente;
-  onTratamientoExcedente: (t: TratamientoExcedente) => void;
-  autorizoCuota: boolean;
-  onAutorizoCuota: (v: boolean) => void;
-  esHistorica: boolean;
 }>) {
   return (
     <>
@@ -1190,12 +1205,6 @@ function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversa
         </div>
       ))}
 
-      <DialogoCorregirCuota editandoCuota={editandoCuota}
-        onEditandoCuotaChange={onEditandoCuotaChange}
-        guardando={guardando} onGuardarCorreccion={onGuardarCorreccion}
-        revisionCuota={revisionCuota} onVolverRevision={onVolverRevision}
-        tratamientoExcedente={tratamientoExcedente} onTratamientoExcedente={onTratamientoExcedente}
-        autorizoCuota={autorizoCuota} onAutorizoCuota={onAutorizoCuota} esHistorica={esHistorica} />
     </>
   );
 }
@@ -1224,9 +1233,28 @@ function FilaAntesDespues({ etiqueta, antes, despues }: Readonly<{ etiqueta: str
   )
 }
 
+/** Todo lo que el modo «varias cuotas» necesita del padre. */
+type LoteCorreccionProps = {
+  filas: FilaCorreccionLote[];
+  cuotas: CuotaUI[];
+  motivo: string;
+  onMotivo: (v: string) => void;
+  enRevision: boolean;
+  revision: { correcciones: CorreccionCuotaObligacion[]; simulacion: SimulacionEdicionPrestamo; tratamiento: TratamientoExcedente } | null;
+  autorizo: boolean;
+  onAutorizo: (v: boolean) => void;
+  onElegirCuota: (clave: string, cuotaId: string) => void;
+  onActualizarFila: (clave: string, edicion: EdicionCuota) => void;
+  onQuitarFila: (clave: string) => void;
+  onAgregarFila: () => void;
+  onGuardar: () => void;
+  onVolverRevision: () => void;
+};
+
 function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando, onGuardarCorreccion,
   revisionCuota, onVolverRevision, tratamientoExcedente, onTratamientoExcedente,
-  autorizoCuota, onAutorizoCuota, esHistorica }: Readonly<{
+  autorizoCuota, onAutorizoCuota, esHistorica,
+  lote, onSolicitarLote, onCerrar }: Readonly<{
   editandoCuota: EdicionCuota | null;
   onEditandoCuotaChange: React.Dispatch<React.SetStateAction<EdicionCuota | null>>;
   guardando: boolean;
@@ -1238,31 +1266,54 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   autorizoCuota: boolean;
   onAutorizoCuota: (v: boolean) => void;
   esHistorica: boolean;
+  lote: LoteCorreccionProps | null;
+  onSolicitarLote: () => void;
+  onCerrar: () => void;
 }>) {
-  if (!editandoCuota) return null;
-  const { valido, cambio } = correccionDeValores(editandoCuota, esHistorica);
-  const fechaAbonoEditable = permiteCorregirFechaAbono(editandoCuota, esHistorica);
-  const enRevision = Boolean(revisionCuota);
-  const motivoListo = editandoCuota.motivo.trim().length >= 10;
-  const puedeConfirmar = motivoListo && valido && (!enRevision || autorizoCuota);
-  const resumenCuota = revisionCuota?.simulacion.correccionesCuotas
-    ?.find((c) => c.cuotaId === editandoCuota.id)
-  const excedente = revisionCuota?.simulacion.excedente
+  /*
+   * Un solo modal para corregir UNA cuota o VARIAS: el alcance se cambia con
+   * el selector de arriba sin cerrar la ventana. `modo` recuerda la vista
+   * elegida; cuando el padre abre directamente el lote (botón «Corregir
+   * varias cuotas») o queda solo la corrección simple, la vista se ajusta
+   * sola a lo que haya datos.
+   */
+  const [modo, setModo] = useState<'una' | 'varias'>('una');
+  const hayLote = Boolean(lote?.filas?.length);
+  useEffect(() => {
+    if (!editandoCuota && hayLote) setModo('varias');
+    else if (editandoCuota && !hayLote) setModo('una');
+  }, [editandoCuota, hayLote]);
+  const vistaLote = hayLote && (modo === 'varias' || !editandoCuota);
+  if (!editandoCuota && !hayLote) return null;
+
+  // ── Vista «una cuota» ────────────────────────────────────────────────
+  const evaluacionSimple: { valido: boolean; cambio: boolean; correccion: CorreccionCuotaObligacion | null } = editandoCuota
+    ? correccionDeValores(editandoCuota, esHistorica)
+    : { valido: false, cambio: false, correccion: null };
+  const { valido, cambio } = evaluacionSimple;
+  const fechaAbonoEditable = editandoCuota ? permiteCorregirFechaAbono(editandoCuota, esHistorica) : false;
+  const enRevision = vistaLote ? Boolean(lote?.enRevision) : Boolean(revisionCuota);
+  const motivoListo = (editandoCuota?.motivo.trim().length ?? 0) >= 10;
+  const puedeConfirmar = !vistaLote && motivoListo && valido && (!enRevision || autorizoCuota);
+  const resumenCuota = editandoCuota
+    ? revisionCuota?.simulacion.correccionesCuotas?.find((c) => c.cuotaId === editandoCuota.id)
+    : undefined;
+  const excedente = vistaLote ? lote?.revision?.simulacion.excedente : revisionCuota?.simulacion.excedente;
   const ayudaExcedente = tratamientosExcedenteCuota.find((t) => t.value === tratamientoExcedente)?.ayuda
 
   // Cifras en vivo para que se vea la relación obligación ↔ abonado mientras
   // se corrige: el interés y la mora viajan intactos, así que el total y el
   // pendiente se recalculan solos con lo que haya en los campos.
-  const capitalBorrador = parseCOPInputToNumber(editandoCuota.valores.capital)
-  const pagadoBorrador = parseCOPInputToNumber(editandoCuota.valores.pagado)
-  const capitalVivo = Number.isSafeInteger(capitalBorrador) && capitalBorrador >= 0
-    ? capitalBorrador : editandoCuota.registrado.capital
-  const pagadoVivo = Number.isSafeInteger(pagadoBorrador) && pagadoBorrador >= 0
-    ? pagadoBorrador : editandoCuota.registrado.pagado
-  const abonadoVivo = esHistorica ? pagadoVivo : editandoCuota.registrado.pagado
-  const obligacionViva = capitalVivo + editandoCuota.registrado.interes + editandoCuota.registrado.mora
-  const pendienteVivo = Math.max(0, obligacionViva - abonadoVivo)
-  const excedenteVivo = Math.max(0, abonadoVivo - obligacionViva)
+  const capitalBorrador = editandoCuota ? parseCOPInputToNumber(editandoCuota.valores.capital) : NaN;
+  const pagadoBorrador = editandoCuota ? parseCOPInputToNumber(editandoCuota.valores.pagado) : NaN;
+  const capitalVivo = editandoCuota && Number.isSafeInteger(capitalBorrador) && capitalBorrador >= 0
+    ? capitalBorrador : editandoCuota?.registrado.capital ?? 0;
+  const pagadoVivo = editandoCuota && Number.isSafeInteger(pagadoBorrador) && pagadoBorrador >= 0
+    ? pagadoBorrador : editandoCuota?.registrado.pagado ?? 0;
+  const abonadoVivo = esHistorica ? pagadoVivo : editandoCuota?.registrado.pagado ?? 0;
+  const obligacionViva = capitalVivo + (editandoCuota?.registrado.interes ?? 0) + (editandoCuota?.registrado.mora ?? 0);
+  const pendienteVivo = Math.max(0, obligacionViva - abonadoVivo);
+  const excedenteVivo = Math.max(0, abonadoVivo - obligacionViva);
   // El selector solo aparece cuando la corrección realmente genera excedente:
   // estimado en vivo y confirmado por la simulación si ya corrió.
   const hayExcedente = excedenteVivo > 0 || (excedente?.total ?? 0) > 0
@@ -1271,6 +1322,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   // corrección que viajó en la huella ya no describe lo que se quiere guardar.
   const actualizarValores = (campo: keyof EdicionCuota['valores']) =>
     (evento: React.ChangeEvent<HTMLInputElement>) => {
+      if (!editandoCuota) return;
       onEditandoCuotaChange({
         ...editandoCuota,
         valores: { ...editandoCuota.valores, [campo]: importeEditadoCuota(evento.target.value) },
@@ -1278,30 +1330,188 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
       if (enRevision) onVolverRevision()
     }
 
+  // ── Vista «varias cuotas» ────────────────────────────────────────────
+  const filasLote = lote?.filas ?? [];
+  const motivoLoteListo = (lote?.motivo.trim().length ?? 0) >= 10;
+  const idsLote = filasLote.map((f) => f.edicion.id).filter(Boolean);
+  const hayCuotaVacia = filasLote.some((f) => !f.edicion.id);
+  const hayRepetidaLote = new Set(idsLote).size !== idsLote.length;
+  const algunaInvalidaLote = filasLote.some((f) => {
+    if (!f.edicion.id) return false;
+    const r = correccionDeValores(f.edicion, esHistorica);
+    return r.cambio && !r.valido;
+  });
+  const hayCambiosLote = filasLote.some((f) => {
+    const r = correccionDeValores(f.edicion, esHistorica);
+    return r.cambio || tieneCambioFechasCuota(f.edicion, esHistorica);
+  });
+  const puedeConfirmarLote = Boolean(lote) && motivoLoteListo && !hayCuotaVacia &&
+    !hayRepetidaLote && !algunaInvalidaLote && hayCambiosLote && (!enRevision || Boolean(lote?.autorizo));
+  const idsOcupados = new Set(idsLote);
+  const corregidasLote = lote?.revision?.simulacion.correccionesCuotas?.filter((c) =>
+    c.antes.monto !== c.despues.monto || c.antes.montoPagado !== c.despues.montoPagado ||
+    c.antes.montoCapital !== c.despues.montoCapital || c.antes.montoInteres !== c.despues.montoInteres ||
+    c.antes.montoInteresMora !== c.despues.montoInteresMora) ?? [];
+  const excedenteLote = lote?.revision?.simulacion.excedente;
+
   return (
-    <Modal isOpen onClose={() => onEditandoCuotaChange(null)}
-      title={`Corregir la cuota ${editandoCuota.numero}`} size="md"
+    <Modal isOpen onClose={onCerrar}
+      title={vistaLote ? 'Corregir cuotas del plan' : `Corregir la cuota ${editandoCuota?.numero ?? ''}`}
+      size={vistaLote ? 'xl' : 'md'}
       footer={
         <>
-          <button type="button" disabled={guardando}
-            onClick={() => onEditandoCuotaChange(null)}
+          <button type="button" disabled={guardando} onClick={onCerrar}
             className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-50">
             Cancelar
           </button>
           {enRevision && (
             <button type="button" disabled={guardando}
-              onClick={onVolverRevision}
+              onClick={() => (vistaLote ? lote?.onVolverRevision() : onVolverRevision())}
               className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-50">
               Volver a editar
             </button>
           )}
-          <button type="button" disabled={guardando || !puedeConfirmar}
-            onClick={() => void onGuardarCorreccion()}
+          <button type="button" disabled={guardando || !(vistaLote ? puedeConfirmarLote : puedeConfirmar)}
+            onClick={() => { if (vistaLote) lote?.onGuardar(); else void onGuardarCorreccion(); }}
             className="rounded-xl bg-accion px-4 py-2 text-sm font-semibold text-white hover:bg-accion-fuerte disabled:opacity-50">
             {guardando ? 'Guardando…' : enRevision ? 'Confirmar corrección' : 'Guardar corrección'}
           </button>
         </>
       }>
+      {/* Alcance de la corrección: una cuota o varias, sin cerrar el modal. */}
+      <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1" role="group"
+        aria-label="Cuotas a corregir">
+        <button type="button" aria-pressed={!vistaLote} disabled={!editandoCuota || guardando}
+          onClick={() => setModo('una')}
+          className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50',
+            !vistaLote ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
+          Una cuota
+        </button>
+        <button type="button" aria-pressed={vistaLote} disabled={guardando}
+          onClick={() => { setModo('varias'); onSolicitarLote(); }}
+          className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50',
+            vistaLote ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
+          Varias cuotas
+        </button>
+      </div>
+
+      {vistaLote && lote ? (
+        <div className="mt-4 space-y-4">
+          <p className="text-xs text-slate-600">
+            Corrija las fechas y la obligación de varias cuotas del mismo crédito; el cambio queda auditado.
+            Las obligaciones se revisan y confirman una sola vez para todo el lote.
+          </p>
+          {lote.filas.map((fila, indice) => (
+            <FilaCorreccionLoteUI key={fila.clave} fila={fila} indice={indice} cuotas={lote.cuotas}
+              idsOcupados={idsOcupados} esHistorica={esHistorica} guardando={guardando}
+              onElegirCuota={lote.onElegirCuota} onActualizar={lote.onActualizarFila} onQuitar={lote.onQuitarFila} />
+          ))}
+          <button type="button" disabled={guardando} onClick={lote.onAgregarFila}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+            <Plus size={14} aria-hidden="true" /> Agregar otra cuota
+          </button>
+          {hayRepetidaLote && (
+            <p role="alert" className="text-xs font-medium text-rose-700">
+              Hay cuotas repetidas: cada cuota solo puede corregirse una vez en el lote.
+            </p>
+          )}
+          {!hayCambiosLote && filasLote.length > 0 && (
+            <p className="text-xs font-medium text-slate-500">
+              Todavía no hay cambios: ajuste una fecha, un capital o un abonado en alguna fila.
+            </p>
+          )}
+
+          {lote.enRevision && lote.revision && corregidasLote.length > 0 && (
+            <section aria-label="Revisión de la corrección en lote"
+              className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
+              <h4 className="text-xs font-black uppercase tracking-wider text-emerald-900">Revise antes de confirmar</h4>
+              <div className="mt-2 space-y-3">
+                {corregidasLote.map((c) => (
+                  <div key={c.cuotaId} className="rounded-lg bg-white/70 p-2">
+                    <p className="text-xs font-black text-emerald-950">Cuota {c.numeroCuota}</p>
+                    <table className="mt-1 w-full text-sm">
+                      <tbody className="divide-y divide-emerald-100">
+                        <FilaAntesDespues etiqueta="Obligación" antes={c.antes.monto} despues={c.despues.monto} />
+                        <FilaAntesDespues etiqueta="Abonado" antes={c.antes.montoPagado} despues={c.despues.montoPagado} />
+                        {c.antes.montoCapital !== c.despues.montoCapital &&
+                          <FilaAntesDespues etiqueta="Capital" antes={c.antes.montoCapital} despues={c.despues.montoCapital} />}
+                        {c.antes.montoInteres !== c.despues.montoInteres &&
+                          <FilaAntesDespues etiqueta="Interés" antes={c.antes.montoInteres} despues={c.despues.montoInteres} />}
+                        {c.antes.montoInteresMora !== c.despues.montoInteresMora &&
+                          <FilaAntesDespues etiqueta="Mora" antes={c.antes.montoInteresMora} despues={c.despues.montoInteresMora} />}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+              {lote.revision.simulacion.saldoPendiente != null && (
+                <p className="mt-2 text-xs text-emerald-950">
+                  Saldo pendiente del crédito después del cambio:{' '}
+                  <strong>{formatCurrency(lote.revision.simulacion.saldoPendiente)}</strong>
+                </p>
+              )}
+              {excedenteLote && excedenteLote.total > 0 && (
+                <div role="alert" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                  <p>
+                    Excedente a favor del cliente: {formatCurrency(excedenteLote.total)} — con el tratamiento
+                    «{tratamientosExcedenteCuota.find((t) => t.value === lote.revision?.tratamiento)?.label}» se
+                    distribuye así:
+                  </p>
+                  <ul className="mt-1 list-disc pl-4 font-medium">
+                    {excedenteLote.aplicaciones.map((a, i) => (
+                      <li key={`a-${i}`}>
+                        {formatCurrency(a.monto)} a la cuota {a.numeroCuota}
+                        {a.tratamiento === 'CAPITAL' ? ' (prepago de capital)' : ' (cuota vencida)'}.
+                      </li>
+                    ))}
+                    {excedenteLote.remanentes.map((r, i) => (
+                      <li key={`r-${i}`}>
+                        {formatCurrency(r.monto)} queda {excedenteLote.saldoAFavor > 0 ? 'a favor del cliente' : 'por devolver'}
+                        {' '}desde la cuota {r.numeroCuota}.
+                      </li>
+                    ))}
+                    {excedenteLote.interesCondonadoAdicional > 0 && (
+                      <li>
+                        Interés no corrido condonado: {formatCurrency(excedenteLote.interesCondonadoAdicional)}.
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
+              <label className="mt-3 flex items-start gap-2 text-xs font-medium text-emerald-950">
+                <input type="checkbox" checked={lote.autorizo} disabled={guardando}
+                  onChange={(e) => lote.onAutorizo(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300" />
+                Confirmo que los soportes justifican corregir la obligación de estas cuotas
+                {excedenteLote && excedenteLote.total > 0 ? ' y el tratamiento del excedente' : ''}.
+              </label>
+            </section>
+          )}
+
+          {filasLote.some((f) => correccionDeValores(f.edicion, esHistorica).cambio) && (
+            <div>
+              <label htmlFor="correccion-lote-tratamiento" className="block text-xs font-semibold text-slate-700">
+                Si alguna corrección deja dinero a favor del cliente, ¿cómo se trata?
+              </label>
+              <div className="mt-1">
+                <Selector id="correccion-lote-tratamiento" etiqueta="Tratamiento del excedente"
+                  opciones={tratamientosExcedenteCuota} value={tratamientoExcedente}
+                  disabled={guardando} onChange={onTratamientoExcedente} />
+              </div>
+              <AyudaTratumientoExcedente valor={tratamientoExcedente} />
+            </div>
+          )}
+
+          <label className="block text-xs font-semibold text-slate-700">
+            Motivo del lote (mínimo 10 caracteres, aplica a todas las correcciones){' '}
+            <input type="text" value={lote.motivo} maxLength={300}
+              onChange={(e) => lote.onMotivo(e.target.value)}
+              placeholder="Ej.: la importación asumió abonos que la tarjeta no registra"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </label>
+        </div>
+      ) : editandoCuota ? (
+        <>
       <p className="text-xs text-slate-600">
         Corrija las fechas y la obligación de la cuota; el cambio queda auditado.
       </p>
@@ -1523,7 +1733,150 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </label>
       </div>
+        </>
+      ) : null}
     </Modal>
+  );
+}
+
+/** Explica en palabras qué hace cada tratamiento del excedente con las cuotas. */
+function AyudaTratumientoExcedente({ valor }: Readonly<{ valor: TratamientoExcedente }>) {
+  const explicacion: Record<TratamientoExcedente, string> = {
+    VENCIDAS: 'El dinero a favor baja primero a las cuotas vencidas, de la más antigua a la más reciente: cada una queda pagada o reducida antes de tocar las que aún no vencen. Es lo que el cliente espera: «pagué de más, que se descuente de lo que debo».',
+    CAPITAL: 'Como un abono extraordinario: cubre primero lo ya exigible y luego prepaga capital desde la ÚLTIMA cuota hacia atrás, acortando el final del plan. El interés que ya no se va a causar queda condonado y se muestra aparte en la revisión.',
+    SALDO_FAVOR: 'No toca ninguna cuota: el dinero queda registrado a favor del cliente y se descuenta de su próximo pago o se devuelve cuando lo pida. Las cuotas siguen debiendo lo mismo.',
+    DEVOLUCION: 'No toca ninguna cuota: registra la salida del dinero por caja (se devuelve en efectivo o transferencia). Solo elegir esta opción cuando la devolución ya se hizo o se hace en el momento.',
+  };
+  return <p className="mt-1 text-[11px] font-medium text-slate-500">{explicacion[valor]}</p>;
+}
+
+/** Una fila del lote: la cuota, sus fechas y sus valores, todo editable. */
+function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, guardando,
+  onElegirCuota, onActualizar, onQuitar }: Readonly<{
+  fila: FilaCorreccionLote;
+  indice: number;
+  cuotas: CuotaUI[];
+  /** Cuotas ya tomadas por otras filas del lote. */
+  idsOcupados: Set<string>;
+  esHistorica: boolean;
+  guardando: boolean;
+  onElegirCuota: (clave: string, cuotaId: string) => void;
+  onActualizar: (clave: string, edicion: EdicionCuota) => void;
+  onQuitar: (clave: string) => void;
+}>) {
+  const e = fila.edicion;
+  const { valido, cambio } = correccionDeValores(e, esHistorica);
+  const fechaAbonoEditable = permiteCorregirFechaAbono(e, esHistorica);
+  const opciones = cuotas.map((c) => ({
+    value: c.id as string,
+    label: `Cuota ${c.numero} · vence ${formatDate(c.fechaVencimientoProrroga || c.fecha)}`,
+    disabled: idsOcupados.has(c.id as string) && c.id !== e.id,
+  }));
+  const capitalBorrador = parseCOPInputToNumber(e.valores.capital);
+  const pagadoBorrador = parseCOPInputToNumber(e.valores.pagado);
+  const capitalVivo = Number.isSafeInteger(capitalBorrador) && capitalBorrador >= 0 ? capitalBorrador : e.registrado.capital;
+  const pagadoVivo = Number.isSafeInteger(pagadoBorrador) && pagadoBorrador >= 0 ? pagadoBorrador : e.registrado.pagado;
+  const abonadoVivo = esHistorica ? pagadoVivo : e.registrado.pagado;
+  const obligacionViva = capitalVivo + e.registrado.interes + e.registrado.mora;
+  const pendienteVivo = Math.max(0, obligacionViva - abonadoVivo);
+  const excedenteVivo = Math.max(0, abonadoVivo - obligacionViva);
+  const hayCambio = cambio || tieneCambioFechasCuota(e, esHistorica);
+
+  const cambiarValor = (campo: keyof EdicionCuota['valores']) =>
+    (evento: React.ChangeEvent<HTMLInputElement>) =>
+      onActualizar(fila.clave, { ...e, valores: { ...e.valores, [campo]: importeEditadoCuota(evento.target.value) } });
+
+  return (
+    <fieldset className={cn('rounded-xl border p-3',
+      hayCambio ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200 bg-slate-50/60')}>
+      <legend className="flex w-full items-center justify-between gap-2 px-1">
+        <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+          Corrección {indice + 1}{e.numero ? ` · cuota ${e.numero}` : ''}
+        </span>
+        <button type="button" disabled={guardando} onClick={() => onQuitar(fila.clave)}
+          aria-label={`Quitar la corrección ${indice + 1}`}
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40">
+          <Trash2 size={14} aria-hidden="true" />
+        </button>
+      </legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
+          Cuota a corregir
+          <Selector value={e.id} onChange={(v) => onElegirCuota(fila.clave, v)}
+            opciones={opciones} placeholder="Seleccione la cuota" etiqueta="Cuota a corregir"
+            disabled={guardando} className="mt-1" />
+        </label>
+        <label className="block text-xs font-semibold text-slate-700">
+          Fecha de pago / abono (opcional)
+          <CampoFecha value={e.fechaAbono} disabled={!fechaAbonoEditable || !e.id || guardando}
+            onChange={(valor) => onActualizar(fila.clave, { ...e, fechaAbono: valor })} />
+        </label>
+        <label className="block text-xs font-semibold text-slate-700">
+          Fecha de vencimiento (opcional)
+          <CampoFecha value={e.fecha} disabled={!e.id || guardando}
+            onChange={(valor) => onActualizar(fila.clave, { ...e, fecha: valor })} />
+        </label>
+        <div>
+          <label htmlFor={`${fila.clave}-capital`} className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
+            Capital de la obligación
+          </label>
+          <input id={`${fila.clave}-capital`} inputMode="numeric" disabled={guardando || !e.id}
+            className={cn('mt-0.5 min-h-11 w-full rounded-lg border px-3 py-2 text-sm tabular-nums',
+              cambio ? 'border-blue-400 bg-white' : 'border-slate-300 bg-white')}
+            value={e.valores.capital} onChange={cambiarValor('capital')} />
+        </div>
+        <div>
+          {esHistorica ? (
+            <>
+              <label htmlFor={`${fila.clave}-pagado`} className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
+                Abonado real
+              </label>
+              <input id={`${fila.clave}-pagado`} inputMode="numeric" disabled={guardando || !e.id}
+                className="mt-0.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums"
+                value={e.valores.pagado} onChange={cambiarValor('pagado')} />
+            </>
+          ) : (
+            <p className="text-xs text-slate-600">
+              Abonado registrado:{' '}
+              <strong className="tabular-nums text-slate-800">{formatCurrency(e.registrado.pagado)}</strong>
+              <span className="mt-0.5 block text-[11px] font-medium text-slate-500">
+                Los pagos reales se corrigen desde el historial de pagos.
+              </span>
+            </p>
+          )}
+        </div>
+      </div>
+      {e.id && (
+        <dl className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-200/80 pt-2 text-[11px]">
+          <div>
+            <dt className="text-slate-500">Interés pactado</dt>
+            <dd className="tabular-nums font-semibold text-slate-700">{formatCurrency(e.registrado.interes)}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">Total obligación</dt>
+            <dd className={cn('tabular-nums font-black',
+              obligacionViva !== e.registrado.capital + e.registrado.interes + e.registrado.mora
+                ? 'text-blue-700' : 'text-slate-800')}>
+              {formatCurrency(obligacionViva)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">Pendiente por cobrar</dt>
+            <dd className="tabular-nums font-bold text-slate-800">{formatCurrency(pendienteVivo)}</dd>
+          </div>
+        </dl>
+      )}
+      {e.id && cambio && !valido && (
+        <p role="alert" className="mt-2 text-[11px] font-medium text-rose-700">
+          Los importes deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.
+        </p>
+      )}
+      {e.id && excedenteVivo > 0 && (
+        <p role="alert" className="mt-2 text-[11px] font-semibold text-amber-700">
+          El abonado supera la obligación por {formatCurrency(excedenteVivo)}: en la revisión se decide a qué cuotas va ese dinero.
+        </p>
+      )}
+    </fieldset>
   );
 }
 
@@ -1612,7 +1965,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
   // administrativo (misma regla que EditarPrestamoModal) y solo con el
   // resultado a la vista se confirma con motivo y autorización.
   const [revisionCuota, setRevisionCuota] = useState<{
-    correccion: CorreccionCuotaObligacion
+    correcciones: CorreccionCuotaObligacion[]
     simulacion: SimulacionEdicionPrestamo
     tratamiento: TratamientoExcedente
   } | null>(null);
@@ -1623,6 +1976,26 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     setAutorizoCuota(false);
     setTratamientoExcedente('VENCIDAS');
   }, [editandoCuota?.id]);
+
+  /* Corrección en lote: el mismo diálogo pero con varias cuotas a la vez,
+     como el registro de pagos en lote de oficina. Cada fila corrige su
+     cuota (fechas, capital y —en histórica— el abonado); la obligación de
+     todas viaja en UNA simulación y UNA confirmación del plan
+     administrativo, y las fechas se aplican después por cuota. */
+  const [editandoLote, setEditandoLote] = useState<FilaCorreccionLote[] | null>(null);
+  const [motivoLote, setMotivoLote] = useState('');
+  const [revisionLote, setRevisionLote] = useState<{
+    correcciones: CorreccionCuotaObligacion[]
+    simulacion: SimulacionEdicionPrestamo
+    tratamiento: TratamientoExcedente
+  } | null>(null);
+  const [autorizoLote, setAutorizoLote] = useState(false);
+  useEffect(() => {
+    setRevisionLote(null);
+    setAutorizoLote(false);
+    setTratamientoExcedente('VENCIDAS');
+    setMotivoLote('');
+  }, [editandoLote === null]);
 
   // La corrección de fecha aplica a cualquier cuota del crédito: las que ya
   // tienen pagos, abonos parciales o prórroga conservan su estado (el backend
@@ -1658,7 +2031,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
   }
 
   /** Aplica los cambios de fecha pendientes por el endpoint documental. */
-  async function guardarFechasCuota(e: EdicionCuota): Promise<boolean> {
+  async function guardarFechasCuota(e: EdicionCuota, motivo: string): Promise<boolean> {
     const esHistorica = Boolean(prestamo.cargaHistoricaEn);
     const cambioVencimiento =
       e.fecha !== e.fechaOriginal ? e.fecha : undefined;
@@ -1670,9 +2043,14 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     await prestamosService.corregirFechaCuota(prestamo.id, e.id, {
       ...(cambioVencimiento ? { nuevaFechaVencimiento: cambioVencimiento } : {}),
       ...(cambioAbono ? { nuevaFechaPago: cambioAbono } : {}),
-      motivo: e.motivo.trim(),
+      motivo,
     });
     return true;
+  }
+
+  /** ¿La fila tiene algún cambio de fecha pendiente? */
+  function fechasPendientesCuota(e: EdicionCuota): boolean {
+    return tieneCambioFechasCuota(e, Boolean(prestamo.cargaHistoricaEn));
   }
 
   async function guardarCorreccionCuota() {
@@ -1704,7 +2082,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
           tratamientoExcedente,
         };
         const simulacion = await prestamosService.simularPlanAdministrativo(prestamo.id, datos);
-        setRevisionCuota({ correccion: correccion!, simulacion, tratamiento: tratamientoExcedente });
+        setRevisionCuota({ correcciones: [correccion!], simulacion, tratamiento: tratamientoExcedente });
         setAutorizoCuota(false);
       } catch (error) {
         showNotification('error', mensajeDeError(error, 'No se pudo simular la corrección.', { operacionFinanciera: true }), 'Corrección de cuota');
@@ -1722,7 +2100,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
         // ya se movió una vez y esto reescribe la obligación, no un pago.
         await prestamosService.confirmarPlanAdministrativo(prestamo.id, {
           version: prestamo.version,
-          correccionesCuotas: [revisionCuota.correccion],
+          correccionesCuotas: revisionCuota.correcciones,
           tratamientoExcedente: revisionCuota.tratamiento,
           motivo: editandoCuota.motivo.trim(),
           huella: revisionCuota.simulacion.huella ?? '',
@@ -1733,7 +2111,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
         // documental y no entran en la huella del plan.
         if (cambioVencimiento || cambioAbono) {
           try {
-            await guardarFechasCuota(editandoCuota);
+            await guardarFechasCuota(editandoCuota, editandoCuota.motivo.trim());
           } catch (fechaError) {
             showNotification('warning',
               `La cuota quedó corregida, pero la fecha no: ${mensajeDeError(fechaError, 'intente de nuevo.', { operacionFinanciera: true })}`,
@@ -1746,7 +2124,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
           showNotification('warning', 'No hay cambios que guardar.', 'Corrección de cuota');
           return;
         }
-        await guardarFechasCuota(editandoCuota);
+        await guardarFechasCuota(editandoCuota, editandoCuota.motivo.trim());
         showNotification('success', `La fecha de la cuota ${editandoCuota.numero} fue corregida.`, 'Cuota actualizada');
       }
       setEditandoCuota(null);
@@ -1762,6 +2140,178 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     }
   }
 
+  /* ── Corrección en lote ────────────────────────────────────────────────
+   * Una fila por cuota. Las obligaciones de todas las filas viajan en UNA
+   * simulación y UNA confirmación (el backend acepta `correccionesCuotas`
+   * con hasta 200 entradas y calcula el excedente agregado); las fechas se
+   * aplican después, una a una, porque son corrección documental fuera de
+   * la huella del plan. Si una fecha falla, las obligaciones ya quedaron
+   * corregidas y se avisa cuáles fechas faltaron por aplicar.
+   */
+
+  const filaLoteVacia = (): FilaCorreccionLote => ({
+    clave: `fila-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    edicion: edicionCuotaVacia(),
+  });
+
+  const abrirLoteCuotas = () => {
+    if (editandoLote?.length) return;
+    // Si se llega desde la corrección de una cuota, esa fila conserva lo ya
+    // digitado (fechas, valores y motivo); si no, arranca con la primera
+    // cuota corregible: el caso más común es corregir cuotas seguidas.
+    const primera = editandoCuota ??
+      (cuotasParaLote[0]
+        ? datosEdicionCuota(cuotasParaLote[0], Boolean(prestamo.cargaHistoricaEn))
+        : edicionCuotaVacia());
+    setEditandoLote([{ clave: `fila-${Date.now()}`, edicion: primera }, filaLoteVacia()]);
+    setMotivoLote(primera.motivo ?? '');
+  };
+
+  /** Cierra el modal de corrección limpiando los dos alcances a la vez. */
+  const cerrarCorreccionCuotas = () => {
+    setEditandoCuota(null);
+    setEditandoLote(null);
+    setRevisionCuota(null);
+    setRevisionLote(null);
+    setAutorizoCuota(false);
+    setAutorizoLote(false);
+  };
+
+  const actualizarFilaLote = (clave: string, edicion: EdicionCuota) => {
+    setEditandoLote((prev) => prev?.map((f) => (f.clave === clave ? { ...f, edicion } : f)) ?? null);
+    setRevisionLote(null);
+    setAutorizoLote(false);
+  };
+
+  const elegirCuotaLote = (clave: string, cuotaId: string) => {
+    const cuota = cuotasParaLote.find((c) => c.id === cuotaId);
+    if (!cuota) return;
+    actualizarFilaLote(clave, { ...datosEdicionCuota(cuota, Boolean(prestamo.cargaHistoricaEn)), motivo: motivoLote });
+  };
+
+  const quitarFilaLote = (clave: string) => {
+    setEditandoLote((prev) => {
+      const filas = prev?.filter((f) => f.clave !== clave) ?? [];
+      return filas.length ? filas : null;
+    });
+    setRevisionLote(null);
+    setAutorizoLote(false);
+  };
+
+  const agregarFilaLote = () => {
+    setEditandoLote((prev) => (prev ? [...prev, filaLoteVacia()] : prev));
+    setRevisionLote(null);
+    setAutorizoLote(false);
+  };
+
+  async function guardarCorreccionLote() {
+    if (!editandoLote?.length || guardandoCuota) return;
+    if (motivoLote.trim().length < 10) {
+      showNotification('warning', 'El motivo debe tener al menos 10 caracteres.', 'Corrección de cuotas');
+      return;
+    }
+    const esHistorica = Boolean(prestamo.cargaHistoricaEn);
+    const evaluadas = editandoLote.map((f) => ({ fila: f, ...correccionDeValores(f.edicion, esHistorica) }));
+
+    // La misma cuota no puede aparecer dos veces: el backend la corregiría
+    // dos veces con el último valor y la primera corrección se perdería.
+    const idsVistos = new Set<string>();
+    const duplicada = evaluadas.some(({ fila }) => {
+      if (!fila.edicion.id) return false;
+      if (idsVistos.has(fila.edicion.id)) return true;
+      idsVistos.add(fila.edicion.id);
+      return false;
+    });
+    if (duplicada) {
+      showNotification('warning', 'Hay cuotas repetidas en el lote: cada cuota solo puede corregirse una vez.', 'Corrección de cuotas');
+      return;
+    }
+    const sinCuota = evaluadas.some(({ fila }) => !fila.edicion.id);
+    if (sinCuota) {
+      showNotification('warning', 'Todas las filas deben tener una cuota seleccionada.', 'Corrección de cuotas');
+      return;
+    }
+    const invalida = evaluadas.find(({ valido, cambio }) => cambio && !valido);
+    if (invalida) {
+      showNotification('warning',
+        `La cuota ${invalida.fila.edicion.numero || ''} tiene valores que no son pesos enteros no negativos, o quedaría sin obligación.`,
+        'Corrección de cuotas');
+      return;
+    }
+    const correcciones = evaluadas.map((e) => e.correccion).filter((c): c is CorreccionCuotaObligacion => c !== null);
+    const filasConFechas = evaluadas.filter(({ fila }) => fechasPendientesCuota(fila.edicion));
+    if (!correcciones.length && !filasConFechas.length) {
+      showNotification('warning', 'No hay cambios que guardar en el lote.', 'Corrección de cuotas');
+      return;
+    }
+
+    // Paso 1 — simulación única de todas las obligaciones del lote.
+    if (correcciones.length && (!revisionLote || revisionLote.tratamiento !== tratamientoExcedente)) {
+      setGuardandoCuota(true);
+      try {
+        const datos: CambiosPlanAdministrativo = {
+          version: prestamo.version,
+          correccionesCuotas: correcciones,
+          tratamientoExcedente,
+        };
+        const simulacion = await prestamosService.simularPlanAdministrativo(prestamo.id, datos);
+        setRevisionLote({ correcciones, simulacion, tratamiento: tratamientoExcedente });
+        setAutorizoLote(false);
+      } catch (error) {
+        showNotification('error', mensajeDeError(error, 'No se pudo simular la corrección.', { operacionFinanciera: true }), 'Corrección de cuotas');
+      } finally {
+        setGuardandoCuota(false);
+      }
+      return;
+    }
+
+    setGuardandoCuota(true);
+    try {
+      if (revisionLote) {
+        // Paso 2 — confirmación única con la huella simulada.
+        await prestamosService.confirmarPlanAdministrativo(prestamo.id, {
+          version: prestamo.version,
+          correccionesCuotas: revisionLote.correcciones,
+          tratamientoExcedente: revisionLote.tratamiento,
+          motivo: motivoLote.trim(),
+          huella: revisionLote.simulacion.huella ?? '',
+          tipoCambio: 'CORRECCION',
+          autorizaAjusteCartera: true,
+        });
+      }
+      // Las fechas van después, una a una: son documentales y no entran en
+      // la huella. Si una falla se reporta y las demás siguen.
+      const fallidas: number[] = [];
+      for (const { fila } of filasConFechas) {
+        try {
+          await guardarFechasCuota(fila.edicion, motivoLote.trim());
+        } catch {
+          fallidas.push(fila.edicion.numero);
+        }
+      }
+      const hechas = filasConFechas.length - fallidas.length;
+      if (fallidas.length) {
+        showNotification('warning',
+          `Obligaciones corregidas, pero la fecha no se aplicó en la(s) cuota(s) ${fallidas.join(', ')}: ${fallidas.length === hechas + fallidas.length ? 'revise y reintente' : 'las demás sí quedaron'}.`,
+          'Corrección de cuotas');
+      } else {
+        showNotification('success',
+          correcciones.length
+            ? `Se corrigieron ${correcciones.length} cuota(s) del plan${hechas ? ` y ${hechas} fecha(s)` : ''}.`
+            : `Se corrigieron ${hechas} fecha(s) de cuota.`,
+          'Cuotas actualizadas');
+      }
+      setEditandoLote(null);
+      setRevisionLote(null);
+      onCorregirCuota?.();
+    } catch (error) {
+      if ((error as { status?: number })?.status === 409) setRevisionLote(null);
+      showNotification('error', mensajeDeError(error, 'No se pudo corregir el lote de cuotas.', { operacionFinanciera: true }), 'Error');
+    } finally {
+      setGuardandoCuota(false);
+    }
+  }
+
   const isArticle = prestamo.tipoPrestamo?.toUpperCase() === 'ARTICULO';
   const precioRegistrado = Number(prestamo.precioVentaArticulo);
   const valorArticulo = Number.isFinite(precioRegistrado) && precioRegistrado > 0 ? precioRegistrado : null;
@@ -1771,8 +2321,12 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     : null;
   const capitalNoCoincide = aFinanciar !== null &&
     Math.round(aFinanciar * 100) !== Math.round(prestamo.montoPrestamo * 100);
+  // La obligación total del crédito de artículo es el precio del artículo más
+  // el interés: la inicial forma parte de la obligación y se descuenta del
+  // abonado, no del capital financiado. Así «Abonado a la fecha» (inicial +
+  // cuotas) resta contra esta cifra y el saldo cuadra.
   const obligacionFinanciada = aFinanciar !== null && prestamo.interesTotal != null
-    ? (Math.round(aFinanciar * 100) + Math.round(prestamo.interesTotal * 100)) / 100
+    ? (Math.round((aFinanciar + (inicial ?? 0)) * 100) + Math.round(prestamo.interesTotal * 100)) / 100
     : null;
 
   // La cabecera nombra el articulo financiado; sin el, el expediente de un
@@ -1953,6 +2507,12 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     }))
   }, [cuotasConSaldo, hoyBogotaKey]);
 
+  /** La cuota del plan que representa cada fila del lote, para el selector. */
+  const cuotasParaLote = useMemo(() =>
+    cuotasConSaldoUI.filter((c) => c.id && cuotaCorregible(c)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cuotasConSaldoUI, esAdminCuotas]);
+
   /*
    * En el teléfono el plan va paginado: un crédito de 52 cuotas eran 52
    * tarjetas una tras otra y el modal se volvía infinito. Doce por página
@@ -2085,6 +2645,15 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
               </div>
             ) : null}
 
+            {esAdminCuotas && (
+              <div className="flex justify-end">
+                <button type="button" onClick={abrirLoteCuotas}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50">
+                  <Pencil size={13} aria-hidden="true" /> Corregir varias cuotas
+                </button>
+              </div>
+            )}
+
             {/* Tarjeta de Amortización - Cuota Actual */}
             {cuotaActual && (
               <TarjetaCuotaActual
@@ -2173,16 +2742,8 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
           guardando={guardandoCuota}
           onReversar={reversarCargo}
           editandoCuota={editandoCuota}
-          onEditandoCuotaChange={setEditandoCuota}
-          onGuardarCorreccion={guardarCorreccionCuota}
-          revisionCuota={revisionCuota}
-          onVolverRevision={() => { setRevisionCuota(null); setAutorizoCuota(false) }}
-          tratamientoExcedente={tratamientoExcedente}
-          onTratamientoExcedente={setTratamientoExcedente}
-          autorizoCuota={autorizoCuota}
-          onAutorizoCuota={setAutorizoCuota}
-          esHistorica={Boolean(prestamo.cargaHistoricaEn)}
         />
+
           </div>
         )}
 
@@ -2194,6 +2755,43 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
           <PestanaDocumentos fotos={prestamo.fotos} />
         )}
       </div>
+
+      {/*
+        * El modal de corrección de cuotas vive fuera del condicional de
+        * pestañas: antes el de lote se desmontaba al cambiar de tab y la
+        * ventana desaparecía con el borrador intacto pero invisible.
+        */}
+      <DialogoCorregirCuota
+        editandoCuota={editandoCuota}
+        onEditandoCuotaChange={setEditandoCuota}
+        guardando={guardandoCuota}
+        onGuardarCorreccion={guardarCorreccionCuota}
+        revisionCuota={revisionCuota}
+        onVolverRevision={() => { setRevisionCuota(null); setAutorizoCuota(false) }}
+        tratamientoExcedente={tratamientoExcedente}
+        onTratamientoExcedente={setTratamientoExcedente}
+        autorizoCuota={autorizoCuota}
+        onAutorizoCuota={setAutorizoCuota}
+        esHistorica={Boolean(prestamo.cargaHistoricaEn)}
+        lote={editandoLote ? {
+          filas: editandoLote,
+          cuotas: cuotasParaLote,
+          motivo: motivoLote,
+          onMotivo: setMotivoLote,
+          enRevision: Boolean(revisionLote),
+          revision: revisionLote,
+          autorizo: autorizoLote,
+          onAutorizo: setAutorizoLote,
+          onElegirCuota: elegirCuotaLote,
+          onActualizarFila: actualizarFilaLote,
+          onQuitarFila: quitarFilaLote,
+          onAgregarFila: agregarFilaLote,
+          onGuardar: () => void guardarCorreccionLote(),
+          onVolverRevision: () => { setRevisionLote(null); setAutorizoLote(false) },
+        } : null}
+        onSolicitarLote={abrirLoteCuotas}
+        onCerrar={cerrarCorreccionCuotas}
+      />
 
       {showClienteModal && (
         <ClientePortalModal

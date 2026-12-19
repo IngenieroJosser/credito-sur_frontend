@@ -1080,7 +1080,7 @@ export default function RevisionesPage() {
             {resumen.monto !== null && (
               <div className="text-right flex flex-col items-end justify-center">
                 {resumen.labelMonto && <span className="text-[9px] font-bold text-slate-400 tracking-wider uppercase mb-0.5">{resumen.labelMonto}</span>}
-                <Cifra valor={Number(resumen.monto)} tamano="grande" className="font-black text-slate-900" />
+                <Cifra valor={Number(resumen.monto)} tamano="grande" className="font-black text-slate-900" classNameCaja="w-40 text-right" />
                 
                 {resumen.montoSecundario ? (
                   <div className="mt-1.5 flex flex-col items-end">

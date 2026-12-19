@@ -232,14 +232,14 @@ export default function PagoRegularizadoNotifModal({
                   Saldo del crédito
                 </p>
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-bold text-slate-400">Anterior</p>
                     <Cifra valor={Number(saldoAnterior)} tamano="normal" as="p" className="font-black text-slate-700" />
                   </div>
-                  <ArrowRight className="h-5 w-5 text-slate-300" />
-                  <div className="text-right">
+                  <ArrowRight className="h-5 w-5 shrink-0 text-slate-300" />
+                  <div className="min-w-0 flex-1 text-right">
                     <p className="text-[10px] font-bold text-slate-400">Nuevo</p>
-                    <Cifra valor={Number(saldoNuevo)} tamano="normal" as="p" className="font-black text-slate-900" />
+                    <Cifra valor={Number(saldoNuevo)} tamano="normal" as="p" className="font-black text-slate-900" classNameCaja="text-right" />
                   </div>
                 </div>
               </div>

@@ -734,7 +734,7 @@ function SeccionMontos({ monto, metodoPago, reversion, revertidoPor, esRegulariz
             </p>
           </div>
           <div className="flex items-center justify-between">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-[10px] text-emerald-600 font-bold uppercase mb-1">
                 Interés Recaudado
               </p>
