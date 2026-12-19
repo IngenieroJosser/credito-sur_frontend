@@ -12,6 +12,8 @@ import EditarPrestamoModal from '@/components/prestamos/EditarPrestamoModal';
 import { prestamosService } from '@/services/prestamos-service';
 import { clientesService } from '@/services/clientes-service';
 import { PagoOficinaModal } from '@/components/cobranza/PagoOficina';
+import ReprogramarModal from '@/components/cobranza/ReprogramarModal';
+import { mapFrecuenciaToPeriodo } from '@/lib/types/cobranza';
 import { exportService } from '@/services/export-service';
 import { getLoanAmounts } from '@/lib/loan-calculations';
 import {
@@ -57,7 +59,12 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
   const [copiaLocal, setCopiaLocal] = useState(false);
   const [clienteCobro, setClienteCobro] = useState<{ id: string; nombres: string; apellidos: string; dni?: string | null } | null>(null);
   const [cargandoClienteCobro, setCargandoClienteCobro] = useState(false);
+  const [reprogramarCuota, setReprogramarCuota] = useState<{ id: string; numero: number } | null>(null);
   const { rol } = usePermission();
+  // Roles de oficina que pueden mover el vencimiento de una cuota sin entrar
+  // a la ruta. El cobrador de ruta y el supervisor siguen usando el flujo de
+  // visita, que sí exige ruta activa.
+  const puedeReprogramarOficina = ['ADMIN', 'SUPER_ADMINISTRADOR', 'COORDINADOR'].includes(String(rol ?? ''));
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
   const { capa, contenedorRef, propsDialogo } = useModalDialog({
@@ -434,6 +441,11 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
                   ? undefined
                   : () => setRevision(actual => actual + 1)
               }
+              onReprogramarCuota={
+                puedeReprogramarOficina && !includeArchived
+                  ? (cuota) => setReprogramarCuota(cuota)
+                  : undefined
+              }
             />
           ) : (
             <div className="flex items-center justify-center min-h-[50vh]">
@@ -466,6 +478,32 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
           setEditando(false);
           setRevision(actual => actual + 1);
           onUpdated?.();
+        }}
+      />
+    )}
+    {reprogramarCuota && prestamo && (
+      <ReprogramarModal
+        oficina={{
+          cliente: prestamo.clienteNombre,
+          periodo: mapFrecuenciaToPeriodo(prestamo.frecuencia),
+          cuotaId: reprogramarCuota.id,
+        }}
+        onClose={() => setReprogramarCuota(null)}
+        onConfirm={async (fecha, motivo) => {
+          try {
+            await prestamosService.solicitarReprogramacionCuota({
+              prestamoId: prestamo.id,
+              cuotaId: reprogramarCuota.id,
+              nuevaFecha: fecha,
+              motivo,
+            });
+            setReprogramarCuota(null);
+            setRevision(actual => actual + 1);
+            onUpdated?.();
+            toast.success(`Cuota ${reprogramarCuota.numero} reprogramada al ${fecha}`);
+          } catch (error) {
+            toast.error(mensajeDeError(error, 'No se pudo reprogramar la cuota.', { operacionFinanciera: true }));
+          }
         }}
       />
     )}

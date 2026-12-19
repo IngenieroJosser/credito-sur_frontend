@@ -178,6 +178,12 @@ export interface PrestamoDetalle {
 interface DetallePrestamoProps {
   prestamo: PrestamoDetalle;
   onCorregirCuota?: () => void;
+  /**
+   * Presente solo para roles de oficina (admin/superadmin/coordinador):
+   * habilita «Reprogramar» por cuota sin necesidad de entrar a la ruta.
+   * El backend aplica el cambio y deja la solicitud registrada para revisión.
+   */
+  onReprogramarCuota?: (cuota: { id: string; numero: number }) => void;
 }
 
 type CuotaConSaldoUI = PrestamoDetalle['cuotas'][number] & { saldoRestante: number };
@@ -360,12 +366,13 @@ function CeldaGestionRuta({ cuota }: Readonly<{ cuota: CuotaUI }>) {
   );
 }
 
-function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, onEditar }: Readonly<{
+function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, onEditar, onReprogramar }: Readonly<{
   cuota: CuotaUI;
   esCuotaActual: boolean;
   corregible: boolean;
   cargaHistoricaEn: boolean;
   onEditar: (datos: EdicionCuota) => void;
+  onReprogramar?: () => void;
 }>) {
   const { abonoConocido, montoCuota, pendienteCuota } = datosCuota(cuota);
   return (
@@ -402,6 +409,14 @@ function CuotaCardMovil({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
               onClick={() => onEditar(datosEdicionCuota(cuota, cargaHistoricaEn))}
               className="mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-50">
               <Pencil size={12} aria-hidden="true" /> Corregir
+            </button>
+          ) : null}
+          {onReprogramar ? (
+            <button type="button"
+              aria-label={`Reprogramar la cuota ${cuota.numero}`}
+              onClick={onReprogramar}
+              className="mt-1 ml-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-orange-700 hover:bg-orange-50">
+              <Calendar size={12} aria-hidden="true" /> Reprogramar
             </button>
           ) : null}
         </div>
@@ -528,12 +543,13 @@ function DesgloseAbonoCuota({ cuota, className }: Readonly<{ cuota: CuotaUI; cla
   );
 }
 
-function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, onEditar }: Readonly<{
+function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, onEditar, onReprogramar }: Readonly<{
   cuota: CuotaUI;
   esCuotaActual: boolean;
   corregible: boolean;
   cargaHistoricaEn: boolean;
   onEditar: (datos: EdicionCuota) => void;
+  onReprogramar?: () => void;
 }>) {
   const { abonoConocido, montoCuota, pendienteCuota } = datosCuota(cuota);
   return (
@@ -561,6 +577,15 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
               onClick={() => onEditar(datosEdicionCuota(cuota, cargaHistoricaEn))}
               className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-700">
               <Pencil size={13} aria-hidden="true" />
+            </button>
+          )}
+          {onReprogramar && (
+            <button type="button"
+              aria-label={`Reprogramar la cuota ${cuota.numero}`}
+              title="Reprogramar cuota"
+              onClick={onReprogramar}
+              className="rounded p-1 text-slate-400 hover:bg-orange-50 hover:text-orange-700">
+              <Calendar size={13} aria-hidden="true" />
             </button>
           )}
         </span>
@@ -1568,7 +1593,7 @@ function cargosReversibles(prestamo: DetallePrestamoProps['prestamo'], puedeEdit
   return prestamo.cuotas.filter(c => c.extensionId && Number(c.cargoProrroga) > 0);
 }
 
-export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<DetallePrestamoProps>) {
+export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogramarCuota }: Readonly<DetallePrestamoProps>) {
   const [activeTab, setActiveTab] = useState<'info' | 'cuotas' | 'documentos'>('cuotas');
   const [showClienteModal, setShowClienteModal] = useState(false);
   const [cuotaPage, setCuotaPage] = useState(1);
@@ -1603,6 +1628,15 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
   // lo garantiza), así que no hay razón para esconder el botón en el front.
   const cuotaCorregible = (c: (typeof prestamo.cuotas)[number]) =>
     esAdminCuotas && Boolean(c.id);
+
+  // Reprogramar desde oficina: solo en la cuota actual —la pendiente más
+  // cercana— y nunca en pagadas ni anuladas. Reprogramar una cuota ya
+  // cobrada no tiene sentido: el dinero ya se aplicó a esa fecha.
+  // El backend valida el resto (préstamo cerrado, límite de días por
+  // frecuencia) y mueve únicamente esa cuota, no el cliente ni las demás.
+  const cuotaReprogramable = (c: CuotaUI) =>
+    Boolean(onReprogramarCuota) && Boolean(c.id) &&
+    !['PAGADA', 'PAGADO', 'ANULADA', 'ANULADO'].includes(String(c.estadoUI ?? '').toUpperCase());
 
   const [cargo, setCargo] = useState<{ id: string; motivo: string } | null>(null);
   const cargos = cargosReversibles(prestamo, esAdminCuotas);
@@ -2083,6 +2117,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
                   corregible={cuotaCorregible(cuota)}
                   cargaHistoricaEn={Boolean(prestamo.cargaHistoricaEn)}
                   onEditar={setEditandoCuota}
+                  onReprogramar={cuotaReprogramable(cuota) && cuotaActual && cuota.numero === cuotaActual.numero && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
                 />
               ))}
               {cuotasConSaldoUI.length > CUOTAS_POR_PAGINA && (
@@ -2121,6 +2156,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota }: Readonly<
                     corregible={cuotaCorregible(cuota)}
                     cargaHistoricaEn={Boolean(prestamo.cargaHistoricaEn)}
                     onEditar={setEditandoCuota}
+                    onReprogramar={cuotaReprogramable(cuota) && cuotaActual && cuota.numero === cuotaActual.numero && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
                   />
                 ))}
               </tbody>

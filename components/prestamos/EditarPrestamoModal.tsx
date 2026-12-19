@@ -25,7 +25,7 @@ import { BARRA_DE_ARRASTRE, CUERPO_HOJA_MODAL, FONDO_HOJA_MODAL, PANEL_HOJA_MODA
 import { cn, formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
 import { articulosService, type Articulo, type OpcionCuotas } from '@/services/articulos-service'
 import { prestamosService, type CambiosPlanAdministrativo, type CondicionesArticuloHistorico,
-  type CorreccionCuotaObligacion, type SimulacionEdicionPrestamo, type TipoCambioPlan,
+  type SimulacionEdicionPrestamo, type TipoCambioPlan,
   type TratamientoExcedente } from '@/services/prestamos-service'
 import type { Cuota, Prestamo } from '@/types/domain'
 import { TipoAmortizacion } from '@/types/enums'
@@ -100,10 +100,6 @@ type Borrador = {
   primeraFuturaBase: string
 }
 
-/** Componentes corregidos de una cuota, en texto editable (pesos). */
-type CorreccionBorrador = { capital: string; interes: string; mora: string; pagado: string }
-type CorreccionesBorrador = Record<string, CorreccionBorrador>
-
 const tratamientosExcedente: { value: TratamientoExcedente; label: string; ayuda: string }[] = [
   { value: 'VENCIDAS', label: 'Cuotas vencidas', ayuda: 'Abona primero las obligaciones vencidas, de la más antigua a la más reciente.' },
   { value: 'CAPITAL', label: 'Capital', ayuda: 'Como un abono extraordinario: cubre lo exigible y luego prepaga capital desde la última cuota, condonando el interés no corrido.' },
@@ -118,39 +114,6 @@ function cuotaCorregible(cuota: Partial<Cuota>, hoy: string) {
     (cuota.estado != null && cuota.estado !== 'PENDIENTE') ||
     Number(cuota.montoInteresMora ?? 0) > 0 || Boolean(cuota.fechaVencimientoProrroga) ||
     (efectiva !== '' && efectiva <= hoy))
-}
-
-function correccionesDeBorrador(
-  cuotas: Partial<Cuota>[], borradorCorrecciones: CorreccionesBorrador,
-): { lista: CorreccionCuotaObligacion[]; invalidas: boolean } {
-  const porId = new Map(cuotas.flatMap((c) => (c.id ? [[c.id, c] as const] : [])))
-  const lista: CorreccionCuotaObligacion[] = []
-  let invalidas = false
-  for (const [cuotaId, texto] of Object.entries(borradorCorrecciones)) {
-    const cuota = porId.get(cuotaId)
-    if (!cuota) continue
-    const capital = parseCOPInputToNumber(texto.capital) ?? Number.NaN
-    const interes = parseCOPInputToNumber(texto.interes) ?? Number.NaN
-    const mora = parseCOPInputToNumber(texto.mora) ?? Number.NaN
-    const registradoPagado = Number(cuota.montoPagado ?? 0)
-    const pagado = texto.pagado === undefined ? registradoPagado : parseCOPInputToNumber(texto.pagado) ?? Number.NaN
-    const cambio = capital !== Number(cuota.montoCapital ?? 0) || interes !== Number(cuota.montoInteres ?? 0) ||
-      mora !== Number(cuota.montoInteresMora ?? 0) || pagado !== registradoPagado
-    if (!cambio) continue
-    const textos = [texto.capital, texto.interes, texto.mora,
-      ...(texto.pagado === undefined ? [] : [texto.pagado])]
-    const valida = textos.every((v) => pesosEditables.test(v)) &&
-      [capital, interes, mora, pagado].every((n) => Number.isSafeInteger(n) && n >= 0) &&
-      capital + interes + mora > 0
-    if (!valida) { invalidas = true; continue }
-    lista.push({
-      cuotaId, montoCapital: capital, montoInteres: interes, montoInteresMora: mora,
-      // Solo viaja cuando difiere: enviarlo siempre haría que el backend lo
-      // tratara como corrección de abonado y la rechazara en cuotas con pagos.
-      ...(pagado !== registradoPagado ? { montoPagado: pagado } : {}),
-    })
-  }
-  return { lista, invalidas }
 }
 
 function numeroDePlazo(texto?: string): number {
@@ -369,8 +332,6 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const [reabriendo, setReabriendo] = useState(false)
   const [motivoReapertura, setMotivoReapertura] = useState('')
   const [errorReapertura, setErrorReapertura] = useState<string | null>(null)
-  const [correcciones, setCorrecciones] = useState<CorreccionesBorrador>({})
-  const [tratamientoExcedente, setTratamientoExcedente] = useState<TratamientoExcedente>('VENCIDAS')
   const [regenerarCalendario, setRegenerarCalendario] = useState(false)
   const [reconstruirPlan, setReconstruirPlan] = useState(false)
   const motivoRef = useRef<HTMLTextAreaElement>(null)
@@ -417,49 +378,27 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const estadoCerrado = credito?.estado === 'PAGADO' || credito?.estado === 'PERDIDA' || credito?.estado === 'INCUMPLIDO'
   const puedeReabrirCerrado = admin && credito?.estado === 'INCUMPLIDO'
   const corrigeLiquidado = admin && credito?.estado === 'PAGADO'
-  const permiteCorregirCuotas = admin && (!estadoCerrado || corrigeLiquidado)
   const bloqueado = estadoCerrado || Boolean(bloqueo && !admin)
   const articuloHistorico = admin && esArticulo && Boolean(credito?.cargaHistoricaEn)
   const cambios = useMemo(() => borrador && original && !bloqueado
     ? condicionesEditadas(borrador, original, esArticulo, admin) : {}, [borrador, original, bloqueado, esArticulo, admin])
   const cuotasRegistradas = credito?.cuotas ?? cuotasVacias
   const hoyKey = normalizeDateKey(new Date().toISOString())
-  const esCargaHistorica = Boolean(credito?.cargaHistoricaEn)
-  const cuotasCorregibles = permiteCorregirCuotas
-    ? cuotasRegistradas.filter((c) => esCargaHistorica || cuotaCorregible(c, hoyKey)) : []
-  const correccionParsed = useMemo(
-    () => credito ? correccionesDeBorrador(cuotasRegistradas, correcciones) : { lista: [], invalidas: false },
-    [credito, cuotasRegistradas, correcciones],
-  )
-  const hayCorrecciones = correccionParsed.lista.length > 0
-  const correccionesInvalidas = correccionParsed.invalidas ||
-    Object.values(correcciones).some((c) => !pesosEditables.test(c.capital) || !pesosEditables.test(c.interes) ||
-      !pesosEditables.test(c.mora) || (c.pagado !== undefined && !pesosEditables.test(c.pagado)))
-  const cambiosConCorrecciones = useMemo<CambiosPlanAdministrativo>(() => ({
-    ...cambios,
-    ...(hayCorrecciones ? {
-      correccionesCuotas: correccionParsed.lista,
-      tratamientoExcedente,
-    } : {}),
-  }), [cambios, hayCorrecciones, correccionParsed.lista, tratamientoExcedente])
   const { cuotaInicial: nuevaInicial, ...cambiosCalendario } = cambios
   // `abonos` viene pre-llenado con el pool registrado: solo cuenta como
   // cambio cuando el usuario lo movió, no por estar escrito.
   const abonosCambiados = Boolean(borrador && original && borrador.abonos !== original.abonos)
   const corrigeImportes = articuloHistorico && !bloqueado &&
     Boolean(cambios.precioPactado !== undefined || nuevaInicial !== undefined || abonosCambiados)
-  // La corrección de cuotas no se combina con la corrección de importes del
-  // artículo histórico (precio/inicial/abonos): son dos endpoints distintos.
-  const correccionesCompatibles = !corrigeImportes || (!hayCorrecciones && cambios.productoId === undefined)
   // Reconstrucción del plan histórico: reemplazo total de las cuotas por el
   // plan recién calculado. Solo admite número de cuotas, frecuencia y
   // primer vencimiento — el dinero del crédito no se toca.
   const CLAVES_RECONSTRUCCION = new Set(['cantidadCuotas', 'frecuenciaPago', 'fechaPrimerCobro'])
   const cambiosReconstruibles = admin && !bloqueado && Boolean(credito?.cargaHistoricaEn) &&
-    !corrigeImportes && !hayCorrecciones &&
+    !corrigeImportes &&
     Object.keys(cambios).every((k) => CLAVES_RECONSTRUCCION.has(k))
   const reconstruirForzado = cambiosReconstruibles && reconstruirPlan
-  const cambiaCalendario = Object.keys(cambiosCalendario).length > 0 || corrigeImportes || hayCorrecciones ||
+  const cambiaCalendario = Object.keys(cambiosCalendario).length > 0 || corrigeImportes ||
     (admin && nuevaInicial !== undefined) || reconstruirForzado
   const puedeEditarNotas = admin || !bloqueo
   const cambiaNotas = Boolean(puedeEditarNotas && borrador && original && borrador.notas !== original.notas)
@@ -469,7 +408,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   // protegidas (abonos históricos, pagos reales, prórrogas).
   const CLAVES_SOLO_CALENDARIO = new Set(['fechaInicio', 'fechaPrimerCobro', 'frecuenciaPago'])
   const cambiosNoCalendario = Object.keys(cambios).some((k) => !CLAVES_SOLO_CALENDARIO.has(k)) ||
-    corrigeImportes || hayCorrecciones
+    corrigeImportes
   const regenerarForzado = admin && Boolean(credito?.cargaHistoricaEn) && regenerarCalendario &&
     !cambiosNoCalendario && !reconstruirForzado
   const hayCambios = cambiaCalendario || regenerarForzado || nuevaInicial !== undefined || cambiaNotas
@@ -495,10 +434,10 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const errorParametros = !capitalValido || !cuotasValidas || !plazoValido || !tasaValida || faltaImporte || fechaVacia || importeInvalido
   const notasEditadas = cambiaNotas && borrador ? { notas: borrador.notas } : {}
   const soloCalendario = admin && Boolean(credito?.cargaHistoricaEn) && cambiaCalendario && !reconstruirForzado &&
-    !corrigeImportes && !hayCorrecciones &&
+    !corrigeImportes &&
     Object.keys(cambios).length > 0 && Object.keys(cambios).every((k) => CLAVES_SOLO_CALENDARIO.has(k))
   let peticion: Peticion | null = null
-  const peticionInvalida = (!cambiaCalendario && !regenerarForzado) || errorParametros || !correccionesCompatibles || correccionesInvalidas
+  const peticionInvalida = (!cambiaCalendario && !regenerarForzado) || errorParametros
   if (!peticionInvalida) {
     if (corrigeImportes) {
       peticion = { modo: 'articulo', datos: { precio: precioPactado, inicial: inicialCapturada,
@@ -516,7 +455,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
       } }
     } else {
       peticion = { modo: admin ? 'administrativo' : 'ordinario', datos: {
-        ...(admin ? { ...cambiosConCorrecciones, ...notasEditadas } : cambiosCalendario), version: credito?.version,
+        ...(admin ? { ...cambios, ...notasEditadas } : cambiosCalendario), version: credito?.version,
         ...((regenerarForzado || soloCalendario) && cambios.fechaPrimerCobro === undefined ? { fechaPrimerCobro: borrador!.primerCobro } : {}),
         ...(regenerarForzado && cambios.frecuenciaPago === undefined ? { frecuenciaPago: borrador!.frecuencia } : {}),
         ...(soloCalendario || regenerarForzado ? { soloCalendario: true } : {}),
@@ -570,7 +509,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const estadoProyeccion = estadoProyeccionTexto({
     errorParametros, calculando, conCalendario, hayPlan: Boolean(plan), nuevaInicial,
   })
-  const cantidadCambios = Object.keys(cambios).length + Number(cambiaNotas) + Number(hayCorrecciones) +
+  const cantidadCambios = Object.keys(cambios).length + Number(cambiaNotas) +
     Number(regenerarForzado) + Number(reconstruirForzado)
   const estado = credito?.estadoEfectivo ?? credito?.estado
   const estadoAprobacion = textoEstadoAprobacion(credito?.estadoAprobacion)
@@ -1048,12 +987,10 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             className={cn(Boolean(cambios.fechaSiguienteCuota) && campoCambiado)}
                             value={borrador.primeraFutura} onChange={(valor) => cambiar('primeraFutura', valor)} />
                           <p className="mt-1 text-xs text-slate-600">
-                            Viene propuesta con la fecha registrada de esa cuota; ajústela si el intervalo
-                            está mal y las siguientes se recorren solas según la frecuencia (si es semanal
-                            y la mueves del 3 al 10 de mayo, la siguiente queda el 17). Es la primera cuota
-                            que todavía se puede mover: la que no tiene pagos, mora ni prórroga. Las cuotas ya
-                            protegidas —pagadas, vencidas o con prórroga— conservan su fecha, y aquí solo
-                            cambian fechas, no valores.
+                            Propone la fecha registrada; las siguientes se recorren solas según la frecuencia.
+                            Solo mueve la primera cuota sin protección; las demás conservan su fecha.
+                            <AyudaContextual tamano="pequeno" de="el vencimiento del tramo futuro"
+                              texto="Viene propuesta con la fecha registrada de esa cuota; ajústela si el intervalo está mal y las siguientes se recorren solas según la frecuencia (si es semanal y la mueves del 3 al 10 de mayo, la siguiente queda el 17). Es la primera cuota que todavía se puede mover: la que no tiene pagos, mora ni prórroga. Las cuotas ya protegidas —pagadas, vencidas o con prórroga— conservan su fecha, y aquí solo cambian fechas, no valores." />
                           </p>
                         </div>}
                       </fieldset>
@@ -1078,10 +1015,11 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             onChange={(evento) => setRegenerarCalendario(evento.target.checked)} />
                           <span className="font-semibold">Regenerar solo el calendario
                             <span id={`${titulo}-regenerar-ayuda`} className="mt-0.5 block text-xs font-normal text-slate-600">
-                              Recalcula los vencimientos de todas las cuotas con la frecuencia y el primer cobro
-                              actuales —por ejemplo, para corregir intervalos mal importados—. Conserva capital,
-                              intereses, abonos históricos, pagos reales, prórrogas y saldos. No se puede combinar
-                              con cambios de capital, precio, inicial, tasa, método ni plazo.
+                              Recalcula los vencimientos con la frecuencia y el primer cobro actuales,
+                              conservando montos, abonos y pagos. Solo para corregir intervalos; no se
+                              combina con otros cambios.
+                              <AyudaContextual tamano="pequeno" de="regenerar el calendario"
+                                texto="Recalcula los vencimientos de todas las cuotas con la frecuencia y el primer cobro actuales —por ejemplo, para corregir intervalos mal importados—. Conserva capital, intereses, abonos históricos, pagos reales, prórrogas y saldos. No se puede combinar con cambios de capital, precio, inicial, tasa, método ni plazo." />
                             </span>
                           </span>
                         </label>
@@ -1099,13 +1037,10 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             }} />
                           <span className="font-semibold">Reconstruir el plan completo
                             <span id={`${titulo}-reconstruir-ayuda`} className="mt-0.5 block text-xs font-normal text-slate-600">
-                              Reemplaza todas las cuotas por el plan del número indicado y reparte el dinero
-                              abonado en cascada, igual que en la importación. Úselo cuando el plan importado
-                              tiene cuotas ficticias. Conserva capital, interés, precio, inicial, abonado y
-                              saldo; se pierden las fechas y valores cuota a cuota (quedan en auditoría).
-                              Solo aplica si ninguna cuota tiene pagos reales, prórrogas, mora ni ajustes.
-                              No se combina con cambios de capital, precio, inicial, tasa, método, plazo
-                              ni corrección de cuotas.
+                              Reemplaza todas las cuotas por el plan del número indicado y reparte el abonado
+                              en cascada. Para planes importados ficticios; no toca el dinero del crédito.
+                              <AyudaContextual tamano="pequeno" de="reconstruir el plan completo"
+                                texto="Reemplaza todas las cuotas por el plan del número indicado y reparte el dinero abonado en cascada, igual que en la importación. Úselo cuando el plan importado tiene cuotas ficticias. Conserva capital, interés, precio, inicial, abonado y saldo; se pierden las fechas y valores cuota a cuota (quedan en auditoría). Solo aplica si ninguna cuota tiene pagos reales, prórrogas, mora ni ajustes. No se combina con cambios de capital, precio, inicial, tasa, método, plazo ni corrección de cuotas." />
                             </span>
                           </span>
                         </label>
@@ -1127,114 +1062,6 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           onChange={(evento) => cambiar('notas', evento.target.value)} />
                         <p className="mt-1 text-xs text-slate-500">Queda guardada en el crédito y la ven todos en el expediente. No es el motivo de esta corrección.</p>
                       </div>
-                      {permiteCorregirCuotas && cuotasCorregibles.length > 0 && (
-                        <details open={hayCorrecciones || undefined}
-                          className="group rounded-lg border border-blue-200 bg-blue-50/60">
-                          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 [&::-webkit-details-marker]:hidden">
-                            <span>
-                              <span className="block text-sm font-bold text-blue-950">Corregir la obligación de una cuota</span>
-                              <span className="mt-0.5 block text-xs text-blue-900">
-                                {cuotasCorregibles.length === 1 ? '1 cuota corregible' : `${cuotasCorregibles.length} cuotas corregibles`}
-                                {hayCorrecciones && ' · hay correcciones sin guardar'}
-                              </span>
-                            </span>
-                            <ChevronRight size={16} aria-hidden="true"
-                              className="shrink-0 text-blue-700 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
-                          </summary>
-                          <div className="space-y-3 border-t border-blue-200/70 p-3">
-                          <p className="text-xs text-blue-900">
-                            Use esto cuando el valor pactado de la cuota estaba mal registrado. Los pagos y abonos
-                            recibidos se conservan; si el nuevo valor queda por debajo de lo abonado, la diferencia
-                            se trata como excedente del cliente. No se puede combinar con cambios de capital, precio,
-                            inicial, tasa, método ni plazo.
-                            {esCargaHistorica && ' En cartera importada también puede corregir el abonado registrado de cada cuota: el sistema asumió que el cliente pagó la cuota completa y aquí se ajusta al abono real.'}
-                          </p>
-                          <div className="mt-3 space-y-2">
-                            {cuotasCorregibles.map((cuota) => {
-                              const cuotaId = cuota.id!
-                              const registrado = {
-                                capital: Number(cuota.montoCapital ?? 0),
-                                interes: Number(cuota.montoInteres ?? 0),
-                                mora: Number(cuota.montoInteresMora ?? 0),
-                                pagado: Number(cuota.montoPagado ?? 0),
-                              }
-                              const correccion = correcciones[cuotaId]
-                              const valor = (campo: keyof CorreccionBorrador) =>
-                                correccion?.[campo] ?? formatCOPInputValue(String(Math.round(registrado[campo])))
-                              const corregida = Boolean(correccion) &&
-                                (parseCOPInputToNumber(correccion!.capital) !== registrado.capital ||
-                                  parseCOPInputToNumber(correccion!.interes) !== registrado.interes ||
-                                  parseCOPInputToNumber(correccion!.mora) !== registrado.mora ||
-                                  (esCargaHistorica && parseCOPInputToNumber(correccion!.pagado ?? '') !== registrado.pagado))
-                              return (
-                                <div key={cuotaId}
-                                  className={cn('rounded-lg border bg-white p-3', corregida ? 'border-blue-400' : 'border-slate-200')}>
-                                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                                    <p className="text-sm font-semibold text-slate-900">
-                                      Cuota {cuota.numeroCuota ?? '—'} · vence {fechaCorta(cuota.fechaVencimientoProrroga ?? cuota.fechaVencimiento)}
-                                    </p>
-                                    <p className="text-xs text-slate-600">
-                                      Registrada {formatoNumero(cuota.monto)} · abonado {formatoNumero(cuota.montoPagado)}
-                                      {cuota.estado != null && cuota.estado !== 'PENDIENTE' && ` · ${cuota.estado}`}
-                                    </p>
-                                  </div>
-                                  <div className={cn('mt-2 grid gap-2', esCargaHistorica ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
-                                    {([
-                                      ['capital', 'Capital corregido'],
-                                      ['interes', 'Interés corregido'],
-                                      ['mora', 'Mora / prórroga corregida'],
-                                      ...(esCargaHistorica ? [['pagado', 'Abonado corregido'] as const] : []),
-                                    ] as const).map(([campoCorreccion, etiqueta]) => (
-                                      <div key={campoCorreccion} className="min-w-0">
-                                        <label htmlFor={`${titulo}-correccion-${cuotaId}-${campoCorreccion}`}
-                                          className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">{etiqueta}</label>
-                                        <input id={`${titulo}-correccion-${cuotaId}-${campoCorreccion}`}
-                                          className={cn('mt-0.5 min-h-10 w-full rounded-lg border px-2 py-1.5 text-sm tabular-nums',
-                                            corregida ? 'border-blue-400 bg-blue-50' : 'border-slate-300 bg-white')}
-                                          inputMode="numeric" disabled={guardando}
-                                          value={valor(campoCorreccion)}
-                                          onChange={(evento) => setCorrecciones((prev) => ({
-                                            ...prev,
-                                            [cuotaId]: {
-                                              capital: valor('capital'),
-                                              interes: valor('interes'),
-                                              mora: valor('mora'),
-                                              pagado: valor('pagado'),
-                                              [campoCorreccion]: importeEditado(evento.target.value),
-                                            },
-                                          }))} />
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              )
-                            })}
-                          </div>
-                          {hayCorrecciones && (
-                            <div className="mt-3">
-                              <FieldLabel htmlFor={`${titulo}-tratamiento-excedente`}>Tratamiento del excedente</FieldLabel>
-                              <Selector id={`${titulo}-tratamiento-excedente`} etiqueta="Tratamiento del excedente"
-                                opciones={tratamientosExcedente} value={tratamientoExcedente}
-                                disabled={guardando} onChange={(valor) => setTratamientoExcedente(valor as TratamientoExcedente)} />
-                              <p className="mt-1 text-xs text-blue-900">
-                                {tratamientosExcedente.find((t) => t.value === tratamientoExcedente)?.ayuda}
-                                {' '}Solo se aplica si la corrección deja dinero a favor del cliente.
-                              </p>
-                            </div>
-                          )}
-                          {correccionesInvalidas && (
-                            <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
-                              Los importes corregidos deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.
-                            </p>
-                          )}
-                          {!correccionesCompatibles && (
-                            <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
-                              Guarde el cambio de artículo o de cuotas por separado del precio, la inicial y los abonos históricos.
-                            </p>
-                          )}
-                          </div>
-                        </details>
-                      )}
                     </div>
                   </section>
                 </div>
@@ -1424,23 +1251,43 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                 </section>
                 {pideMotivo && plan && (
                   <fieldset ref={confirmacionRef} className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white px-4 pb-4 pt-2" disabled={guardando}>
-                    <legend className="px-1 text-sm font-bold text-slate-900">Confirmar el cambio</legend>
-                    {!corrigeImportes && <fieldset aria-label="Tipo de cambio"
-                      className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
-                      <button type="button" aria-pressed={tipoCambio === 'CORRECCION'} aria-label="Corrección de datos"
-                        onClick={() => setTipoCambio('CORRECCION')}
-                        className={cn('min-h-11 rounded-md px-3 text-sm font-semibold',
-                          tipoCambio === 'CORRECCION' ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-white')}>
-                        Corrección de datos
-                      </button>
-                      <button type="button" aria-pressed={tipoCambio === 'ACUERDO'} aria-label="Nuevo acuerdo"
-                        disabled={requiereAutorizacion}
-                        onClick={() => setTipoCambio('ACUERDO')}
-                        className={cn('min-h-11 rounded-md px-3 text-sm font-semibold',
-                          tipoCambio === 'ACUERDO' ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-white')}>
-                        Nuevo acuerdo
-                      </button>
-                    </fieldset>}
+                    <legend className="px-1 text-sm font-bold text-slate-900">
+                      Confirmar el cambio
+                      <AyudaContextual tamano="pequeno" de="la confirmación del cambio"
+                        texto="Último paso antes de guardar: declara si lo que cambias corrige un dato mal registrado o refleja un acuerdo nuevo con el cliente, y escribe el motivo. Todo queda en la auditoría del crédito; las notas del crédito son otra cosa." />
+                    </legend>
+                    {!corrigeImportes && <div className="space-y-1.5">
+                      <fieldset aria-label="Tipo de cambio"
+                        className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
+                        <button type="button" aria-pressed={tipoCambio === 'CORRECCION'} aria-label="Corrección de datos"
+                          onClick={() => setTipoCambio('CORRECCION')}
+                          className={cn('min-h-11 rounded-md px-3 text-sm font-semibold',
+                            tipoCambio === 'CORRECCION' ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-white')}>
+                          Corrección de datos
+                        </button>
+                        <button type="button" aria-pressed={tipoCambio === 'ACUERDO'} aria-label="Nuevo acuerdo"
+                          disabled={requiereAutorizacion}
+                          onClick={() => setTipoCambio('ACUERDO')}
+                          className={cn('min-h-11 rounded-md px-3 text-sm font-semibold',
+                            tipoCambio === 'ACUERDO' ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-white')}>
+                          Nuevo acuerdo
+                        </button>
+                      </fieldset>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="font-semibold text-slate-800">Corrección de datos</span>
+                          <AyudaContextual tamano="pequeno" de="la corrección de datos"
+                            texto="Arregla un dato que quedó mal registrado: una fecha, una cuota, un importe. Es lo normal cuando el sistema no refleja lo que realmente se pactó." />
+                          — el error fue de digitación o de importación.
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="font-semibold text-slate-800">Nuevo acuerdo</span>
+                          <AyudaContextual tamano="pequeno" de="el nuevo acuerdo"
+                            texto="Refleja un acuerdo nuevo con el cliente, por ejemplo una renegociación del plan. No es corregir un error: es cambiar lo pactado. Si el cambio genera un ajuste de cartera hay que marcarlo como corrección." />
+                          — el cliente y la empresa pactaron otra cosa.
+                        </span>
+                      </div>
+                    </div>}
                     {requiereAutorizacion && <div className="space-y-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
                       {ajusteCartera && <p className="font-semibold">Ajuste de cartera: {ajusteCartera.diferenciaCapital > 0 ? 'aumenta' : 'disminuye'} {formatoNumero(Math.abs(ajusteCartera.diferenciaCapital))}</p>}
                       {plan?.devolucion && <p className="font-semibold">Caja de devolución: {plan.devolucion.nombre}</p>}
