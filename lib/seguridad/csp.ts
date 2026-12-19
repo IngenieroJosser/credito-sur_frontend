@@ -91,12 +91,12 @@ export function construirCsp(entorno: string | undefined = process.env.NODE_ENV)
     default-src 'self';
     script-src 'self' 'unsafe-inline'${evaluar};
     style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-    img-src 'self' data: blob: https://res.cloudinary.com https:;
+    img-src 'self' data: blob: https://res.cloudinary.com https://*.public.blob.vercel-storage.com https:;
     font-src 'self' data: https://fonts.gstatic.com;
-    connect-src 'self' ${BACKEND} ${BACKEND_WS} ${BACKEND_ALT}${extra} https://fcm.googleapis.com https://res.cloudinary.com http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*;
+    connect-src 'self' ${BACKEND} ${BACKEND_WS} ${BACKEND_ALT}${extra} https://fcm.googleapis.com https://res.cloudinary.com https://*.public.blob.vercel-storage.com http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*;
     worker-src 'self' blob:;
     manifest-src 'self';
-    media-src 'self' https://res.cloudinary.com data: blob:;
+    media-src 'self' https://res.cloudinary.com https://*.public.blob.vercel-storage.com data: blob:;
     frame-ancestors 'self';
     base-uri 'self';
     form-action 'self';
