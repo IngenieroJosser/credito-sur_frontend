@@ -1,7 +1,6 @@
 'use client'
 
 import Buscador from '@/components/ui/Buscador'
-import Tooltip from '@/components/ui/Tooltip'
 import { humanizeEnumLabel } from '@/lib/display-labels'
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import Paginador from '@/components/ui/Paginador'
