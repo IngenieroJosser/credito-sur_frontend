@@ -255,6 +255,8 @@ export interface CambiosPlanAdministrativo extends CambiosPrestamo {
   tratamientoExcedente?: TratamientoExcedente
   /** Solo créditos de carga histórica: reescribe únicamente los vencimientos. */
   soloCalendario?: boolean
+  /** Solo cartera histórica sin pagos reales: reemplaza el plan completo de cuotas. */
+  reconstruirPlan?: boolean
 }
 
 export type TipoCambioPlan = 'CORRECCION' | 'ACUERDO'

@@ -372,6 +372,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const [correcciones, setCorrecciones] = useState<CorreccionesBorrador>({})
   const [tratamientoExcedente, setTratamientoExcedente] = useState<TratamientoExcedente>('VENCIDAS')
   const [regenerarCalendario, setRegenerarCalendario] = useState(false)
+  const [reconstruirPlan, setReconstruirPlan] = useState(false)
   const motivoRef = useRef<HTMLTextAreaElement>(null)
   const confirmacionRef = useRef<HTMLFieldSetElement>(null)
   const guardandoRef = useRef(false)
@@ -450,8 +451,16 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   // La corrección de cuotas no se combina con la corrección de importes del
   // artículo histórico (precio/inicial/abonos): son dos endpoints distintos.
   const correccionesCompatibles = !corrigeImportes || (!hayCorrecciones && cambios.productoId === undefined)
+  // Reconstrucción del plan histórico: reemplazo total de las cuotas por el
+  // plan recién calculado. Solo admite número de cuotas, frecuencia y
+  // primer vencimiento — el dinero del crédito no se toca.
+  const CLAVES_RECONSTRUCCION = new Set(['cantidadCuotas', 'frecuenciaPago', 'fechaPrimerCobro'])
+  const cambiosReconstruibles = admin && !bloqueado && Boolean(credito?.cargaHistoricaEn) &&
+    !corrigeImportes && !hayCorrecciones &&
+    Object.keys(cambios).every((k) => CLAVES_RECONSTRUCCION.has(k))
+  const reconstruirForzado = cambiosReconstruibles && reconstruirPlan
   const cambiaCalendario = Object.keys(cambiosCalendario).length > 0 || corrigeImportes || hayCorrecciones ||
-    (admin && nuevaInicial !== undefined)
+    (admin && nuevaInicial !== undefined) || reconstruirForzado
   const puedeEditarNotas = admin || !bloqueo
   const cambiaNotas = Boolean(puedeEditarNotas && borrador && original && borrador.notas !== original.notas)
   // Corrección exclusivamente de calendario: solo aplica a créditos de
@@ -462,7 +471,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const cambiosNoCalendario = Object.keys(cambios).some((k) => !CLAVES_SOLO_CALENDARIO.has(k)) ||
     corrigeImportes || hayCorrecciones
   const regenerarForzado = admin && Boolean(credito?.cargaHistoricaEn) && regenerarCalendario &&
-    !cambiosNoCalendario
+    !cambiosNoCalendario && !reconstruirForzado
   const hayCambios = cambiaCalendario || regenerarForzado || nuevaInicial !== undefined || cambiaNotas
   const validarCondiciones = Boolean(borrador && cambiaCalendario)
   const precioPactado = parseCOPInputToNumber(borrador?.precio ?? '')
@@ -485,7 +494,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   ].some(i => !pesosEditables.test(i)))
   const errorParametros = !capitalValido || !cuotasValidas || !plazoValido || !tasaValida || faltaImporte || fechaVacia || importeInvalido
   const notasEditadas = cambiaNotas && borrador ? { notas: borrador.notas } : {}
-  const soloCalendario = admin && Boolean(credito?.cargaHistoricaEn) && cambiaCalendario &&
+  const soloCalendario = admin && Boolean(credito?.cargaHistoricaEn) && cambiaCalendario && !reconstruirForzado &&
     !corrigeImportes && !hayCorrecciones &&
     Object.keys(cambios).length > 0 && Object.keys(cambios).every((k) => CLAVES_SOLO_CALENDARIO.has(k))
   let peticion: Peticion | null = null
@@ -495,6 +504,15 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
       peticion = { modo: 'articulo', datos: { precio: precioPactado, inicial: inicialCapturada,
         abonosPosterioresALaInicial: parseCOPInputToNumber(borrador!.abonos), version: credito?.version, ...notasEditadas,
         ...(Object.keys(calendarioArticulo).length > 0 ? { calendario: calendarioArticulo } : {}),
+      } }
+    } else if (reconstruirForzado) {
+      peticion = { modo: 'administrativo', datos: {
+        version: credito?.version,
+        cantidadCuotas: Number(borrador!.cuotas),
+        ...(cambios.frecuenciaPago !== undefined ? { frecuenciaPago: cambios.frecuenciaPago } : {}),
+        ...(cambios.fechaPrimerCobro !== undefined ? { fechaPrimerCobro: cambios.fechaPrimerCobro } : {}),
+        ...notasEditadas,
+        reconstruirPlan: true,
       } }
     } else {
       peticion = { modo: admin ? 'administrativo' : 'ordinario', datos: {
@@ -552,13 +570,14 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const estadoProyeccion = estadoProyeccionTexto({
     errorParametros, calculando, conCalendario, hayPlan: Boolean(plan), nuevaInicial,
   })
-  const cantidadCambios = Object.keys(cambios).length + Number(cambiaNotas) + Number(hayCorrecciones) + Number(regenerarForzado)
+  const cantidadCambios = Object.keys(cambios).length + Number(cambiaNotas) + Number(hayCorrecciones) +
+    Number(regenerarForzado) + Number(reconstruirForzado)
   const estado = credito?.estadoEfectivo ?? credito?.estado
   const estadoAprobacion = textoEstadoAprobacion(credito?.estadoAprobacion)
   const ajusteCartera = plan?.ajusteCartera
   const ajusteVenta = plan?.ajusteVenta
   const cambioArticulo = plan?.cambioArticulo
-  const requiereAutorizacion = Boolean(ajusteCartera || ajusteVenta || cambioArticulo ||
+  const requiereAutorizacion = Boolean(ajusteCartera || ajusteVenta || cambioArticulo || reconstruirForzado ||
     plan?.ajusteCorreccion || (plan?.correccionesCuotas?.length ?? 0) > 0 ||
     (plan?.excedente?.total ?? 0) > 0)
   const autorizaAjuste = Boolean(plan?.huella && huellaAutorizada === plan.huella && tipoCambio === 'CORRECCION')
@@ -1066,6 +1085,41 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             </span>
                           </span>
                         </label>
+                      )}
+                      {admin && !bloqueado && Boolean(credito?.cargaHistoricaEn) && (
+                        <label htmlFor={`${titulo}-reconstruir`} className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm',
+                          reconstruirForzado ? 'border-violet-300 bg-violet-50 text-violet-950' : 'border-slate-200 bg-white text-slate-700',
+                          !cambiosReconstruibles && 'opacity-60')}>
+                          <input id={`${titulo}-reconstruir`} type="checkbox" className="mt-0.5" checked={reconstruirPlan}
+                            aria-describedby={`${titulo}-reconstruir-ayuda`}
+                            disabled={guardando || !cambiosReconstruibles}
+                            onChange={(evento) => {
+                              setReconstruirPlan(evento.target.checked)
+                              if (evento.target.checked) setRegenerarCalendario(false)
+                            }} />
+                          <span className="font-semibold">Reconstruir el plan completo
+                            <span id={`${titulo}-reconstruir-ayuda`} className="mt-0.5 block text-xs font-normal text-slate-600">
+                              Reemplaza todas las cuotas por el plan del número indicado y reparte el dinero
+                              abonado en cascada, igual que en la importación. Úselo cuando el plan importado
+                              tiene cuotas ficticias. Conserva capital, interés, precio, inicial, abonado y
+                              saldo; se pierden las fechas y valores cuota a cuota (quedan en auditoría).
+                              Solo aplica si ninguna cuota tiene pagos reales, prórrogas, mora ni ajustes.
+                              No se combina con cambios de capital, precio, inicial, tasa, método, plazo
+                              ni corrección de cuotas.
+                            </span>
+                          </span>
+                        </label>
+                      )}
+                      {reconstruirForzado && tieneFechasProtegidas && (
+                        <div className="col-span-2 min-w-0">
+                          <FieldLabel htmlFor={`${titulo}-primer-cobro-recon`}>Vencimiento de la primera cuota del plan nuevo</FieldLabel>
+                          <CampoFecha id={`${titulo}-primer-cobro-recon`} etiqueta="Vencimiento de la primera cuota del plan nuevo"
+                            className={cn(Boolean(cambios.fechaPrimerCobro) && campoCambiado)}
+                            value={borrador.primerCobro} onChange={(valor) => cambiar('primerCobro', valor)} />
+                          <p className="mt-1 text-xs text-slate-600">
+                            Las cuotas nuevas se numeran desde esta fecha según la frecuencia elegida.
+                          </p>
+                        </div>
                       )}
                       <div>
                         <FieldLabel htmlFor={`${titulo}-notas`}>Notas / observaciones</FieldLabel>
