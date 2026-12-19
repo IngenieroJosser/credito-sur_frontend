@@ -162,7 +162,7 @@ export default function AlertaClienteGlobal() {
           </button>
 
           {abierto && (
-            <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-3">
+            <div className="max-h-[50vh] overflow-y-auto overscroll-contain border-t border-slate-100 bg-slate-50/70 px-3 py-3">
               <ul className="space-y-2">
                 {alertas.map((alerta) => {
                   const foto = fotoPrimera(alerta)
