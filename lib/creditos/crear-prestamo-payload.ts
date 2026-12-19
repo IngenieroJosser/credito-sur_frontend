@@ -25,6 +25,7 @@ export type CrearCreditoModalData = {
   ventaContado?: boolean
   articuloNombre?: string
   metodoPago?: 'EFECTIVO' | 'TRANSFERENCIA'
+  rutaId?: string
 }
 
 export type CrearPrestamoPayload = CrearPrestamoDto & {
@@ -137,6 +138,12 @@ export function buildCrearPrestamoPayload(
       ? `${esContado ? 'Venta de contado' : 'Crédito de artículo'}${data.articuloNombre ? `: ${data.articuloNombre}` : ''}`
       : (data.notas || ''),
     esContado,
+  }
+
+  // La ruta elegida en el modal (oficina) o la fija del detalle de ruta:
+  // el backend la usa para el crédito y para asignar al cliente.
+  if (!esContado && data.rutaId) {
+    payload.rutaId = data.rutaId
   }
 
   if (!esContado && data.fechaPrimerCobro) {

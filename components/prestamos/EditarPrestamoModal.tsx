@@ -1040,7 +1040,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                               Reemplaza todas las cuotas por el plan del número indicado y reparte el abonado
                               en cascada. Para planes importados ficticios; no toca el dinero del crédito.
                               <AyudaContextual tamano="pequeno" de="reconstruir el plan completo"
-                                texto="Reemplaza todas las cuotas por el plan del número indicado y reparte el dinero abonado en cascada, igual que en la importación. Úselo cuando el plan importado tiene cuotas ficticias. Conserva capital, interés, precio, inicial, abonado y saldo; se pierden las fechas y valores cuota a cuota (quedan en auditoría). Solo aplica si ninguna cuota tiene pagos reales, prórrogas, mora ni ajustes. No se combina con cambios de capital, precio, inicial, tasa, método, plazo ni corrección de cuotas." />
+                                texto="Reemplaza todas las cuotas por el plan del número indicado y reparte el dinero abonado en cascada, igual que en la importación. Úselo cuando el plan importado tiene cuotas ficticias. Conserva capital, interés, precio, inicial, abonado y saldo; las cuotas abonadas conservan su fecha de pago (repartida por el dinero cubierto) y los valores cuota a cuota quedan en auditoría. Solo aplica si ninguna cuota tiene pagos reales, prórrogas, mora ni ajustes. No se combina con cambios de capital, precio, inicial, tasa, método, plazo ni corrección de cuotas." />
                             </span>
                           </span>
                         </label>

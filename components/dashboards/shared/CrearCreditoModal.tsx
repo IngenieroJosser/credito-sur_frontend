@@ -20,6 +20,7 @@ import { calcularPrestamoPreview, repartoConInteresConocido } from '@/lib/credit
 import { Portal, MODAL_Z_INDEX } from '@/components/dashboards/shared/CobradorElements'
 import { clientesService, Cliente } from '@/services/clientes-service'
 import { articulosService, Articulo } from '@/services/articulos-service'
+import { rutasService, Ruta } from '@/services/rutas-service'
 import { offlineStore } from '@/lib/offline/offlineDb'
 import { TipoAmortizacion } from '@/types/enums'
 import { etiquetaTipoInteres, OPCIONES_TIPO_INTERES } from '@/lib/creditos/tipos-interes'
@@ -58,6 +59,7 @@ interface CrearCreditoModalProps {
     notas?: string
     ventaContado?: boolean
     metodoPago?: 'EFECTIVO' | 'TRANSFERENCIA'
+    rutaId?: string
   }) => void | Promise<void>
   defaultClienteId?: string
   defaultCreditType?: 'prestamo' | 'articulo'
@@ -65,6 +67,14 @@ interface CrearCreditoModalProps {
   defaultVentaContado?: boolean
   lockVentaContado?: boolean
   allowVentaContadoOption?: boolean
+  /**
+   * Ruta fija del contexto (p. ej. el detalle de una ruta): viaja en el
+   * payload sin mostrar selector, y el backend la usa para el crédito y la
+   * asignación del cliente.
+   */
+  rutaIdFija?: string
+  /** Muestra el selector de ruta aunque el rol no sea de oficina. */
+  mostrarSelectorRuta?: boolean
 }
 
 const dateTimeLocalToBogotaOffsetIso = (value: string) => {
@@ -154,6 +164,8 @@ export default function CrearCreditoModal({
   defaultVentaContado = false,
   lockVentaContado = false,
   allowVentaContadoOption = true,
+  rutaIdFija,
+  mostrarSelectorRuta,
 }: CrearCreditoModalProps) {
   const { user } = useAuth()
   const [creditType, setCreditType] = useState<'prestamo' | 'articulo'>(defaultCreditType || 'prestamo')
@@ -183,6 +195,8 @@ export default function CrearCreditoModal({
   const [metodoPago, setMetodoPago] = useState<'EFECTIVO' | 'TRANSFERENCIA'>('EFECTIVO')
 
   const [clientes, setClientes] = useState<Cliente[]>([])
+  const [rutas, setRutas] = useState<Ruta[]>([])
+  const [rutaId, setRutaId] = useState('')
   /**
    * Búsqueda remota de clientes para el selector.
    *
@@ -205,6 +219,19 @@ export default function CrearCreditoModal({
     'ADMIN',
     'SUPER_ADMINISTRADOR',
   ].includes(String(user?.rol || '').toUpperCase())
+
+  /*
+   * El backend exige que todo crédito quede en una ruta («ningún crédito se
+   * guarda sin ruta»). Oficina elige la ruta aquí; dentro del detalle de una
+   * ruta viaja fija; al resto de roles el backend les resuelve la suya y el
+   * selector no aparece. Una venta de contado no genera plan ni ruta.
+   */
+  const esRolOficina = ['ADMIN', 'SUPER_ADMINISTRADOR'].includes(
+    String(user?.rol || '').toUpperCase(),
+  )
+  const mostrarSelectorRutaEfectivo =
+    !esContado && !rutaIdFija && (mostrarSelectorRuta ?? esRolOficina)
+  const rutaIdEfectiva = rutaIdFija || rutaId
   const hoyBogotaKey = getBogotaDateKey(new Date())
   const fechaCreditoKey = String(fechaCreditoInput || '').slice(0, 10) || hoyBogotaKey
   /**
@@ -243,6 +270,7 @@ export default function CrearCreditoModal({
       setPlanArticuloIndex(null)
       setFrecuenciaPago('DIARIO')
       setEsContado(nextEsContado)
+      setRutaId('')
       setNotasInput('')
       setFechaCreditoInput(toBogotaDateTimeLocalInputValue(new Date()))
       setFechaPrimerCobro(getDefaultFirstCollectionDate('DIARIO'))
@@ -250,11 +278,15 @@ export default function CrearCreditoModal({
         // forCredit: true → el cobrador ve todos los clientes no bloqueados,
         // igual que el supervisor, sin restricción de ruta asignada.
         clientesService.obtenerTodos({ forCredit: true }),
-        articulosService.obtenerArticulos()
-      ]).then(([c, a]) => {
+        articulosService.obtenerArticulos(),
+        mostrarSelectorRutaEfectivo || rutaIdFija
+          ? rutasService.obtenerRutas({ activa: true, limit: 200 })
+          : Promise.resolve([] as Ruta[]),
+      ]).then(([c, a, r]) => {
         setClientes(c)
         setClientesBase(c)
         setArticulos(a)
+        setRutas(r.filter((rt) => rt.activa))
         offlineStore.saveMany('clientes', c).catch(() => {})
       }).catch(async () => {
         // Fallback offline
@@ -268,7 +300,7 @@ export default function CrearCreditoModal({
         } catch { /* ignore */ }
       })
     }
-  }, [isOpen, defaultClienteId, defaultCreditType, defaultVentaContado, lockVentaContado])
+  }, [isOpen, defaultClienteId, defaultCreditType, defaultVentaContado, lockVentaContado, rutaIdFija, mostrarSelectorRuta])
 
   /**
    * Búsqueda remota por texto: reemplaza la lista del selector por los
@@ -515,6 +547,28 @@ export default function CrearCreditoModal({
                 />
               </div>
 
+              {mostrarSelectorRutaEfectivo && (
+                <div>
+                  <FieldLabel htmlFor="crearcreditomodal-ruta">Ruta</FieldLabel>
+                  <Selector
+                    id="crearcreditomodal-ruta"
+                    value={rutaId}
+                    onChange={setRutaId}
+                    etiqueta="Ruta del crédito"
+                    placeholder="Automática: la ruta del cliente"
+                    className="bg-slate-50 p-3 font-medium text-slate-900"
+                    opciones={rutas.map((r) => ({
+                      value: r.id,
+                      label: r.nombre + (r.zona ? ` · ${r.zona}` : ''),
+                    }))}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Si el cliente ya tiene ruta se usa esa; elige una solo cuando
+                    el crédito deba quedar en otra o el cliente no tiene ninguna.
+                  </p>
+                </div>
+              )}
+
               {creditType === 'prestamo' ? (
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -623,7 +677,7 @@ export default function CrearCreditoModal({
                           </div>
                           <span className="text-[10px] font-black text-blue-800 uppercase tracking-widest">Resumen Financiero</span>
                         </div>
-                        <Cifra valor={Number(calculoPrestamo.total)} tamano="grande" as="span" className="font-black text-blue-900" />
+                        <Cifra valor={Number(calculoPrestamo.total)} tamano="grande" as="span" className="font-black text-blue-900" classNameCaja="min-w-0 flex-1 text-right" />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="bg-white/50 p-3 rounded-xl border border-blue-100">
@@ -893,7 +947,7 @@ export default function CrearCreditoModal({
                           </div>
                           <span className="text-[10px] font-black text-emerald-800 uppercase tracking-widest">{esContado ? 'Precio Contado' : 'A Financiar'}</span>
                         </div>
-                        <Cifra valor={Number(esContado ? calculoCreditoArticulo.precioTotal : calculoCreditoArticulo.aFinanciar)} tamano="grande" as="span" className="font-black text-emerald-900" />
+                        <Cifra valor={Number(esContado ? calculoCreditoArticulo.precioTotal : calculoCreditoArticulo.aFinanciar)} tamano="grande" as="span" className="font-black text-emerald-900" classNameCaja="min-w-0 flex-1 text-right" />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="bg-white/50 p-3 rounded-xl border border-emerald-100">
@@ -1067,6 +1121,7 @@ export default function CrearCreditoModal({
                             fechaInicio: fechaInicioPayload,
                             fechaPrimerCobro,
                             notas: notasInput.trim() || undefined,
+                            rutaId: rutaIdEfectiva || undefined,
                           }
                         : {
                             creditType,
@@ -1092,6 +1147,7 @@ export default function CrearCreditoModal({
                             ventaContado: esContado ? true : undefined,
                             metodoPago: esContado ? metodoPago : undefined,
                             notas: notasInput.trim() || undefined,
+                            rutaId: esContado ? undefined : (rutaIdEfectiva || undefined),
                           }
                       
                       logger.log('[CrearCreditoModal] payload to send:', payload);

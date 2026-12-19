@@ -1275,7 +1275,7 @@ const LegacyDetalleRutaPage = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
               <div className="flex justify-between items-end mb-4">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">
                     Recaudado Hoy
                   </p>
@@ -1919,6 +1919,8 @@ Qué visitas se ven
       {showNuevoCreditoModal && (
         <CrearCreditoModal
           isOpen={showNuevoCreditoModal}
+
+          rutaIdFija={rutaActual?.id || undefined}
 
           defaultClienteId={selectedClienteForCredito?.clienteId || undefined}
 
