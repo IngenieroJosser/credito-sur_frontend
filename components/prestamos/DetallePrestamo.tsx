@@ -582,7 +582,6 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
           {onReprogramar && (
             <button type="button"
               aria-label={`Reprogramar la cuota ${cuota.numero}`}
-              title="Reprogramar cuota"
               onClick={onReprogramar}
               className="rounded p-1 text-slate-400 hover:bg-orange-50 hover:text-orange-700">
               <Calendar size={13} aria-hidden="true" />
