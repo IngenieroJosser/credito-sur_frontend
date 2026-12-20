@@ -65,16 +65,9 @@ function textoMontoTotal(isArticle: boolean, valorArticulo: number | null, monto
   return valorArticulo === null ? '—' : formatCurrency(valorArticulo)
 }
 
-function AvisoPrecioArticulo({ valorArticulo, capitalNoCoincide }: Readonly<{ valorArticulo: number | null; capitalNoCoincide: boolean }>) {
+function AvisoPrecioArticulo({ valorArticulo }: Readonly<{ valorArticulo: number | null }>) {
   if (valorArticulo === null) {
     return <output className="mt-3 block text-sm text-slate-600">No hay un precio de venta pactado registrado.</output>
-  }
-  if (capitalNoCoincide) {
-    return (
-      <output className="mt-3 block text-sm text-amber-800">
-        El precio menos la inicial no coincide con el capital registrado. Verifique el acuerdo y el plan de cuotas antes de corregirlos.
-      </output>
-    )
   }
   return null
 }
@@ -838,7 +831,6 @@ interface DatosResumenCuenta {
   inicial: number | undefined;
   aFinanciar: number | null;
   obligacionFinanciada: number | null;
-  capitalNoCoincide: boolean;
   progresoPorcentaje: number;
   montoAbonado: number;
   capitalPagado: number;
@@ -855,6 +847,26 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
   datos: DatosResumenCuenta;
 }>) {
   const tituloResumen = useId();
+  /*
+   * En artículos el saldo que ve el cliente es el del artículo: capital e
+   * interés pendientes sobre el precio del bien, más la mora pendiente. Si
+   * las cuotas se corrigieron por encima de lo financiado, el saldo de
+   * cartera del backend es mayor y no debe aparecer aquí como deuda del
+   * bien. Para un crédito bien formado da el mismo resultado que
+   * `saldoPendiente`.
+   */
+  const abonadoTotal = Number(prestamo.totalPagado ?? 0) + Number(datos.inicial ?? 0);
+  const moraPendiente = (prestamo.cuotas ?? []).reduce(
+    (s, c) => s + Math.max(0, Number(c.montoInteresMora ?? 0) - Number(c.interesMoraPagado ?? 0)),
+    0,
+  );
+  const saldoArticulo = datos.obligacionFinanciada != null && prestamo.capitalPagado != null
+    ? Math.max(0, Math.round((
+        datos.obligacionFinanciada - Number(datos.inicial ?? 0)
+        - (Number(prestamo.capitalPagado) + Number(prestamo.interesPagado ?? 0))
+        + moraPendiente
+      ) * 100) / 100)
+    : prestamo.saldoPendiente;
   return (
       <section aria-labelledby={tituloResumen}>
         <h3 id={tituloResumen} className="text-sm font-black text-slate-900 flex items-center gap-2 mb-4">
@@ -874,8 +886,8 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
                 ['A financiar', datos.aFinanciar, 'text-slate-900'],
                 ['Interés total', prestamo.interesTotal, 'text-amber-700'],
                 ['Total de la obligación', datos.obligacionFinanciada, 'text-slate-900'],
-                ['Abonado a la fecha', Number(prestamo.totalPagado ?? 0) + Number(datos.inicial ?? 0), 'text-emerald-700'],
-                ['Saldo pendiente', prestamo.saldoPendiente, 'text-rose-600'],
+                ['Abonado a la fecha', abonadoTotal, 'text-emerald-700'],
+                ['Saldo pendiente', saldoArticulo, 'text-rose-600'],
               ] as const).map(([etiqueta, valor, color]) => (
                 <div key={etiqueta} className="flex min-w-0 flex-col justify-between h-28 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
                   <dt className="text-[10px] font-black uppercase tracking-widest text-slate-400">{etiqueta}</dt>
@@ -883,7 +895,7 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
                 </div>
               ))}
             </dl>
-            <AvisoPrecioArticulo valorArticulo={valorArticulo} capitalNoCoincide={datos.capitalNoCoincide} />
+            <AvisoPrecioArticulo valorArticulo={valorArticulo} />
           </>
         )}
         <div className={cn('grid grid-cols-2 gap-4 xl:grid-cols-3', isArticle && 'mt-4')}>
@@ -2333,11 +2345,17 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
   const precioRegistrado = Number(prestamo.precioVentaArticulo);
   const valorArticulo = Number.isFinite(precioRegistrado) && precioRegistrado > 0 ? precioRegistrado : null;
   const inicial = prestamo.cuotaInicial;
-  const aFinanciar = valorArticulo !== null && inicial != null && inicial >= 0 && inicial <= valorArticulo
-    ? (Math.round(valorArticulo * 100) - Math.round(inicial * 100)) / 100
-    : null;
-  const capitalNoCoincide = aFinanciar !== null &&
-    Math.round(aFinanciar * 100) !== Math.round(prestamo.montoPrestamo * 100);
+  /*
+   * «A financiar» es el capital del crédito (`montoPrestamo`): en artículos el
+   * backend lo deriva del bien (precio − inicial) salvo que la deuda
+   * registrada difiera — cartera histórica donde lo financiado no cuadra con
+   * el precio del artículo. En ese caso manda `monto`, igual que en el saldo.
+   */
+  const aFinanciar = Number.isFinite(Number(prestamo.montoPrestamo)) && Number(prestamo.montoPrestamo) > 0
+    ? Number(prestamo.montoPrestamo)
+    : isArticle && valorArticulo !== null && inicial != null && inicial >= 0 && inicial <= valorArticulo
+      ? (Math.round(valorArticulo * 100) - Math.round(inicial * 100)) / 100
+      : null;
   // La obligación total del crédito de artículo es el precio del artículo más
   // el interés: la inicial forma parte de la obligación y se descuenta del
   // abonado, no del capital financiado. Así «Abonado a la fecha» (inicial +
@@ -2361,13 +2379,19 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     ? Math.round((montoAbonado / baseFinanciada) * 100)
     : 0;
 
-  // Calcular saldo restante acumulado por cuota y detectar cuota actual
+  // Calcular saldo restante acumulado por cuota y detectar cuota actual.
+  // En artículos la columna «Saldo Capital» recorre el capital programado
+  // en las cuotas (puede diferir de la deuda del bien cuando el plan se
+  // rehízo sobre cartera histórica); en efectivo es la deuda del crédito.
   const cuotasConSaldo = useMemo(() => {
+    const capitalProgramado = isArticle
+      ? prestamo.cuotas.reduce((s, c) => s + Number(c.montoCapital ?? 0), 0)
+      : prestamo.montoPrestamo;
     // El acumulador es la cuota mas el saldo que se le calcula: el tipo se DERIVA de la
     // lista que se recorre en vez de declararse aparte.
     type CuotaConSaldo = (typeof prestamo.cuotas)[number] & { saldoRestante: number }
     return prestamo.cuotas.reduce((acc: CuotaConSaldo[], c) => {
-      const prevSaldo: number = acc.length === 0 ? prestamo.montoPrestamo : acc[acc.length - 1].saldoRestante;
+      const prevSaldo: number = acc.length === 0 ? capitalProgramado : acc[acc.length - 1].saldoRestante;
       const capital = Number(c.montoCapital ?? 0);
       // El saldo siempre decrece cuota a cuota (tanto pagadas como pendientes),
       // para mostrar el saldo proyectado correcto en la tabla de amortización.
@@ -2375,7 +2399,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
       acc.push({ ...c, saldoRestante: Math.round(newSaldo * 100) / 100 });
       return acc;
     }, []);
-  }, [prestamo.cuotas, prestamo.montoPrestamo]);
+  }, [prestamo.cuotas, prestamo.montoPrestamo, isArticle]);
 
   const cuotaActual = useMemo(() => {
     /*
@@ -2576,7 +2600,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
           inicial,
           aFinanciar,
           obligacionFinanciada,
-          capitalNoCoincide,
           progresoPorcentaje,
           montoAbonado,
           capitalPagado: capitalPagadoUI,
