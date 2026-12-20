@@ -2417,7 +2417,13 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     type CuotaConSaldo = (typeof prestamo.cuotas)[number] & { saldoRestante: number }
     return prestamo.cuotas.reduce((acc: CuotaConSaldo[], c, i) => {
       const prevSaldo: number = acc.length === 0 ? capitalProgramado : acc[acc.length - 1].saldoRestante;
-      const capital = isArticle && i === prestamo.cuotas.length - 1
+      /*
+       * La última cuota absorbe el remanente: si el capital programado en las
+       * cuotas no suma exactamente `montoPrestamo` —cartera histórica donde la
+       * deuda real difiere del calendario, en artículo o en efectivo— la tabla
+       * cierra en $0 en vez de dejar un saldo fantasma o negativo.
+       */
+      const capital = i === prestamo.cuotas.length - 1
         ? prevSaldo
         : capitalDeCuota(c, i);
       // El saldo siempre decrece cuota a cuota (tanto pagadas como pendientes),
