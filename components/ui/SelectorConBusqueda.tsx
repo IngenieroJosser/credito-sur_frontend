@@ -26,6 +26,15 @@ type Props<T extends string = string> = {
   disabled?: boolean
   className?: string
   id?: string
+  /**
+   * Búsqueda remota: se llama con el texto mientras se escribe y con `''`
+   * al elegir una opción o cerrar el campo (para que el padre restaure la
+   * lista completa). Cuando está presente el componente NO vuelve a filtrar
+   * localmente: el servidor ya buscó —incluso por cédula o teléfono, campos
+   * que no están en la etiqueta— y un segundo filtro escondería
+   * coincidencias válidas.
+   */
+  alEscribir?: (texto: string) => void
 }
 
 const MAXIMO_VISIBLES = 60
@@ -111,6 +120,7 @@ export function SelectorConBusqueda<T extends string = string>({
   disabled = false,
   className,
   id,
+  alEscribir,
 }: Props<T>) {
   const punteroGrueso = usePunteroGrueso()
   const idGenerado = useId()
@@ -144,17 +154,19 @@ export function SelectorConBusqueda<T extends string = string>({
 
   const filtradas = useMemo(() => {
     const consulta = texto.trim()
-    const todas = !consulta || consulta === elegida?.label
+    const todas = alEscribir || !consulta || consulta === elegida?.label
       ? opciones
       : opciones.filter((o) => coincideConBusqueda([o.label, o.detalle], consulta))
     return todas.slice(0, MAXIMO_VISIBLES)
-  }, [opciones, texto, elegida?.label])
+  }, [opciones, texto, elegida?.label, alEscribir])
 
   const elegir = (opcion: OpcionBusqueda<T>) => {
     onChange(opcion.value)
     setTexto(opcion.label)
     setAbierto(false)
     setActivo(-1)
+    // La búsqueda ya cumplió su función: el padre restaura la lista base.
+    alEscribir?.('')
     entradaRef.current?.focus()
   }
 
@@ -164,6 +176,7 @@ export function SelectorConBusqueda<T extends string = string>({
     // Sin elegir nada, el campo vuelve a mostrar lo seleccionado: el texto a
     // medias no es un valor válido.
     setTexto(elegida?.label ?? '')
+    alEscribir?.('')
   }
 
   /** Cerrar al tocar fuera: el portal vive fuera del árbol del campo. */
@@ -262,7 +275,7 @@ export function SelectorConBusqueda<T extends string = string>({
             aria-autocomplete="list"
             placeholder={placeholder}
             value={texto}
-            onChange={(e) => { setTexto(e.target.value); setActivo(-1) }}
+            onChange={(e) => { setTexto(e.target.value); setActivo(-1); alEscribir?.(e.target.value) }}
             onKeyDown={onKeyDown}
             className="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
           />
@@ -312,7 +325,7 @@ export function SelectorConBusqueda<T extends string = string>({
           disabled={disabled}
           placeholder={placeholder}
           value={texto}
-          onChange={(e) => { setTexto(e.target.value); setAbierto(true); setActivo(-1) }}
+          onChange={(e) => { setTexto(e.target.value); setAbierto(true); setActivo(-1); alEscribir?.(e.target.value) }}
           onFocus={() => setAbierto(true)}
           onBlur={punteroGrueso ? undefined : cerrar}
           onKeyDown={onKeyDown}

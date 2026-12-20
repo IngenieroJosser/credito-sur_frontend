@@ -7,7 +7,7 @@ import { formatFechaBogota } from '@/lib/format-date'
 
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { coincideConBusqueda } from '@/lib/busqueda-por-palabras';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { logger } from '@/lib/logger'
 import {
   DollarSign, Percent, Clock,
@@ -169,7 +169,29 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
   const [busquedaCliente, setBusquedaCliente] = useState('');
   const [filtroRiesgo, setFiltroRiesgo] = useState<NivelRiesgo | 'TODOS'>('TODOS');
   const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [clientesBase, setClientesBase] = useState<Cliente[]>([]);
+  /*
+   * `clientesRemotos` distingue la lista que trajo el backend (ya buscada
+   * por nombre, cédula, teléfono o correo) de la página inicial: solo en
+   * la primera se aplica el filtro local de texto, porque volver a filtrar
+   * los resultados remotos escondería coincidencias válidas.
+   */
+  const [clientesRemotos, setClientesRemotos] = useState(false);
+  /*
+   * El cliente elegido puede no estar en la página inicial ni en los
+   * resultados de una búsqueda: se guarda aparte para reinyectarlo en la
+   * lista visible y que la selección nunca se pierda al buscar.
+   */
+  const clienteElegidoRef = useRef<Cliente | null>(null);
+  const busquedaClienteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [cargandoClientes, setCargandoClientes] = useState(true);
+
+  const conClienteElegido = (lista: Cliente[]) => {
+    // `clienteElegidoRef` y no `form.clienteId`: al elegir, el estado aún
+    // no se actualizó en este render y la comparación fallaría.
+    const elegio = clienteElegidoRef.current
+    return elegio && !lista.some((c) => c.id === elegio.id) ? [...lista, elegio] : lista
+  }
 
   // Cargar clientes desde API
   useEffect(() => {
@@ -178,6 +200,17 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
         const data = await clientesService.obtenerTodos();
         if (Array.isArray(data)) {
           setClientes(data);
+          setClientesBase(data);
+          // El cliente inicial puede estar fuera de la primera página:
+          // se trae aparte para que la tabla pueda mostrar su nombre.
+          if (initialClienteId && !data.some((c) => c.id === initialClienteId)) {
+            try {
+              const elegido = await clientesService.obtenerPorId(initialClienteId)
+              clienteElegidoRef.current = elegido
+              setClientes((prev) => (prev.some((c) => c.id === elegido.id) ? prev : [...prev, elegido]))
+              setClientesBase((prev) => (prev.some((c) => c.id === elegido.id) ? prev : [...prev, elegido]))
+            } catch { /* el id sigue viajando en el formulario */ }
+          }
         }
       } catch (error) {
         console.error('Error cargando clientes:', error);
@@ -194,18 +227,30 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
    * Con >100 clientes autorizados, la carga inicial solo trae la primera
    * página y el filtro local no encuentra a los clientes de páginas
    * posteriores. Al escribir, se busca en el backend sobre el conjunto
-   * completo; al vaciar, se restaura la lista inicial.
+   * completo; al vaciar o elegir, se restaura la lista inicial.
    */
   useEffect(() => {
-    if (!busquedaCliente.trim()) return
-    const timer = setTimeout(async () => {
+    if (busquedaClienteTimer.current) clearTimeout(busquedaClienteTimer.current)
+    if (!busquedaCliente.trim()) {
+      setClientes(conClienteElegido(clientesBase))
+      setClientesRemotos(false)
+      return
+    }
+    const consulta = busquedaCliente
+    busquedaClienteTimer.current = setTimeout(async () => {
       try {
-        const resultados = await clientesService.buscarClientes(busquedaCliente, { limit: 50 })
-        setClientes(resultados)
+        const resultados = await clientesService.buscarClientes(consulta, {
+          forCredit: true,
+          limit: 50,
+        })
+        setClientes(conClienteElegido(resultados))
+        setClientesRemotos(true)
       } catch { /* silencioso: lista anterior */ }
     }, 300)
-    return () => clearTimeout(timer)
-  }, [busquedaCliente]);
+    return () => {
+      if (busquedaClienteTimer.current) clearTimeout(busquedaClienteTimer.current)
+    }
+  }, [busquedaCliente, clientesBase]);
 
   const [form, setForm] = useState<FormularioPrestamo>({
     clienteId: initialClienteId || '',
@@ -249,14 +294,19 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
 
   const { resumenPrestamo } = useMemo(() => calcularCuotasYResumen(form), [form]);
 
-  const clienteSeleccionado = clientes?.find(c => String(c.id) === String(form.clienteId));
+  const clienteSeleccionado = conClienteElegido(clientes).find(c => String(c.id) === String(form.clienteId));
 
-  const clientesFiltrados = (clientes || []).filter(cliente => {
-    const cumpleBusqueda = coincideConBusqueda(
+  const clientesFiltrados = conClienteElegido(clientes).filter(cliente => {
+    /*
+     * Con resultados remotos el backend ya buscó por nombre, cédula,
+     * teléfono y correo: volver a filtrar por texto escondería las
+     * coincidencias que solo aparecen en campos no visibles.
+     */
+    const cumpleBusqueda = clientesRemotos || coincideConBusqueda(
       [cliente.nombres, cliente.apellidos, cliente.dni],
       busquedaCliente,
     );
-    
+
     const cumpleFiltro = filtroRiesgo === 'TODOS' || cliente.nivelRiesgo === filtroRiesgo;
     return cumpleBusqueda && cumpleFiltro;
   });
@@ -333,6 +383,8 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
 
   const handleClienteCreado = (nuevoCliente: Cliente) => {
     setClientes(prev => [nuevoCliente, ...prev]);
+    setClientesBase(prev => [nuevoCliente, ...prev]);
+    clienteElegidoRef.current = nuevoCliente;
     setForm(prev => ({ ...prev, clienteId: nuevoCliente.id }));
     setMostrarNuevoCliente(false);
   };
@@ -510,7 +562,10 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
                             clientesFiltrados.map((cliente) => (
                               <tr 
                                 key={cliente.id}
-                                onClick={() => setForm(prev => ({ ...prev, clienteId: cliente.id }))}
+                                onClick={() => {
+                                  clienteElegidoRef.current = cliente
+                                  setForm(prev => ({ ...prev, clienteId: cliente.id }))
+                                }}
                                 className={`group cursor-pointer transition-colors hover:bg-slate-50 ${
                                   String(form.clienteId) === String(cliente.id) ? 'bg-blue-50/50' : ''
                                 }`}
