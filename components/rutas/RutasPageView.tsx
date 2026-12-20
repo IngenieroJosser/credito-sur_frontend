@@ -724,6 +724,23 @@ export const RutasPageView = ({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
 
+    // La validación es propia (noValidate en el form): el aviso del navegador
+    // por `required` se ve con el estilo del sistema, no con la burbuja nativa.
+    if (
+      !formData.nombre.trim() ||
+      !formData.codigo.trim() ||
+      !formData.zona.trim() ||
+      !formData.cobradorId ||
+      !formData.supervisorId
+    ) {
+      showNotification(
+        'warning',
+        'Completa los campos obligatorios: nombre, código, zona, cobrador y supervisor.',
+        'Faltan datos',
+      )
+      return
+    }
+
     try {
       if (editingId) {
         await routesService.update(editingId, {
@@ -2005,7 +2022,7 @@ export const RutasPageView = ({
 
               <div className="flex-1 overflow-y-auto p-6">
                 {activeTab === 'info' ? (
-                  <form onSubmit={handleSubmit} className="space-y-6">
+                  <form onSubmit={handleSubmit} noValidate className="space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-2">
                         <label className="text-xs uppercase tracking-wider font-bold text-slate-500">

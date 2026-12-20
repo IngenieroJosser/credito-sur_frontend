@@ -352,7 +352,7 @@ function FormularioReversion({ numeroPago, monto, formularioId, motivo, onMotivo
   campoRef: React.RefObject<HTMLTextAreaElement | null>
 }>) {
   return (
-    <form id={formularioId} onSubmit={onSubmit} className="space-y-3 rounded-lg bg-rose-50 p-4">
+    <form id={formularioId} onSubmit={onSubmit} noValidate className="space-y-3 rounded-lg bg-rose-50 p-4">
       <h4 className="font-semibold text-rose-950">Reversar {numeroPago}</h4>
       <p className="text-sm text-rose-900">Se descontarán {formatCurrency(monto)} de la caja que recibió el pago. El registro original se conserva.</p>
       <label htmlFor={`${formularioId}-motivo`} className="block text-sm font-semibold text-slate-900">
@@ -386,7 +386,7 @@ function FormularioFecha({ formularioId, numeroPago, nuevaFecha, onNuevaFecha, m
   onCancelar: () => void
 }>) {
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-lg bg-blue-50 p-4">
+    <form onSubmit={onSubmit} noValidate className="space-y-3 rounded-lg bg-blue-50 p-4">
       <h4 className="font-semibold text-blue-950">Corregir fecha de {numeroPago}</h4>
       <p className="text-sm text-blue-900">
           Actualiza la fecha del pago, del movimiento y del asiento asociados. No cambia los importes ni el saldo de caja.

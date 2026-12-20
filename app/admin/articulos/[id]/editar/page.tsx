@@ -112,6 +112,17 @@ export default function EditarArticuloPage({ params }: { params: Promise<{ id: s
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
+
+    // El form es noValidate: el aviso por campos vacíos lo da la app.
+    if (!formData.nombre.trim() || !formData.codigo.trim()) {
+      toast.error('Completa el nombre y el código del artículo.')
+      return
+    }
+    if (!formData.costo.trim()) {
+      toast.error('Ingresa el costo unitario del artículo.')
+      return
+    }
+
     setLoading(true)
     const payload = {
       ...formData,
@@ -194,6 +205,7 @@ export default function EditarArticuloPage({ params }: { params: Promise<{ id: s
 
         <form
           onSubmit={handleSave}
+          noValidate
           className="max-w-[1600px] mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 delay-100"
         >
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">

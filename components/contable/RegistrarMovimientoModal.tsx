@@ -126,7 +126,7 @@ export default function RegistrarMovimientoModal({ modoInicial, cajaInicial, caj
           subtitulo={esTransferencia ? 'Transferencia entre cajas' : externo.tipo === 'INGRESO' ? 'Ingreso externo' : 'Egreso externo'}
           icono={esTransferencia ? ArrowLeftRight : Banknote} tono={tono} onClose={cerrar} cerrarDeshabilitado={guardando} />
 
-        <form onSubmit={guardar} className="flex min-h-0 flex-1 flex-col">
+        <form onSubmit={guardar} noValidate className="flex min-h-0 flex-1 flex-col">
           <div className={`${CUERPO_HOJA_MODAL} space-y-5 overscroll-contain px-4 py-5 sm:px-6`}>
             <div role="group" aria-label="Clase de movimiento" className="grid grid-cols-2 gap-1 rounded-lg border border-sky-100 bg-sky-50 p-1">
               <button type="button" aria-pressed={!esTransferencia} disabled={guardando}

@@ -101,9 +101,13 @@ export default function ArticulosContent() {
 
   // --- Permisos con fallback por rol ---
   const rolesGestion = ['SUPER_ADMINISTRADOR', 'ADMIN', 'CONTADOR']
-  const puedeCrear = can('ARTICULOS_CREAR') || rolesGestion.includes(rol || '')
-  const puedeEditar = can('ARTICULOS_EDITAR') || rolesGestion.includes(rol || '')
-  const puedeEliminar = can('ARTICULOS_ELIMINAR') || rolesGestion.includes(rol || '')
+  // El punto de venta solo consulta el catalogo: aunque la matriz le
+  // concediera permisos de articulo por error, no debe poder registrar
+  // mercancia ni tocar existencias.
+  const esPuntoDeVenta = rol === 'PUNTO_DE_VENTA'
+  const puedeCrear = !esPuntoDeVenta && (can('ARTICULOS_CREAR') || rolesGestion.includes(rol || ''))
+  const puedeEditar = !esPuntoDeVenta && (can('ARTICULOS_EDITAR') || rolesGestion.includes(rol || ''))
+  const puedeEliminar = !esPuntoDeVenta && (can('ARTICULOS_ELIMINAR') || rolesGestion.includes(rol || ''))
   const esReadOnly = !puedeCrear && !puedeEditar && !puedeEliminar
 
   // --- Variaciones de UI por rol ---

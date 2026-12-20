@@ -102,7 +102,7 @@ export default function RecuperarContrasenaPage() {
 
         {/* ── PASO 1: CORREO ── */}
         {paso === 'correo' && (
-          <form onSubmit={handleSolicitarCodigo} className="space-y-6">
+          <form onSubmit={handleSolicitarCodigo} noValidate className="space-y-6">
             <div className="relative">
               <div className={`absolute left-0 top-1/2 -translate-y-1/2 transition-all duration-300 ${
                 focusedField === 'correo' || correo ? 'opacity-100' : 'opacity-0'
@@ -164,7 +164,7 @@ export default function RecuperarContrasenaPage() {
 
         {/* ── PASO 2: CÓDIGO ── */}
         {paso === 'codigo' && (
-          <form onSubmit={handleResetear} className="space-y-6">
+          <form onSubmit={handleResetear} noValidate className="space-y-6">
 
             {/* Aviso de correo enviado */}
             <div className="text-center">
