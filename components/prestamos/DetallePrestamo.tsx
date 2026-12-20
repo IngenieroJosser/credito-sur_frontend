@@ -2050,11 +2050,13 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
   const cuotaCorregible = (c: (typeof prestamo.cuotas)[number]) =>
     esAdminCuotas && Boolean(c.id);
 
-  // Reprogramar desde oficina: solo en la cuota actual —la pendiente más
-  // cercana— y nunca en pagadas ni anuladas. Reprogramar una cuota ya
-  // cobrada no tiene sentido: el dinero ya se aplicó a esa fecha.
+  // Reprogramar desde oficina: en cualquier cuota pendiente —no solo en la
+  // actual— porque en cartera histórica todas pueden estar vencidas y la
+  // que hay que mover no siempre es la primera. Nunca en pagadas ni
+  // anuladas: el dinero ya se aplicó a esa fecha.
   // El backend valida el resto (préstamo cerrado, límite de días por
-  // frecuencia) y mueve únicamente esa cuota, no el cliente ni las demás.
+  // frecuencia, cuota no pagada) y mueve únicamente esa cuota, no el
+  // cliente ni las demás.
   const cuotaReprogramable = (c: CuotaUI) =>
     Boolean(onReprogramarCuota) && Boolean(c.id) &&
     !['PAGADA', 'PAGADO', 'ANULADA', 'ANULADO'].includes(String(c.estadoUI ?? '').toUpperCase());
@@ -2750,7 +2752,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
                   corregible={cuotaCorregible(cuota)}
                   cargaHistoricaEn={Boolean(prestamo.cargaHistoricaEn)}
                   onEditar={setEditandoCuota}
-                  onReprogramar={cuotaReprogramable(cuota) && cuotaActual && cuota.numero === cuotaActual.numero && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
+                  onReprogramar={cuotaReprogramable(cuota) && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
                 />
               ))}
               {cuotasConSaldoUI.length > CUOTAS_POR_PAGINA && (
@@ -2789,7 +2791,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
                     corregible={cuotaCorregible(cuota)}
                     cargaHistoricaEn={Boolean(prestamo.cargaHistoricaEn)}
                     onEditar={setEditandoCuota}
-                    onReprogramar={cuotaReprogramable(cuota) && cuotaActual && cuota.numero === cuotaActual.numero && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
+                    onReprogramar={cuotaReprogramable(cuota) && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
                   />
                 ))}
               </tbody>
