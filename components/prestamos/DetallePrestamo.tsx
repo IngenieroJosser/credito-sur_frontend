@@ -2405,19 +2405,32 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     : 0;
 
   // Calcular saldo restante acumulado por cuota y detectar cuota actual.
-  // En artículos la columna «Saldo Capital» recorre el capital programado
-  // en las cuotas (puede diferir de la deuda del bien cuando el plan se
-  // rehízo sobre cartera histórica); en efectivo es la deuda del crédito.
+  // «Saldo Capital」 recorre la deuda real del crédito (`montoPrestamo`, lo
+  // financiado). En artículos el capital programado en las cuotas puede
+  // sumar distinto —el calendario de la tarjeta y la deuda son dos verdades
+  // desde la corrección de cartera histórica— así que cada cuota amortiza
+  // su parte proporcional y la última absorbe el redondeo. En efectivo el
+  // capital de cada cuota ya es la deuda, como siempre.
   const cuotasConSaldo = useMemo(() => {
-    const capitalProgramado = isArticle
+    const capitalProgramado = Number(prestamo.montoPrestamo || 0);
+    const sumaCapitalProgramado = isArticle
       ? prestamo.cuotas.reduce((s, c) => s + Number(c.montoCapital ?? 0), 0)
-      : prestamo.montoPrestamo;
+      : 0;
+    const capitalDeCuota = (c: (typeof prestamo.cuotas)[number], i: number): number => {
+      if (!isArticle) return Number(c.montoCapital ?? 0);
+      if (sumaCapitalProgramado > 0) {
+        return (capitalProgramado * Number(c.montoCapital ?? 0)) / sumaCapitalProgramado;
+      }
+      return prestamo.cuotas.length > 0 ? capitalProgramado / prestamo.cuotas.length : 0;
+    };
     // El acumulador es la cuota mas el saldo que se le calcula: el tipo se DERIVA de la
     // lista que se recorre en vez de declararse aparte.
     type CuotaConSaldo = (typeof prestamo.cuotas)[number] & { saldoRestante: number }
-    return prestamo.cuotas.reduce((acc: CuotaConSaldo[], c) => {
+    return prestamo.cuotas.reduce((acc: CuotaConSaldo[], c, i) => {
       const prevSaldo: number = acc.length === 0 ? capitalProgramado : acc[acc.length - 1].saldoRestante;
-      const capital = Number(c.montoCapital ?? 0);
+      const capital = isArticle && i === prestamo.cuotas.length - 1
+        ? prevSaldo
+        : capitalDeCuota(c, i);
       // El saldo siempre decrece cuota a cuota (tanto pagadas como pendientes),
       // para mostrar el saldo proyectado correcto en la tabla de amortización.
       const newSaldo = Math.max(0, prevSaldo - capital);
@@ -2449,7 +2462,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
 
   const cuotasPagadas = prestamo.cuotas.filter((c) => c.estado === 'PAGADO' || c.estado === 'PAGADA').length;
   const totalCuotas = prestamo.cuotas.length;
-  const progresoCuotas = totalCuotas > 0 ? Math.round((cuotasPagadas / totalCuotas) * 100) : 0;
 
   const totalesDesdePagos = useMemo(() => {
     const pagos = Array.isArray((prestamo)?.pagos) ? ((prestamo).pagos) : []
@@ -2572,6 +2584,26 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
       ),
     }))
   }, [cuotasConSaldo, hoyBogotaKey]);
+
+  /*
+   * La barra mide lo abonado sobre lo pactado en las cuotas, no solo las
+   * cuotas cerradas: una cuota PARCIAL llena su parte en vez de esperar a
+   * completarse — en cartera histórica todas vienen parciales y con el
+   * conteo simple la barra se quedaba en 0% aunque ya se hubiera abonado.
+   * Llega a 100% cuando la última cuota queda cubierta.
+   */
+  const progresoCuotas = useMemo(() => {
+    if (totalCuotas === 0) return 0;
+    let abonado = 0;
+    let pactado = 0;
+    for (const c of cuotasConSaldoUI) {
+      const { abonoConocido, montoCuota } = datosCuota(c);
+      pactado += montoCuota;
+      abonado += Math.min(Math.max(abonoConocido ?? 0, 0), montoCuota);
+    }
+    if (pactado <= 0) return 0;
+    return Math.min(100, Math.round((abonado / pactado) * 100));
+  }, [cuotasConSaldoUI, totalCuotas]);
 
   /** La cuota del plan que representa cada fila del lote, para el selector. */
   const cuotasParaLote = useMemo(() =>
