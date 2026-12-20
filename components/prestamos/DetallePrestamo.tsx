@@ -1352,6 +1352,12 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   const idsLote = filasLote.map((f) => f.edicion.id).filter(Boolean);
   const hayCuotaVacia = filasLote.some((f) => !f.edicion.id);
   const hayRepetidaLote = new Set(idsLote).size !== idsLote.length;
+  // Las cuotas se corrigen en orden y sin saltos: el lote solo puede cubrir
+  // las primeras N cuotas pendientes (N = filas). Así no se puede tomar una
+  // cuota futura dejando sin corregir la actual.
+  const idsPermitidosLote = new Set(
+    (lote?.cuotas ?? []).slice(0, Math.max(filasLote.length, 1)).map((c) => c.id as string));
+  const haySaltoLote = filasLote.some((f) => f.edicion.id && !idsPermitidosLote.has(f.edicion.id));
   const algunaInvalidaLote = filasLote.some((f) => {
     if (!f.edicion.id) return false;
     const r = correccionDeValores(f.edicion, esHistorica);
@@ -1362,7 +1368,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
     return r.cambio || tieneCambioFechasCuota(f.edicion, esHistorica);
   });
   const puedeConfirmarLote = Boolean(lote) && motivoLoteListo && !hayCuotaVacia &&
-    !hayRepetidaLote && !algunaInvalidaLote && hayCambiosLote && (!enRevision || Boolean(lote?.autorizo));
+    !hayRepetidaLote && !haySaltoLote && !algunaInvalidaLote && hayCambiosLote && (!enRevision || Boolean(lote?.autorizo));
   const idsOcupados = new Set(idsLote);
   const corregidasLote = lote?.revision?.simulacion.correccionesCuotas?.filter((c) =>
     c.antes.monto !== c.despues.monto || c.antes.montoPagado !== c.despues.montoPagado ||
@@ -1433,9 +1439,11 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
           <p className="text-xs text-slate-600">
             Corrija las fechas y la obligación de varias cuotas del mismo crédito; el cambio queda auditado.
             Las obligaciones se revisan y confirman una sola vez para todo el lote.
+            Las cuotas se eligen en orden, sin saltos: el lote cubre las primeras cuotas pendientes del plan.
           </p>
           {lote.filas.map((fila, indice) => (
-            <FilaCorreccionLoteUI key={fila.clave} fila={fila} indice={indice} cuotas={lote.cuotas}
+            <FilaCorreccionLoteUI key={fila.clave} fila={fila} indice={indice}
+              cuotas={lote.cuotas.slice(0, Math.max(filasLote.length, 1))}
               idsOcupados={idsOcupados} esHistorica={esHistorica} guardando={guardando}
               onElegirCuota={lote.onElegirCuota} onActualizar={lote.onActualizarFila} onQuitar={lote.onQuitarFila} />
           ))}
@@ -1446,6 +1454,12 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
           {hayRepetidaLote && (
             <p role="alert" className="text-xs font-medium text-rose-700">
               Hay cuotas repetidas: cada cuota solo puede corregirse una vez en el lote.
+            </p>
+          )}
+          {haySaltoLote && (
+            <p role="alert" className="text-xs font-medium text-rose-700">
+              Las cuotas se corrigen en orden, sin saltos: el lote debe cubrir las primeras
+              cuotas pendientes del plan, empezando por la actual.
             </p>
           )}
           {!hayCambiosLote && filasLote.length > 0 && (
@@ -2190,10 +2204,15 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
   const abrirLoteCuotas = () => {
     if (editandoLote?.length) return;
     // Si se llega desde la corrección de una cuota, esa fila conserva lo ya
-    // digitado (fechas, valores y motivo); si no, arranca con la primera
-    // cuota corregible: el caso más común es corregir cuotas seguidas.
-    const primera = editandoCuota ??
-      (cuotasParaLote[0]
+    // digitado (fechas, valores y motivo) siempre que esté dentro del tramo
+    // que el lote puede cubrir (las primeras cuotas pendientes, sin saltos);
+    // si no, arranca con la primera cuota corregible: el caso más común es
+    // corregir cuotas seguidas.
+    const primerasDelLote = new Set(
+      cuotasParaLote.slice(0, 2).map((c) => c.id as string));
+    const primera = editandoCuota && editandoCuota.id && primerasDelLote.has(editandoCuota.id)
+      ? editandoCuota
+      : (cuotasParaLote[0]
         ? datosEdicionCuota(cuotasParaLote[0], Boolean(prestamo.cargaHistoricaEn))
         : edicionCuotaVacia());
     setEditandoLote([{ clave: `fila-${Date.now()}`, edicion: primera }, filaLoteVacia()]);
