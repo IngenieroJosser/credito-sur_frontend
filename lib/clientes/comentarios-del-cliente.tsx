@@ -1,7 +1,8 @@
 'use client';
 
 import { DollarSign } from 'lucide-react';
-import { formatFechaBogota } from '@/lib/format-date';
+import { formatFechaBogota, formatHoraBogota } from '@/lib/format-date';
+import { getBogotaDateKey } from '@/lib/rutas-core';
 import { humanizeEnumLabel } from '@/lib/display-labels';
 import { prestamosService } from '@/services/prestamos-service';
 import type {
@@ -259,7 +260,16 @@ export async function agregarComentarioACredito(
   nota: string,
 ): Promise<{ linea: string; prestamoEtiqueta: string }> {
   const prestamo = (cliente.prestamos ?? []).find((p) => p.id === prestamoId)
-  const linea = `[${formatFechaBogota(new Date())} · ${autorNombre}] ${nota.trim()}`
+  /*
+   * Mismo sello que escribe el backend en `lineaDeSeguimiento`
+   * (`anexar-seguimiento.ts`): `AAAA-MM-DD HH:mm` en hora de Bogotá. La
+   * llave ISO primero para que el orden por fecha de la pestaña siga
+   * funcionando — `DD/MM/YYYY` no lo parsea `Date.parse` y las notas
+   * manuales se hundían al final de la lista.
+   */
+  const ahora = new Date()
+  const sello = `${getBogotaDateKey(ahora)} ${formatHoraBogota(ahora)}`
+  const linea = `[${sello} · ${autorNombre}] ${nota.trim()}`
   const notasActuales = String(prestamo?.notas ?? '').trimEnd()
   await prestamosService.actualizarPrestamo(prestamoId, {
     notas: notasActuales ? `${notasActuales}\n${linea}` : linea,
