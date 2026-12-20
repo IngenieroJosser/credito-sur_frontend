@@ -2050,17 +2050,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
   const cuotaCorregible = (c: (typeof prestamo.cuotas)[number]) =>
     esAdminCuotas && Boolean(c.id);
 
-  // Reprogramar desde oficina: en cualquier cuota pendiente —no solo en la
-  // actual— porque en cartera histórica todas pueden estar vencidas y la
-  // que hay que mover no siempre es la primera. Nunca en pagadas ni
-  // anuladas: el dinero ya se aplicó a esa fecha.
-  // El backend valida el resto (préstamo cerrado, límite de días por
-  // frecuencia, cuota no pagada) y mueve únicamente esa cuota, no el
-  // cliente ni las demás.
-  const cuotaReprogramable = (c: CuotaUI) =>
-    Boolean(onReprogramarCuota) && Boolean(c.id) &&
-    !['PAGADA', 'PAGADO', 'ANULADA', 'ANULADO'].includes(String(c.estadoUI ?? '').toUpperCase());
-
   const [cargo, setCargo] = useState<{ id: string; motivo: string } | null>(null);
   const cargos = cargosReversibles(prestamo, esAdminCuotas);
 
@@ -2604,6 +2593,36 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     if (pactado <= 0) return 0;
     return Math.min(100, Math.round((abonado / pactado) * 100));
   }, [cuotasConSaldoUI, totalCuotas]);
+
+  /*
+   * La reprogramación es para la cuota donde el cliente está pagando: la
+   * última no pagada que ya tiene abonos; si ninguna tiene, la primera por
+   * vencimiento efectivo. Reprogramar una cuota lejana no le sirve al que
+   * ya va en la 19 — igual que el cobrador, que reprograma la cuota vigente
+   * de la visita, no una cualquiera del plan.
+   */
+  const cuotaVigenteReprogram = useMemo(() => {
+    const pendientes = cuotasConSaldoUI.filter(
+      (c) => !['PAGADA', 'PAGADO', 'ANULADA', 'ANULADO'].includes(String(c.estadoUI ?? '').toUpperCase()),
+    );
+    if (!pendientes.length) return undefined;
+    const conAbonos = pendientes.filter(
+      (c) => Number(c.montoPagado ?? 0) > 0 || Boolean(c.fechaPago),
+    );
+    if (conAbonos.length) return conAbonos[conAbonos.length - 1];
+    const claveEfectiva = (c: (typeof pendientes)[number]) =>
+      normalizeDateKey(c.fechaVencimientoProrroga || c.fecha) || '9999-99-99';
+    return pendientes.reduce((a, b) => (claveEfectiva(a) <= claveEfectiva(b) ? a : b));
+  }, [cuotasConSaldoUI]);
+
+  // Reprogramar desde oficina: solo en la cuota vigente —la que el cliente
+  // está pagando— porque mover otra no le sirve. Nunca en pagadas ni
+  // anuladas: el dinero ya se aplicó a esa fecha. El backend valida el
+  // resto (préstamo cerrado, límite de días por frecuencia) y mueve
+  // únicamente esa cuota, no el cliente ni las demás.
+  const cuotaReprogramable = (c: CuotaUI) =>
+    Boolean(onReprogramarCuota) && Boolean(c.id) &&
+    c.id === cuotaVigenteReprogram?.id;
 
   /** La cuota del plan que representa cada fila del lote, para el selector. */
   const cuotasParaLote = useMemo(() =>
