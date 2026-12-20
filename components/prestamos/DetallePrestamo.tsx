@@ -97,6 +97,8 @@ export interface PrestamoDetalle {
   interesCondonado?: number;
   capitalPagado?: number;
   interesPagado?: number;
+  /** Mora ya cobrada: el backend la descuenta del saldo del artículo. */
+  interesMoraPagado?: number;
   duracion: string;
   frecuencia: string;
   fechaInicio: string;
@@ -864,6 +866,8 @@ function ResumenCuenta({ prestamo, isArticle, valorArticulo, datos }: Readonly<{
     ? Math.max(0, Math.round((
         datos.obligacionFinanciada - Number(datos.inicial ?? 0)
         - (Number(prestamo.capitalPagado) + Number(prestamo.interesPagado ?? 0))
+        - Number(prestamo.interesCondonado ?? 0)
+        - Number(prestamo.interesMoraPagado ?? 0)
         + moraPendiente
       ) * 100) / 100)
     : prestamo.saldoPendiente;
