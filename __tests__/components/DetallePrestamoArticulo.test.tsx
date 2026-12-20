@@ -73,3 +73,19 @@ test('un expediente antiguo sin precio pactado distingue lo desconocido de un ce
   expect(valores[5]).toHaveTextContent('240.000')
   expect(valores[6]).toHaveTextContent('1.350.000')
 })
+
+test('reprogramar aparece en cualquier cuota pendiente, no solo en la actual', () => {
+  const onReprogramar = jest.fn()
+  render(<DetallePrestamo onReprogramarCuota={onReprogramar} prestamo={{ ...credito, cuotas: [
+    { numero: 1, id: 'c1', fecha: '2020-01-10', monto: 100000, montoPagado: 50000, estado: 'PARCIAL' },
+    { numero: 2, id: 'c2', fecha: '2020-02-10', monto: 100000, montoPagado: 0, estado: 'PENDIENTE' },
+    { numero: 3, id: 'c3', fecha: '2020-03-10', monto: 100000, montoPagado: 100000, estado: 'PAGADA' },
+  ] }} />)
+  // La cuota actual es la 1 (vencimiento más temprano pendiente), pero la 2
+  // también pendiente debe poder reprogramarse — en cartera histórica todas
+  // pueden estar vencidas y la que hay que mover no siempre es la primera.
+  expect(screen.getAllByRole('button', { name: 'Reprogramar la cuota 1' }).length).toBeGreaterThan(0)
+  expect(screen.getAllByRole('button', { name: 'Reprogramar la cuota 2' }).length).toBeGreaterThan(0)
+  // La pagada nunca: el dinero ya se aplicó a esa fecha.
+  expect(screen.queryByRole('button', { name: 'Reprogramar la cuota 3' })).toBeNull()
+})
