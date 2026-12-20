@@ -991,8 +991,17 @@ export default function ClienteDetalleSupervisorPage() {
                 </div>
 
                 <form
+                  noValidate
                   onSubmit={(e) => {
                     e.preventDefault()
+                    if (
+                      !formularioNuevoCliente.dni.trim() ||
+                      !formularioNuevoCliente.nombres.trim() ||
+                      !formularioNuevoCliente.apellidos.trim() ||
+                      !formularioNuevoCliente.telefono.trim()
+                    ) {
+                      return
+                    }
                     logger.log('Crear cliente:', { ...formularioNuevoCliente, fotos: fotosCliente })
                     resetNuevoClienteForm()
                   }}

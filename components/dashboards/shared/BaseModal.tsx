@@ -18,6 +18,7 @@ export default function BaseModal({ isOpen, onClose, onConfirm }: BaseModalProps
   const [montoInput, setMontoInput] = useState('')
   const [descripcion, setDescripcion] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [errorValidacion, setErrorValidacion] = useState('')
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
   useModalDialog({
@@ -32,6 +33,18 @@ export default function BaseModal({ isOpen, onClose, onConfirm }: BaseModalProps
     if (isSubmitting) return;
 
     const monto = parseInt(montoInput.replace(/\D/g, '')) || 0
+
+    // El form es noValidate: el aviso por campos vacíos lo da la app.
+    if (!Number.isSafeInteger(monto) || monto <= 0) {
+      setErrorValidacion('Ingresa un monto mayor a cero.')
+      return
+    }
+    if (!descripcion.trim()) {
+      setErrorValidacion('Escribe la justificación de la solicitud.')
+      return
+    }
+    setErrorValidacion('')
+
     setIsSubmitting(true)
     try {
       await onConfirm({ monto, descripcion })
@@ -46,6 +59,7 @@ export default function BaseModal({ isOpen, onClose, onConfirm }: BaseModalProps
   const handleReset = () => {
     setMontoInput('')
     setDescripcion('')
+    setErrorValidacion('')
     onClose()
   }
 
@@ -72,7 +86,7 @@ export default function BaseModal({ isOpen, onClose, onConfirm }: BaseModalProps
 
           {/* Igual que en el de gastos: la columna la lleva el formulario, el
               cuerpo hace scroll y los botones se quedan abajo. */}
-          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto p-6 space-y-4">
             <div className="space-y-2">
               <label className="text-sm font-bold text-slate-700">Monto Solicitado<span className="ml-1 text-red-500" aria-label="obligatorio">*</span></label>
@@ -102,6 +116,13 @@ export default function BaseModal({ isOpen, onClose, onConfirm }: BaseModalProps
                 onChange={(e) => setDescripcion(e.target.value)}
               />
             </div>
+
+            {errorValidacion && (
+              <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                <p className="text-sm text-red-800">{errorValidacion}</p>
+              </div>
+            )}
 
             <div className="shrink-0 p-4 bg-amber-50 rounded-2xl flex items-start gap-3 border border-amber-100">
               <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />

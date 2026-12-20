@@ -283,6 +283,23 @@ export default function NuevoClienteModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
+    // El form es noValidate: el aviso por campos vacíos lo da la app, no la
+    // burbuja nativa del navegador.
+    if (
+      !formulario.dni.trim() ||
+      !formulario.nombres.trim() ||
+      !formulario.apellidos.trim() ||
+      !formulario.telefono.trim() ||
+      !formulario.direccion.trim()
+    ) {
+      showNotification(
+        'warning',
+        'Completa los campos obligatorios: documento, nombres, apellidos, teléfono y dirección.',
+        'Faltan datos',
+      )
+      return
+    }
+
     // Última verificación antes de enviar: el blur puede no haberse disparado.
     if (!esEdicion) {
       const duplicado = dniDuplicado ?? (await buscarDuplicadoPorDocumento(formulario.dni.trim()))
@@ -580,7 +597,7 @@ export default function NuevoClienteModal({
             <BotonCerrarModal onClose={onClose} />
           </div>
 
-          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-6 md:p-8">
               {/* Datos personales */}
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
