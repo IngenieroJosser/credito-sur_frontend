@@ -364,9 +364,17 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
         tipoAmortizacion: form.tipoInteres
       };
 
-      await prestamosService.crearPrestamo(payload);
+      const creado = await prestamosService.crearPrestamo(payload);
 
-      showNotification('success', `El préstamo ha sido creado exitosamente y está pendiente de aprobación si aplica.`, 'Préstamo Creado');
+      const aprobadoDirecto =
+        creado?.estadoAprobacion === 'APROBADO' || creado?.estado === 'ACTIVO';
+      showNotification(
+        'success',
+        aprobadoDirecto
+          ? 'El préstamo ha sido creado y aprobado exitosamente.'
+          : 'El préstamo ha sido creado exitosamente y está pendiente de aprobación si aplica.',
+        'Préstamo Creado',
+      );
 
       let destino = '/admin/prestamos';
       if (pathname?.startsWith('/supervisor')) destino = '/supervisor';
