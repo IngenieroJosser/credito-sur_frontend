@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { MODAL_Z_INDEX } from '@/components/ui/Portal';
 import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 import { useModalDialog } from '@/hooks/use-modal-dialog';
 import { cn } from '@/lib/utils';
@@ -47,7 +46,7 @@ export const Modal: React.FC<ModalProps> = ({
   const mouseDownTargetRef = useRef<EventTarget | null>(null);
   // Escape para salir y el foco en el primer campo al abrir: le faltaban al
   // dialogo base, asi que le faltaban a los cuatro modales que lo usan.
-  const { contenedorRef, propsDialogo } = useModalDialog<HTMLDivElement>({
+  const { capa, contenedorRef, propsDialogo } = useModalDialog<HTMLDivElement>({
     abierto: isOpen,
     onClose,
   });
@@ -85,7 +84,7 @@ export const Modal: React.FC<ModalProps> = ({
        escritos a mano que tienen que poder adoptar lo mismo. */
     <div
       className={FONDO_HOJA_MODAL}
-      style={{ zIndex: MODAL_Z_INDEX }}
+      style={{ zIndex: capa }}
       onMouseDown={backdropClosable ? (e) => { mouseDownTargetRef.current = e.target } : undefined}
       onMouseUp={backdropClosable ? (e) => {
         if (e.target === e.currentTarget && mouseDownTargetRef.current === e.currentTarget) {
