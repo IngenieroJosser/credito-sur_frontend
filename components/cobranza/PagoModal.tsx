@@ -12,7 +12,7 @@ import { MetodoPago } from '@/types/enums'
 import { resolveCuotaNormalOperativa } from '@/lib/rutas-core'
 import { formatCOPInputValue, parseCOPInputToNumber, formatMilesCOP, getDisplayedCOPInteger, isSameDisplayedCOPAmount } from '@/lib/utils'
 import FieldLabel from '@/components/ui/FieldLabel'
-import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
+import Portal from '@/components/ui/Portal'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { useHoyBogota } from '@/hooks/use-hoy-bogota'
@@ -101,7 +101,7 @@ export default function PagoModal({ visita, tipo, onClose, onConfirm, montoCuota
     montoPagoInput !== montoInicial
 
   // Escape cierra, salvo mientras se esta enviando el pago.
-  const { contenedorRef, alTocarElFondo, propsDialogo } = useModalDialog<HTMLDivElement>({
+  const { capa, contenedorRef, alTocarElFondo, propsDialogo } = useModalDialog<HTMLDivElement>({
     onClose,
     cerrarConEscape: !isSubmitting,
   })
@@ -192,7 +192,7 @@ export default function PagoModal({ visita, tipo, onClose, onConfirm, montoCuota
     <Portal>
       <div
         className="fixed inset-0 capa-modal flex items-end justify-center bg-slate-900/50 p-0 md:backdrop-blur-sm animate-in fade-in duration-200 sm:items-center sm:p-4"
-        style={{ zIndex: MODAL_Z_INDEX }}
+        style={{ zIndex: capa }}
         // Un toque fuera de la tarjeta cerraba el modal con el monto escrito y el
         // comprobante ya adjunto: habia que volver a tomar la foto. Ahora el
         // fondo solo cierra si no hay nada que perder; la X siempre cierra.
