@@ -534,7 +534,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
           </div>
 
           {/* Referencias personales */}
-          {(cliente.referencia1Nombre || cliente.referencia2Nombre) && (
+          {(cliente.referencia1Nombre || cliente.referencia2Nombre || cliente.referencia) && (
             <div className="mt-4 p-5 bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
               <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                 <User className="w-3.5 h-3.5" />
@@ -570,6 +570,17 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                           {cliente.referencia2Telefono}
                         </p>
                       )}
+                    </div>
+                  </div>
+                )}
+                {cliente.referencia && (
+                  <div className="flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100 md:col-span-2">
+                    <div className="w-7 h-7 rounded-full bg-slate-200 flex items-center justify-center flex-shrink-0">
+                      <span className="text-[10px] font-black text-slate-700">REF</span>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Referencia / Ubicación</p>
+                      <p className="font-bold text-slate-700 text-sm">{cliente.referencia}</p>
                     </div>
                   </div>
                 )}
