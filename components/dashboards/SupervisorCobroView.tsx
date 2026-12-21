@@ -2930,7 +2930,7 @@ Qué visitas se ven
 
           <PagoModal
 
-            visita={visitaPagoRegularizada || visitasCobrador.find((v: VisitaParcial) => v.id === visitaPagoSeleccionadaId)!}
+            visita={visitaPagoRegularizada || visitasBase.find((v: VisitaRuta) => v.id === visitaPagoSeleccionadaId)!}
 
             tipo={pagoInitialIsAbono ? 'ABONO' : 'PAGO'}
 

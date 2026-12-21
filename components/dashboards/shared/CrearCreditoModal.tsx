@@ -11,8 +11,7 @@ import {
   Package,
   Banknote,
   Landmark,
-  Loader2,
-  Search
+  Loader2
 } from 'lucide-react'
 import { formatCOPInputValue, formatCurrency, formatLoanTerm, parseCOPInputToNumber } from '@/lib/utils'
 import { montoEnPalabras } from '@/lib/dinero'
@@ -205,8 +204,14 @@ export default function CrearCreditoModal({
    * de páginas siguientes. Al escribir, se busca en el backend con `search=`
    * sobre el conjunto completo; al vaciar, se restaura la lista inicial.
    */
-  const [clienteSearch, setClienteSearch] = useState('')
   const [clientesBase, setClientesBase] = useState<Cliente[]>([])
+  /*
+   * El cliente elegido puede no estar en la primera página ni en los
+   * resultados de una búsqueda: se guarda aparte para volver a inyectarlo
+   * en `clientes` y que el selector siempre pueda mostrar su nombre.
+   */
+  const clienteElegidoRef = useRef<Cliente | null>(null)
+  const busquedaClienteTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [articulos, setArticulos] = useState<Articulo[]>([])
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
@@ -261,6 +266,7 @@ export default function CrearCreditoModal({
       const nextEsContado = nextCreditType === 'articulo' && (defaultVentaContado || lockVentaContado)
       setCreditType(nextCreditType)
       setClienteCreditoId(defaultClienteId || '')
+      clienteElegidoRef.current = null
       setMontoPrestamoInput('')
       setTipoInteres(TipoAmortizacion.INTERES_SIMPLE)
       setTasaInteresInput('10')
@@ -282,12 +288,22 @@ export default function CrearCreditoModal({
         mostrarSelectorRutaEfectivo || rutaIdFija
           ? rutasService.obtenerRutas({ activa: true, limit: 200 })
           : Promise.resolve([] as Ruta[]),
-      ]).then(([c, a, r]) => {
+      ]).then(async ([c, a, r]) => {
         setClientes(c)
         setClientesBase(c)
         setArticulos(a)
         setRutas(r.filter((rt) => rt.activa))
         offlineStore.saveMany('clientes', c).catch(() => {})
+        // El cliente inicial puede estar fuera de la primera página: se
+        // trae aparte para que el selector muestre su nombre.
+        if (defaultClienteId && !c.some((cli) => cli.id === defaultClienteId)) {
+          try {
+            const elegido = await clientesService.obtenerPorId(defaultClienteId)
+            clienteElegidoRef.current = elegido
+            setClientes((prev) => (prev.some((cli) => cli.id === elegido.id) ? prev : [...prev, elegido]))
+            setClientesBase((prev) => (prev.some((cli) => cli.id === elegido.id) ? prev : [...prev, elegido]))
+          } catch { /* el campo queda vacío; el id sigue viajando en el submit */ }
+        }
       }).catch(async () => {
         // Fallback offline
         try {
@@ -303,29 +319,44 @@ export default function CrearCreditoModal({
   }, [isOpen, defaultClienteId, defaultCreditType, defaultVentaContado, lockVentaContado, rutaIdFija, mostrarSelectorRuta])
 
   /**
-   * Búsqueda remota por texto: reemplaza la lista del selector por los
-   * resultados del backend (conjunto completo autorizado). Al vaciar el
-   * campo se restaura la lista inicial (hasta 100 clientes recientes).
+   * Búsqueda remota por texto: el `SelectorConBusqueda` avisa lo que se
+   * escribe y aquí se reemplazan las opciones por los resultados del
+   * backend (conjunto completo autorizado). Al elegir o vaciar se restaura
+   * la lista inicial (hasta 100 clientes recientes).
    *
-   * El cliente ya seleccionado se conserva aunque no esté en los resultados
-   * de la búsqueda: `clienteCreditoId` es independiente de la lista.
+   * El cliente ya seleccionado se conserva aunque no esté en los resultados:
+   * `clienteElegidoRef` lo guarda y se reinyecta en cada lista nueva.
    */
-  useEffect(() => {
-    if (!clienteSearch.trim()) {
-      setClientes(clientesBase)
+  const conClienteElegido = (lista: Cliente[]) => {
+    // `clienteElegidoRef` y no `clienteCreditoId`: al elegir, el estado aún
+    // no se actualizó en este render y la comparación fallaría.
+    const elegio = clienteElegidoRef.current
+    return elegio && !lista.some((c) => c.id === elegio.id) ? [...lista, elegio] : lista
+  }
+
+  const handleClienteSearch = (texto: string) => {
+    if (busquedaClienteTimer.current) clearTimeout(busquedaClienteTimer.current)
+    const consulta = texto.trim()
+    if (!consulta) {
+      setClientes(conClienteElegido(clientesBase))
       return
     }
-    const timer = setTimeout(async () => {
+    busquedaClienteTimer.current = setTimeout(async () => {
       try {
-        const resultados = await clientesService.buscarClientes(clienteSearch, {
+        const resultados = await clientesService.buscarClientes(consulta, {
           forCredit: true,
           limit: 50,
         })
-        setClientes(resultados)
+        setClientes(conClienteElegido(resultados))
       } catch { /* silencioso: se queda con la lista anterior */ }
     }, 300)
-    return () => clearTimeout(timer)
-  }, [clienteSearch, clientesBase])
+  }
+
+  const handleClienteChange = (id: string) => {
+    setClienteCreditoId(id)
+    const elegido = clientes.find((c) => c.id === id) ?? clientesBase.find((c) => c.id === id) ?? null
+    clienteElegidoRef.current = elegido
+  }
 
   const articuloSeleccionado = articulos.find(a => a.id === articuloSeleccionadoId)
 
@@ -522,27 +553,18 @@ export default function CrearCreditoModal({
             <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-5">
               <div>
                 <FieldLabel htmlFor="crearcreditomodal-cliente" required>Cliente</FieldLabel>
-                <div className="relative mb-2">
-                  <input
-                    id="crearcreditomodal-buscar-cliente"
-                    type="text"
-                    value={clienteSearch}
-                    onChange={(e) => setClienteSearch(e.target.value)}
-                    placeholder="Buscar por nombre, cédula o teléfono para encontrar clientes..."
-                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm font-medium text-primary placeholder:text-slate-400"
-                  />
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
-                </div>
-                <Selector
+                <SelectorConBusqueda
                   id="crearcreditomodal-cliente"
                   value={clienteCreditoId}
-                  onChange={setClienteCreditoId}
+                  onChange={handleClienteChange}
                   etiqueta="Cliente"
-                  placeholder="Selecciona un cliente"
-                  className="text-sm font-bold text-slate-700"
+                  placeholder="Escribe nombre, cédula o teléfono…"
+                  className="bg-slate-50"
+                  alEscribir={handleClienteSearch}
                   opciones={clientes.map((c) => ({
                     value: c.id,
-                    label: c.nombres + ' ' + c.apellidos,
+                    label: `${c.nombres} ${c.apellidos}`,
+                    detalle: [c.dni, c.telefono, c.codigo].filter(Boolean).join(' · '),
                   }))}
                 />
               </div>

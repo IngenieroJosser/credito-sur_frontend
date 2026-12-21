@@ -226,7 +226,18 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
 
   async function registrar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!credito || !montoValido || !valorAdicionalValido || envio.current || confirmacion) return
+    if (envio.current || confirmacion) return
+    // El form es noValidate: el aviso por campos vacíos lo da la app.
+    if (!credito) { setErrorPago('Seleccione el crédito del cliente.'); return }
+    if (!montoValido) {
+      setErrorPago(
+        abonoInsuficiente
+          ? `Un abono no puede ser menor de ${formatCurrency(MONTO_MINIMO_ABONO_COP)}.`
+          : 'Ingrese un monto válido para registrar el pago.',
+      )
+      return
+    }
+    if (!valorAdicionalValido) { setErrorPago('El valor de la cuota adicional no es válido.'); return }
     envio.current = true
     if (enviandoRef) enviandoRef.current = true
     setEnviando(true)
@@ -328,7 +339,9 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
 
   async function registrarLote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!credito || !loteValido || envio.current) return
+    if (envio.current) return
+    if (!credito) { setErrorLote('Seleccione el crédito del cliente.'); return }
+    if (!loteValido) { setErrorLote('Revisa los valores del lote antes de registrar.'); return }
     envio.current = true
     if (enviandoRef) enviandoRef.current = true
     setEnviando(true)
@@ -505,7 +518,7 @@ export function PagoOficina({ cliente, onRegistrado, onCancelar, enviandoRef }: 
           </div>
         </div>
       ) : (
-        <form className="flex min-h-0 flex-1 flex-col" onSubmit={varios ? registrarLote : registrar}>
+        <form className="flex min-h-0 flex-1 flex-col" noValidate onSubmit={varios ? registrarLote : registrar}>
           <div className={cuerpoQueDesplaza}>
             {tarjetaDelCliente}
           {/* Selección del crédito: primero el artículo o tipo de crédito, y

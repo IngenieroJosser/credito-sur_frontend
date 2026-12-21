@@ -73,3 +73,42 @@ test('un expediente antiguo sin precio pactado distingue lo desconocido de un ce
   expect(valores[5]).toHaveTextContent('240.000')
   expect(valores[6]).toHaveTextContent('1.350.000')
 })
+
+test('reprogramar aparece solo en la cuota vigente: la última pendiente con abonos', () => {
+  const onReprogramar = jest.fn()
+  render(<DetallePrestamo onReprogramarCuota={onReprogramar} prestamo={{ ...credito, cuotas: [
+    { numero: 1, id: 'c1', fecha: '2020-01-10', monto: 100000, montoPagado: 50000, estado: 'PARCIAL' },
+    { numero: 2, id: 'c2', fecha: '2020-02-10', monto: 100000, montoPagado: 30000, estado: 'PARCIAL' },
+    { numero: 3, id: 'c3', fecha: '2020-03-10', monto: 100000, montoPagado: 0, estado: 'PENDIENTE' },
+    { numero: 4, id: 'c4', fecha: '2020-04-10', monto: 100000, montoPagado: 100000, estado: 'PAGADA' },
+  ] }} />)
+  // El cliente ya llegó a la cuota 2 —la última con abonos—: ahí va el botón.
+  // Ni en la 1, que reprogramarla no le sirve, ni en la 3 que aún no tiene
+  // abonos, ni en la pagada: el dinero ya se aplicó a esa fecha.
+  expect(screen.queryByRole('button', { name: 'Reprogramar la cuota 1' })).toBeNull()
+  expect(screen.getAllByRole('button', { name: 'Reprogramar la cuota 2' }).length).toBeGreaterThan(0)
+  expect(screen.queryByRole('button', { name: 'Reprogramar la cuota 3' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reprogramar la cuota 4' })).toBeNull()
+})
+
+test('saldo capital del artículo recorre la deuda real, no la suma del calendario', () => {
+  render(<DetallePrestamo prestamo={{ ...credito, montoPrestamo: 1000000, cuotas: [
+    { numero: 1, id: 'c1', fecha: '2020-01-10', monto: 800000, montoCapital: 800000, montoInteres: 0, montoPagado: 0, estado: 'PENDIENTE' },
+    { numero: 2, id: 'c2', fecha: '2020-02-10', monto: 800000, montoCapital: 800000, montoInteres: 0, montoPagado: 0, estado: 'PENDIENTE' },
+  ] }} />)
+  // Las cuotas programan $800.000 de capital cada una ($1.6M en total) pero la
+  // deuda real es $1.000.000: cada cuota amortiza la mitad ($500.000) y la
+  // última cierra en cero. Antes el saldo arrancaba en la suma del
+  // calendario y la primera fila mostraba $800.000.
+  expect(screen.getAllByText(/500\.000/).length).toBeGreaterThan(0)
+})
+
+test('la barra de progreso del plan avanza con abonos parciales', () => {
+  render(<DetallePrestamo prestamo={{ ...credito, cuotas: [
+    { numero: 1, id: 'c1', fecha: '2020-01-10', monto: 100000, montoCapital: 50000, montoInteres: 0, montoPagado: 50000, estado: 'PARCIAL' },
+    { numero: 2, id: 'c2', fecha: '2020-02-10', monto: 100000, montoCapital: 50000, montoInteres: 0, montoPagado: 50000, estado: 'PARCIAL' },
+  ] }} />)
+  // $100.000 abonados de $200.000 pactados = 50%, aunque ninguna cuota está
+  // completa (0/2). Antes la barra solo contaba cuotas cerradas y quedaba en 0%.
+  expect(screen.getAllByText(/0\/2 cuotas — 50%/).length).toBeGreaterThan(0)
+})

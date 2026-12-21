@@ -1257,7 +1257,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
                     </div>
 
                     {/* ID Back Placeholder */}
-                    <div className="aspect-[1.58/1] bg-slate-100 rounded-xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center gap-2 p-4 text-slate-400">
+                    <div className="aspect-square rounded-2xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center text-slate-400 gap-2 bg-slate-50/50">
                       <ImageIcon className="w-8 h-8" />
                       <div className="text-center">
                         <p className="text-[10px] font-black uppercase tracking-widest">

@@ -1352,6 +1352,12 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   const idsLote = filasLote.map((f) => f.edicion.id).filter(Boolean);
   const hayCuotaVacia = filasLote.some((f) => !f.edicion.id);
   const hayRepetidaLote = new Set(idsLote).size !== idsLote.length;
+  // Las cuotas se corrigen en orden y sin saltos: el lote solo puede cubrir
+  // las primeras N cuotas pendientes (N = filas). Así no se puede tomar una
+  // cuota futura dejando sin corregir la actual.
+  const idsPermitidosLote = new Set(
+    (lote?.cuotas ?? []).slice(0, Math.max(filasLote.length, 1)).map((c) => c.id as string));
+  const haySaltoLote = filasLote.some((f) => f.edicion.id && !idsPermitidosLote.has(f.edicion.id));
   const algunaInvalidaLote = filasLote.some((f) => {
     if (!f.edicion.id) return false;
     const r = correccionDeValores(f.edicion, esHistorica);
@@ -1362,7 +1368,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
     return r.cambio || tieneCambioFechasCuota(f.edicion, esHistorica);
   });
   const puedeConfirmarLote = Boolean(lote) && motivoLoteListo && !hayCuotaVacia &&
-    !hayRepetidaLote && !algunaInvalidaLote && hayCambiosLote && (!enRevision || Boolean(lote?.autorizo));
+    !hayRepetidaLote && !haySaltoLote && !algunaInvalidaLote && hayCambiosLote && (!enRevision || Boolean(lote?.autorizo));
   const idsOcupados = new Set(idsLote);
   const corregidasLote = lote?.revision?.simulacion.correccionesCuotas?.filter((c) =>
     c.antes.monto !== c.despues.monto || c.antes.montoPagado !== c.despues.montoPagado ||
@@ -1433,9 +1439,11 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
           <p className="text-xs text-slate-600">
             Corrija las fechas y la obligación de varias cuotas del mismo crédito; el cambio queda auditado.
             Las obligaciones se revisan y confirman una sola vez para todo el lote.
+            Las cuotas se eligen en orden, sin saltos: el lote cubre las primeras cuotas pendientes del plan.
           </p>
           {lote.filas.map((fila, indice) => (
-            <FilaCorreccionLoteUI key={fila.clave} fila={fila} indice={indice} cuotas={lote.cuotas}
+            <FilaCorreccionLoteUI key={fila.clave} fila={fila} indice={indice}
+              cuotas={lote.cuotas.slice(0, Math.max(filasLote.length, 1))}
               idsOcupados={idsOcupados} esHistorica={esHistorica} guardando={guardando}
               onElegirCuota={lote.onElegirCuota} onActualizar={lote.onActualizarFila} onQuitar={lote.onQuitarFila} />
           ))}
@@ -1446,6 +1454,12 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
           {hayRepetidaLote && (
             <p role="alert" className="text-xs font-medium text-rose-700">
               Hay cuotas repetidas: cada cuota solo puede corregirse una vez en el lote.
+            </p>
+          )}
+          {haySaltoLote && (
+            <p role="alert" className="text-xs font-medium text-rose-700">
+              Las cuotas se corrigen en orden, sin saltos: el lote debe cubrir las primeras
+              cuotas pendientes del plan, empezando por la actual.
             </p>
           )}
           {!hayCambiosLote && filasLote.length > 0 && (
@@ -2036,15 +2050,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
   const cuotaCorregible = (c: (typeof prestamo.cuotas)[number]) =>
     esAdminCuotas && Boolean(c.id);
 
-  // Reprogramar desde oficina: solo en la cuota actual —la pendiente más
-  // cercana— y nunca en pagadas ni anuladas. Reprogramar una cuota ya
-  // cobrada no tiene sentido: el dinero ya se aplicó a esa fecha.
-  // El backend valida el resto (préstamo cerrado, límite de días por
-  // frecuencia) y mueve únicamente esa cuota, no el cliente ni las demás.
-  const cuotaReprogramable = (c: CuotaUI) =>
-    Boolean(onReprogramarCuota) && Boolean(c.id) &&
-    !['PAGADA', 'PAGADO', 'ANULADA', 'ANULADO'].includes(String(c.estadoUI ?? '').toUpperCase());
-
   const [cargo, setCargo] = useState<{ id: string; motivo: string } | null>(null);
   const cargos = cargosReversibles(prestamo, esAdminCuotas);
 
@@ -2190,10 +2195,15 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
   const abrirLoteCuotas = () => {
     if (editandoLote?.length) return;
     // Si se llega desde la corrección de una cuota, esa fila conserva lo ya
-    // digitado (fechas, valores y motivo); si no, arranca con la primera
-    // cuota corregible: el caso más común es corregir cuotas seguidas.
-    const primera = editandoCuota ??
-      (cuotasParaLote[0]
+    // digitado (fechas, valores y motivo) siempre que esté dentro del tramo
+    // que el lote puede cubrir (las primeras cuotas pendientes, sin saltos);
+    // si no, arranca con la primera cuota corregible: el caso más común es
+    // corregir cuotas seguidas.
+    const primerasDelLote = new Set(
+      cuotasParaLote.slice(0, 2).map((c) => c.id as string));
+    const primera = editandoCuota && editandoCuota.id && primerasDelLote.has(editandoCuota.id)
+      ? editandoCuota
+      : (cuotasParaLote[0]
         ? datosEdicionCuota(cuotasParaLote[0], Boolean(prestamo.cargaHistoricaEn))
         : edicionCuotaVacia());
     setEditandoLote([{ clave: `fila-${Date.now()}`, edicion: primera }, filaLoteVacia()]);
@@ -2384,19 +2394,38 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     : 0;
 
   // Calcular saldo restante acumulado por cuota y detectar cuota actual.
-  // En artículos la columna «Saldo Capital» recorre el capital programado
-  // en las cuotas (puede diferir de la deuda del bien cuando el plan se
-  // rehízo sobre cartera histórica); en efectivo es la deuda del crédito.
+  // «Saldo Capital」 recorre la deuda real del crédito (`montoPrestamo`, lo
+  // financiado). En artículos el capital programado en las cuotas puede
+  // sumar distinto —el calendario de la tarjeta y la deuda son dos verdades
+  // desde la corrección de cartera histórica— así que cada cuota amortiza
+  // su parte proporcional y la última absorbe el redondeo. En efectivo el
+  // capital de cada cuota ya es la deuda, como siempre.
   const cuotasConSaldo = useMemo(() => {
-    const capitalProgramado = isArticle
+    const capitalProgramado = Number(prestamo.montoPrestamo || 0);
+    const sumaCapitalProgramado = isArticle
       ? prestamo.cuotas.reduce((s, c) => s + Number(c.montoCapital ?? 0), 0)
-      : prestamo.montoPrestamo;
+      : 0;
+    const capitalDeCuota = (c: (typeof prestamo.cuotas)[number], i: number): number => {
+      if (!isArticle) return Number(c.montoCapital ?? 0);
+      if (sumaCapitalProgramado > 0) {
+        return (capitalProgramado * Number(c.montoCapital ?? 0)) / sumaCapitalProgramado;
+      }
+      return prestamo.cuotas.length > 0 ? capitalProgramado / prestamo.cuotas.length : 0;
+    };
     // El acumulador es la cuota mas el saldo que se le calcula: el tipo se DERIVA de la
     // lista que se recorre en vez de declararse aparte.
     type CuotaConSaldo = (typeof prestamo.cuotas)[number] & { saldoRestante: number }
-    return prestamo.cuotas.reduce((acc: CuotaConSaldo[], c) => {
+    return prestamo.cuotas.reduce((acc: CuotaConSaldo[], c, i) => {
       const prevSaldo: number = acc.length === 0 ? capitalProgramado : acc[acc.length - 1].saldoRestante;
-      const capital = Number(c.montoCapital ?? 0);
+      /*
+       * La última cuota absorbe el remanente: si el capital programado en las
+       * cuotas no suma exactamente `montoPrestamo` —cartera histórica donde la
+       * deuda real difiere del calendario, en artículo o en efectivo— la tabla
+       * cierra en $0 en vez de dejar un saldo fantasma o negativo.
+       */
+      const capital = i === prestamo.cuotas.length - 1
+        ? prevSaldo
+        : capitalDeCuota(c, i);
       // El saldo siempre decrece cuota a cuota (tanto pagadas como pendientes),
       // para mostrar el saldo proyectado correcto en la tabla de amortización.
       const newSaldo = Math.max(0, prevSaldo - capital);
@@ -2428,7 +2457,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
 
   const cuotasPagadas = prestamo.cuotas.filter((c) => c.estado === 'PAGADO' || c.estado === 'PAGADA').length;
   const totalCuotas = prestamo.cuotas.length;
-  const progresoCuotas = totalCuotas > 0 ? Math.round((cuotasPagadas / totalCuotas) * 100) : 0;
 
   const totalesDesdePagos = useMemo(() => {
     const pagos = Array.isArray((prestamo)?.pagos) ? ((prestamo).pagos) : []
@@ -2551,6 +2579,56 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
       ),
     }))
   }, [cuotasConSaldo, hoyBogotaKey]);
+
+  /*
+   * La barra mide lo abonado sobre lo pactado en las cuotas, no solo las
+   * cuotas cerradas: una cuota PARCIAL llena su parte en vez de esperar a
+   * completarse — en cartera histórica todas vienen parciales y con el
+   * conteo simple la barra se quedaba en 0% aunque ya se hubiera abonado.
+   * Llega a 100% cuando la última cuota queda cubierta.
+   */
+  const progresoCuotas = useMemo(() => {
+    if (totalCuotas === 0) return 0;
+    let abonado = 0;
+    let pactado = 0;
+    for (const c of cuotasConSaldoUI) {
+      const { abonoConocido, montoCuota } = datosCuota(c);
+      pactado += montoCuota;
+      abonado += Math.min(Math.max(abonoConocido ?? 0, 0), montoCuota);
+    }
+    if (pactado <= 0) return 0;
+    return Math.min(100, Math.round((abonado / pactado) * 100));
+  }, [cuotasConSaldoUI, totalCuotas]);
+
+  /*
+   * La reprogramación es para la cuota donde el cliente está pagando: la
+   * última no pagada que ya tiene abonos; si ninguna tiene, la primera por
+   * vencimiento efectivo. Reprogramar una cuota lejana no le sirve al que
+   * ya va en la 19 — igual que el cobrador, que reprograma la cuota vigente
+   * de la visita, no una cualquiera del plan.
+   */
+  const cuotaVigenteReprogram = useMemo(() => {
+    const pendientes = cuotasConSaldoUI.filter(
+      (c) => !['PAGADA', 'PAGADO', 'ANULADA', 'ANULADO'].includes(String(c.estadoUI ?? '').toUpperCase()),
+    );
+    if (!pendientes.length) return undefined;
+    const conAbonos = pendientes.filter(
+      (c) => Number(c.montoPagado ?? 0) > 0 || Boolean(c.fechaPago),
+    );
+    if (conAbonos.length) return conAbonos[conAbonos.length - 1];
+    const claveEfectiva = (c: (typeof pendientes)[number]) =>
+      normalizeDateKey(c.fechaVencimientoProrroga || c.fecha) || '9999-99-99';
+    return pendientes.reduce((a, b) => (claveEfectiva(a) <= claveEfectiva(b) ? a : b));
+  }, [cuotasConSaldoUI]);
+
+  // Reprogramar desde oficina: solo en la cuota vigente —la que el cliente
+  // está pagando— porque mover otra no le sirve. Nunca en pagadas ni
+  // anuladas: el dinero ya se aplicó a esa fecha. El backend valida el
+  // resto (préstamo cerrado, límite de días por frecuencia) y mueve
+  // únicamente esa cuota, no el cliente ni las demás.
+  const cuotaReprogramable = (c: CuotaUI) =>
+    Boolean(onReprogramarCuota) && Boolean(c.id) &&
+    c.id === cuotaVigenteReprogram?.id;
 
   /** La cuota del plan que representa cada fila del lote, para el selector. */
   const cuotasParaLote = useMemo(() =>
@@ -2731,7 +2809,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
                   corregible={cuotaCorregible(cuota)}
                   cargaHistoricaEn={Boolean(prestamo.cargaHistoricaEn)}
                   onEditar={setEditandoCuota}
-                  onReprogramar={cuotaReprogramable(cuota) && cuotaActual && cuota.numero === cuotaActual.numero && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
+                  onReprogramar={cuotaReprogramable(cuota) && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
                 />
               ))}
               {cuotasConSaldoUI.length > CUOTAS_POR_PAGINA && (
@@ -2770,7 +2848,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
                     corregible={cuotaCorregible(cuota)}
                     cargaHistoricaEn={Boolean(prestamo.cargaHistoricaEn)}
                     onEditar={setEditandoCuota}
-                    onReprogramar={cuotaReprogramable(cuota) && cuotaActual && cuota.numero === cuotaActual.numero && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
+                    onReprogramar={cuotaReprogramable(cuota) && cuota.id ? () => onReprogramarCuota?.({ id: cuota.id as string, numero: cuota.numero }) : undefined}
                   />
                 ))}
               </tbody>

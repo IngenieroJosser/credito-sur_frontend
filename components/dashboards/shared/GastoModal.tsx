@@ -36,6 +36,7 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
   const [saldoInfo, setSaldoInfo] = useState<SaldoDisponibleRuta | null>(null)
   const [loadingSaldo, setLoadingSaldo] = useState(false)
   const [errorSaldo, setErrorSaldo] = useState('')
+  const [errorValidacion, setErrorValidacion] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [esPersonal, setEsPersonal] = useState(false)
   const [fechaEfectiva, setFechaEfectiva] = useState('')
@@ -109,6 +110,17 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
 
     const valor = parseInt(valorInput.replace(/\D/g, '')) || 0
 
+    // El form es noValidate: el aviso por campos vacíos lo da la app.
+    if (!descripcion.trim()) {
+      setErrorValidacion('Escribe la descripción del gasto.')
+      return
+    }
+    if (!Number.isSafeInteger(valor) || valor <= 0) {
+      setErrorValidacion('Ingresa un valor mayor a cero.')
+      return
+    }
+    setErrorValidacion('')
+
     /*
      * El tope es el saldo en libros que manda el servidor (`saldoDisponible`
      * = `Caja.saldoActual`), la misma cifra contra la que valida el backend
@@ -175,7 +187,7 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
               botones se quedan abajo. Antes la caja tenia overflow-hidden y
               ningun tope de alto: en un movil el boton de guardar quedaba
               recortado fuera de la pantalla. */}
-          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto p-6 space-y-4">
             {/* Saldo disponible */}
             {loadingSaldo ? (
@@ -217,11 +229,11 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
               </div>
             ) : null}
 
-            {/* Error de saldo */}
-            {errorSaldo && (
+            {/* Error de saldo o de validación de campos */}
+            {(errorSaldo || errorValidacion) && (
               <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-red-800">{errorSaldo}</p>
+                <p className="text-sm text-red-800">{errorSaldo || errorValidacion}</p>
               </div>
             )}
 
