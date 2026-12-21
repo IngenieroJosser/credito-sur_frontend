@@ -1051,6 +1051,7 @@ export const buildHistorialDiaFromBackend = (params: {
       return {
         id: `pago-${p?.id || item.index}-${fechaClave}`,
         cliente: nombreCliente || 'Cliente',
+        clienteDni: cliente?.dni || '',
         direccion: cliente?.direccion || '',
         telefono: cliente?.telefono || '',
         horaSugerida: '08:00 AM',

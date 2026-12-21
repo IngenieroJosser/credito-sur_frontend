@@ -239,6 +239,7 @@ export function reconstruirJornadaOffline(copia: CopiaDeLaJornada): {
     visitas.push({
       id: `offline-${c.id}`,
       cliente: `${c.nombres || ''} ${c.apellidos || ''}`.trim(),
+      clienteDni: c.dni || '',
       direccion: c.direccion || 'Sin dirección (Offline)',
       telefono: c.telefono || '',
       horaSugerida: '08:00 AM',

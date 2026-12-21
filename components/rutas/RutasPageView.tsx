@@ -2297,14 +2297,14 @@ export const RutasPageView = ({
                                 {clientesDisponibles.filter(
                                   (c) =>
                                     !clientesRuta.some((existing) => existing.id === c.id) &&
-                                    coincideConBusqueda([c.nombre], clienteSearch),
+                                    coincideConBusqueda([c.nombre, c.codigo], clienteSearch),
                                 ).length > 0 ? (
                                   <div className="divide-y divide-slate-50">
                                     {clientesDisponibles
                                       .filter(
                                         (c) =>
                                           !clientesRuta.some((existing) => existing.id === c.id) &&
-                                          coincideConBusqueda([c.nombre], clienteSearch),
+                                          coincideConBusqueda([c.nombre, c.codigo], clienteSearch),
                                       )
                                       .map((cliente) => (
                                         <button
