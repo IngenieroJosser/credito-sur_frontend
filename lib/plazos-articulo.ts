@@ -1,7 +1,7 @@
 /**
  * Los plazos en meses que la empresa financia en un crédito de artículo.
  *
- * Dos, tres, cinco y ocho meses. Sale de las plantillas de precios que la
+ * De 1 a 6 meses y 8 meses. Sale de las plantillas de precios que la
  * empresa usa y de los planes reales de producción.
  *
  * Antes esta lista estaba escrita cuatro veces, y ninguna de las cuatro decía
@@ -16,9 +16,9 @@
  * —30% a tres meses, 47% a cinco, 60% a ocho—.
  */
 // `readonly number[]` y no `as const`: con la tupla de literales, el estado de
-// los formularios quedaba tipado como `meses: 2` y no se le podia asignar el
+// los formularios quedaba tipado como `meses: 1` y no se le podia asignar el
 // plazo que eligiera la persona.
-export const PLAZOS_ARTICULO_MESES: readonly number[] = [2, 3, 5, 8];
+export const PLAZOS_ARTICULO_MESES: readonly number[] = [1, 2, 3, 4, 5, 6, 8];
 
 /** Una opción de crédito tal como la maneja el formulario de artículos. */
 export interface OpcionDeCredito {
