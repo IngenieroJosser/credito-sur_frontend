@@ -46,7 +46,6 @@ describe('lo que el servidor confirmó hoy vale sin conexión', () => {
       activada: true,
       operable: true,
       claveDia: HOY,
-      pendiente: false,
     })
   })
 
@@ -61,7 +60,6 @@ describe('lo que el servidor confirmó hoy vale sin conexión', () => {
       activada: false,
       operable: false,
       claveDia: HOY,
-      pendiente: false,
     })
   })
 
