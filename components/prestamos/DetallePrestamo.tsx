@@ -1468,10 +1468,11 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
             </p>
           )}
 
-          {lote.enRevision && lote.revision && corregidasLote.length > 0 && (
+          {lote.enRevision && lote.revision && (
             <section aria-label="Revisión de la corrección en lote"
               className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
               <h4 className="text-xs font-black uppercase tracking-wider text-emerald-900">Revise antes de confirmar</h4>
+              {corregidasLote.length > 0 && (
               <div className="mt-2 space-y-3">
                 {corregidasLote.map((c) => (
                   <div key={c.cuotaId} className="rounded-lg bg-white/70 p-2">
@@ -1491,6 +1492,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                   </div>
                 ))}
               </div>
+              )}
               {lote.revision.simulacion.saldoPendiente != null && (
                 <p className="mt-2 text-xs text-emerald-950">
                   Saldo pendiente del crédito después del cambio:{' '}
@@ -1729,10 +1731,11 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
           )}
         </section>
 
-        {enRevision && resumenCuota && (
+        {enRevision && (
           <section aria-label="Revisión de la corrección"
             className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
             <h4 className="text-xs font-black uppercase tracking-wider text-emerald-900">Revise antes de confirmar</h4>
+            {resumenCuota && (
             <table className="mt-2 w-full text-sm">
               <thead className="text-[11px] text-slate-500">
                 <tr><th scope="col" className="px-3 py-1 text-left font-semibold">Concepto</th>
@@ -1750,6 +1753,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                   <FilaAntesDespues etiqueta="Mora" antes={resumenCuota.antes.montoInteresMora} despues={resumenCuota.despues.montoInteresMora} />}
               </tbody>
             </table>
+            )}
             {revisionCuota?.simulacion.saldoPendiente != null && (
               <p className="mt-2 text-xs text-emerald-950">
                 Saldo pendiente del crédito después del cambio:{' '}
