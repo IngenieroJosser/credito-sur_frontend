@@ -320,13 +320,14 @@ function edicionCuotaVacia(): EdicionCuota {
  * misma corrección: los valores se confirman primero y la fecha después, así
  * que al llegar al endpoint el `montoPagado` ya quedó guardado.
  */
-function permiteCorregirFechaAbono(_editando: EdicionCuota, esHistorica: boolean): boolean {
-  // En cartera histórica el abono vive en la cuota y no siempre hay Pago
-  // detrás (el historial de pagos no lo muestra), así que la fecha se
-  // corrige —o se asigna por primera vez— aquí siempre, tenga o no monto.
-  // En créditos normales el abono es un pago real y su fecha se corrige en
-  // el historial de pagos.
-  return esHistorica;
+function permiteCorregirAbonado(editando: EdicionCuota, esHistorica: boolean): boolean {
+  // En cartera histórica o en cuotas sin pago real registrado, el abonado
+  // y su fecha se pueden corregir/asignar administrativamente aquí.
+  return esHistorica || !editando.tienePagoReal;
+}
+
+function permiteCorregirFechaAbono(editando: EdicionCuota, esHistorica: boolean): boolean {
+  return permiteCorregirAbonado(editando, esHistorica);
 }
 
 /** ¿La fila tiene algún cambio de fecha pendiente de aplicar? */
@@ -340,17 +341,18 @@ function correccionDeValores(
   esHistorica: boolean,
 ): { valido: boolean; cambio: boolean; correccion: CorreccionCuotaObligacion | null } {
   const { capital: tCapital, pagado: tPagado } = editando.valores;
-  const textos = esHistorica ? [tCapital, tPagado] : [tCapital]
+  const editaAbono = permiteCorregirAbonado(editando, esHistorica);
+  const textos = editaAbono ? [tCapital, tPagado] : [tCapital]
   const capital = parseCOPInputToNumber(tCapital)
   const pagado = parseCOPInputToNumber(tPagado)
   const valido = textos.every((v) => pesosEditablesCuota.test(v)) &&
     [capital, pagado].every((n) => Number.isSafeInteger(n) && n >= 0) &&
     capital + editando.registrado.interes + editando.registrado.mora > 0
   const cambio = capital !== editando.registrado.capital ||
-    (esHistorica && pagado !== editando.registrado.pagado)
+    (editaAbono && pagado !== editando.registrado.pagado)
   const correccion = cambio && valido ? {
     cuotaId: editando.id, montoCapital: capital, montoInteres: editando.registrado.interes,
-    ...(esHistorica && pagado !== editando.registrado.pagado ? { montoPagado: pagado } : {}),
+    ...(editaAbono && pagado !== editando.registrado.pagado ? { montoPagado: pagado } : {}),
   } : null
   return { valido, cambio, correccion }
 }
@@ -1326,7 +1328,8 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
     ? capitalBorrador : editandoCuota?.registrado.capital ?? 0;
   const pagadoVivo = editandoCuota && Number.isSafeInteger(pagadoBorrador) && pagadoBorrador >= 0
     ? pagadoBorrador : editandoCuota?.registrado.pagado ?? 0;
-  const abonadoVivo = esHistorica ? pagadoVivo : editandoCuota?.registrado.pagado ?? 0;
+  const editaAbonoSimple = editandoCuota ? permiteCorregirAbonado(editandoCuota, esHistorica) : false;
+  const abonadoVivo = editaAbonoSimple ? pagadoVivo : editandoCuota?.registrado.pagado ?? 0;
   const obligacionViva = capitalVivo + (editandoCuota?.registrado.interes ?? 0) + (editandoCuota?.registrado.mora ?? 0);
   const pendienteVivo = Math.max(0, obligacionViva - abonadoVivo);
   const excedenteVivo = Math.max(0, abonadoVivo - obligacionViva);
@@ -1385,7 +1388,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
     const capital = parseCOPInputToNumber(f.edicion.valores.capital);
     const pagado = parseCOPInputToNumber(f.edicion.valores.pagado);
     if (!Number.isSafeInteger(capital) || capital < 0) return false;
-    const abonado = esHistorica
+    const abonado = permiteCorregirAbonado(f.edicion, esHistorica)
       ? (Number.isSafeInteger(pagado) && pagado >= 0 ? pagado : f.edicion.registrado.pagado)
       : f.edicion.registrado.pagado;
     const obligacion = capital + f.edicion.registrado.interes + f.edicion.registrado.mora;
@@ -1645,7 +1648,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                 Abonado
               </legend>
               <div className="space-y-2">
-                {esHistorica ? (
+                {editaAbonoSimple ? (
                   <div>
                     <label htmlFor={`correccion-cuota-${editandoCuota.id}-pagado`}
                       className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
@@ -1827,7 +1830,8 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
   const pagadoBorrador = parseCOPInputToNumber(e.valores.pagado);
   const capitalVivo = Number.isSafeInteger(capitalBorrador) && capitalBorrador >= 0 ? capitalBorrador : e.registrado.capital;
   const pagadoVivo = Number.isSafeInteger(pagadoBorrador) && pagadoBorrador >= 0 ? pagadoBorrador : e.registrado.pagado;
-  const abonadoVivo = esHistorica ? pagadoVivo : e.registrado.pagado;
+  const editaAbonoLote = permiteCorregirAbonado(e, esHistorica);
+  const abonadoVivo = editaAbonoLote ? pagadoVivo : e.registrado.pagado;
   const obligacionViva = capitalVivo + e.registrado.interes + e.registrado.mora;
   const pendienteVivo = Math.max(0, obligacionViva - abonadoVivo);
   const excedenteVivo = Math.max(0, abonadoVivo - obligacionViva);
@@ -1877,7 +1881,7 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
             value={e.valores.capital} onChange={cambiarValor('capital')} />
         </div>
         <div>
-          {esHistorica ? (
+          {editaAbonoLote ? (
             <>
               <label htmlFor={`${fila.clave}-pagado`} className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
                 Abonado real
