@@ -63,6 +63,14 @@ export type ActivacionConfirmada = {
   operable: boolean
   /** Cuándo se guardó, en ISO, solo para diagnóstico. */
   guardadaEn: string
+  /**
+   * `true` cuando la activación solo está ENCOLADA en el aparato, sin que el
+   * servidor la haya confirmado: el cobrador la pidió sin señal y la cola la
+   * está reintentando. Vale para operar offline igual que una confirmada,
+   * porque los pagos que encole después se validan al sincronizar —pero la
+   * pantalla lo dice, para que nadie crea que la oficina ya lo autorizó.
+   */
+  pendiente?: boolean
 }
 
 function almacen(): Storage | null {
@@ -122,6 +130,42 @@ export function guardarActivacionConfirmada(params: {
   }
 }
 
+/**
+ * Guarda una activación que el servidor TODAVÍA no confirmó.
+ *
+ * El cobrador la pidió sin señal: `routesService.activarHoy` la encoló y
+ * devolvió el valor optimista. Este registro la deja operable en el aparato
+ * —si no, la jornada entera quedaría bloqueada hasta que volviera la señal,
+ * que es justo el caso que la activación offline viene a cubrir— pero marcada
+ * `pendiente` para que la interfaz lo diga y para que la primera respuesta
+ * del servidor la reemplace por la verdad.
+ *
+ * No toca el tope de fecha: ese solo lo sube lo que el servidor confirmó, y
+ * una activación encolada no es confirmación de nada.
+ */
+export function guardarActivacionPendiente(params: {
+  usuarioId: string | null | undefined
+  rutaId: string | null | undefined
+  claveDia: string
+}): void {
+  const tienda = almacen()
+  const { usuarioId, rutaId, claveDia } = params
+  if (!tienda || !usuarioId || !rutaId || !claveDia) return
+
+  const registro: ActivacionConfirmada = {
+    claveDia,
+    activada: true,
+    operable: true,
+    pendiente: true,
+    guardadaEn: new Date().toISOString(),
+  }
+  try {
+    tienda.setItem(clave(usuarioId, rutaId), JSON.stringify(registro))
+  } catch {
+    // Cuota llena: se queda sin respaldo, que es el lado seguro.
+  }
+}
+
 /** Por qué no hay respaldo, cuando no lo hay. */
 export type MotivoSinRespaldo =
   | 'sin-almacen'
@@ -131,7 +175,14 @@ export type MotivoSinRespaldo =
   | 'reloj-atrasado'
 
 export type RespaldoDeActivacion =
-  | { hay: true; activada: boolean; operable: boolean; claveDia: string }
+  | {
+      hay: true
+      activada: boolean
+      operable: boolean
+      claveDia: string
+      /** La activación está encolada en el aparato, sin confirmar por el servidor. */
+      pendiente: boolean
+    }
   | { hay: false; motivo: MotivoSinRespaldo }
 
 /**
@@ -177,6 +228,7 @@ export function leerActivacionVigente(params: {
     activada: Boolean(registro.activada),
     operable: Boolean(registro.operable),
     claveDia: registro.claveDia,
+    pendiente: registro.pendiente === true,
   }
 }
 
