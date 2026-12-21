@@ -40,8 +40,8 @@ const archivosDeCodigo = (): string[] => {
 }
 
 describe('Los plazos de un crédito de artículo', () => {
-  it('son 3, 5 y 8 meses', () => {
-    expect([...PLAZOS_ARTICULO_MESES]).toEqual([3, 5, 8])
+  it('son 2, 3, 5 y 8 meses', () => {
+    expect([...PLAZOS_ARTICULO_MESES]).toEqual([2, 3, 5, 8])
   })
 
   it('están en orden y ninguno es de un mes', () => {
@@ -116,7 +116,7 @@ describe('Los plazos de un crédito de artículo', () => {
  */
 describe('Los plazos que ofrece una opcion ya agregada', () => {
   it('son los de la empresa cuando su plazo es uno de ellos', () => {
-    expect(opcionesDeMesesParaPlazo(5)).toEqual([3, 5, 8])
+    expect(opcionesDeMesesParaPlazo(5)).toEqual([2, 3, 5, 8])
   })
 
   it('incluyen el plazo que ya tenia el articulo, aunque no sea de la empresa', () => {
@@ -124,8 +124,8 @@ describe('Los plazos que ofrece una opcion ya agregada', () => {
     // articulos guardados a 6 o 12. Un <select> cuyo valor no esta entre sus
     // opciones se pinta en la primera: abrir ese articulo para cambiarle el
     // nombre le habria cambiado el plazo a 3 meses sin que nadie lo tocara.
-    expect(opcionesDeMesesParaPlazo(6)).toEqual([3, 5, 6, 8])
-    expect(opcionesDeMesesParaPlazo(12)).toEqual([3, 5, 8, 12])
+    expect(opcionesDeMesesParaPlazo(6)).toEqual([2, 3, 5, 6, 8])
+    expect(opcionesDeMesesParaPlazo(12)).toEqual([2, 3, 5, 8, 12])
   })
 
   it('no repite el plazo ni lo saca de orden', () => {
