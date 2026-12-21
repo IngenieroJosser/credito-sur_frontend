@@ -141,4 +141,32 @@ describe('lo pagado se decide en un solo sitio', () => {
       }
     })
   })
+
+  /**
+   * ── La misma tolerancia, escondida en un modal ────────────────────────────
+   *
+   * El centinela de arriba solo mira un `>= … - 1` escrito a mano. El modal de
+   * estado de cuenta tenía la tolerancia en otra forma: una constante local
+   * (`COP_TOLERANCE = 1`) restada en una comparación `<`, para etiquetar una
+   * fila de pago como «Pago» o «Abono». El patrón de `>= … - 1` no la veía, así
+   * que ese archivo quedaba fuera del radar.
+   *
+   * El modal no decide «ya pagó» (eso es `shouldMarkVisitaAsPagado`), decide
+   * cómo rotular la fila: cualquier monto menor a la cuota exigible es un abono,
+   * sin tolerancia. Lo que vigila esta prueba es que no vuelva a restar una
+   * constante de un peso para que un abono parezca pago completo.
+   */
+  describe('el modal de estado de cuenta no reintroduce la tolerancia', () => {
+    const MODAL = 'components/cobranza/EstadoCuentaModal.tsx'
+
+    it('compara contra la cuota completa, sin restar una constante', () => {
+      const fuente = readFileSync(join(process.cwd(), MODAL), 'utf8')
+      // Piso medido: si el archivo cambia de nombre, sin esto la centinela
+      // pasaría leyendo un archivo vacío.
+      expect(fuente.length).toBeGreaterThan(5000)
+      expect(fuente).not.toMatch(/COP_TOLERANCE/)
+      expect(fuente).not.toMatch(/montoCuota\s*-/)
+      expect(fuente).toMatch(/monto\s*<\s*montoCuota/)
+    })
+  })
 })

@@ -120,17 +120,21 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
       return
     }
     setErrorValidacion('')
-    
-    const rec = typeof saldoInfo?.recaudoDelDia === 'number' && saldoInfo.recaudoDelDia > 0
-      ? saldoInfo.recaudoDelDia
-      : (recaudoDia ?? 0)
-    const gas = typeof saldoInfo?.gastosDelDia === 'number' && saldoInfo.gastosDelDia >= 0
-      ? saldoInfo.gastosDelDia
-      : (gastosDia ?? 0)
-    const maxDisponible = typeof saldoInfo?.saldoDisponible === 'number' && saldoInfo.saldoDisponible !== 0
-      ? saldoInfo.saldoDisponible
-      : (rec - gas)
-    if (typeof maxDisponible === 'number' && valor > maxDisponible) {
+
+    /*
+     * El tope es el saldo en libros que manda el servidor (`saldoDisponible`
+     * = `Caja.saldoActual`), la misma cifra contra la que valida el backend
+     * al aprobar el gasto. «Recaudo del día − gastos del día» NO sirve de
+     * respaldo: ignora la base de efectivo, los retiros y el saldo de dias
+     * anteriores, y puede mostrar disponible plata que no esta en la caja.
+     * Sin respuesta del servidor no hay tope local: la solicitud igual pasa
+     * por aprobacion, que es donde el saldo se valida de verdad.
+     */
+    const maxDisponible =
+      typeof saldoInfo?.saldoDisponible === 'number' && Number.isFinite(saldoInfo.saldoDisponible)
+        ? saldoInfo.saldoDisponible
+        : null
+    if (maxDisponible !== null && valor > maxDisponible) {
       setErrorSaldo(`El gasto excede el saldo disponible ($${formatMilesCOP(maxDisponible)})`)
       return
     }
@@ -199,19 +203,26 @@ export default function GastoModal({ isOpen, onClose, onConfirm, cobradorId, rut
                   const gas = typeof saldoInfo?.gastosDelDia === 'number' && saldoInfo.gastosDelDia >= 0
                     ? saldoInfo.gastosDelDia
                     : (gastosDia ?? 0)
-                  const saldo = typeof saldoInfo?.saldoDisponible === 'number' && saldoInfo.saldoDisponible !== 0
+                  const saldo = typeof saldoInfo?.saldoDisponible === 'number' && Number.isFinite(saldoInfo.saldoDisponible)
                     ? saldoInfo.saldoDisponible
-                    : (rec - gas)
+                    : null
                   return (
                     <>
+                {saldo !== null && (
                 <div className="flex items-center gap-2 text-sm">
                   <Banknote className="w-4 h-4 text-green-600" />
                   <span className="font-medium text-green-900">Saldo disponible:</span>
                   <span className="font-bold text-green-700">${formatMilesCOP(Number(saldo || 0))}</span>
                 </div>
+                )}
                 <p className="text-xs text-green-700 mt-1">
                   Recaudo del día: ${formatMilesCOP(Number(rec || 0))} · Gastos: ${formatMilesCOP(Number(gas || 0))}
                 </p>
+                {saldo === null && !loadingSaldo && (
+                  <p className="text-xs text-amber-700 mt-1">
+                    El saldo en libros no se pudo verificar; la oficina lo confirma al aprobar el gasto.
+                  </p>
+                )}
                     </>
                   )
                 })()}

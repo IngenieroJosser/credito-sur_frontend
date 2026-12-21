@@ -68,7 +68,8 @@ interface FrontendDashboardData {
   topCollectors: Array<{
     name: string
     collected: number
-    efficiency: number
+    /** `null` = sin meta en el periodo (no es 0 %). */
+    efficiency: number | null
     trend: 'up' | 'down'
   }>
   periodoTablero: TimeFilterPeriod
@@ -315,7 +316,7 @@ export default function CoordinadorPage() {
       const topCollectors = (dashboard?.topCollectors || []).slice(0, 5).map((c) => ({
         name: c.name,
         collected: c.collected || 0,
-        efficiency: c.efficiency || 0,
+        efficiency: c.efficiency ?? null,
         trend: (c.trend || 'up') as 'up' | 'down',
       }))
 

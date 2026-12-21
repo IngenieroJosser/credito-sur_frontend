@@ -41,7 +41,13 @@ describe('lo que el servidor confirmó hoy vale sin conexión', () => {
     confirmar()
     expect(
       leerActivacionVigente({ usuarioId: COBRADOR, rutaId: RUTA, claveDiaHoy: HOY }),
-    ).toEqual({ hay: true, activada: true, operable: true, claveDia: HOY })
+    ).toEqual({
+      hay: true,
+      activada: true,
+      operable: true,
+      claveDia: HOY,
+      pendiente: false,
+    })
   })
 
   it('se guarda también cuando el servidor dice que NO está activada', () => {
@@ -50,7 +56,13 @@ describe('lo que el servidor confirmó hoy vale sin conexión', () => {
     confirmar({ activada: false, operable: false })
     expect(
       leerActivacionVigente({ usuarioId: COBRADOR, rutaId: RUTA, claveDiaHoy: HOY }),
-    ).toEqual({ hay: true, activada: false, operable: false, claveDia: HOY })
+    ).toEqual({
+      hay: true,
+      activada: false,
+      operable: false,
+      claveDia: HOY,
+      pendiente: false,
+    })
   })
 
   it('una ruta activada pero no operable se recupera como no operable', () => {

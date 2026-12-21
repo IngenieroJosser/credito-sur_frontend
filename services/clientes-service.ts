@@ -341,6 +341,12 @@ export interface FiltrosClientes {
    * coincide, y los conteos y la paginación quedan coherentes.
    */
   frecuencia?: string
+  /**
+   * Estado de aprobación del cliente: `PENDIENTE` | `APROBADO` | `RECHAZADO`.
+   * Viaja al backend para que el filtro «Pendientes» se resuelva en SQL antes
+   * de paginar y no sobre la página ya cargada.
+   */
+  estadoAprobacion?: string
 }
 
 /**
@@ -408,6 +414,7 @@ export const clientesService = {
     if (filtros?.forCredit) params.append('forCredit', 'true')
     if (filtros?.bandaMora) params.append('bandaMora', filtros.bandaMora)
     if (filtros?.frecuencia) params.append('frecuencia', filtros.frecuencia)
+    if (filtros?.estadoAprobacion) params.append('estadoAprobacion', filtros.estadoAprobacion)
     params.append('limit', String(filtros?.limit ?? 100))
     if (filtros?.page && filtros.page > 1) params.append('page', String(filtros.page))
 
