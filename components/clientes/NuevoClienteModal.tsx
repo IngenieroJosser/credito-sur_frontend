@@ -4,7 +4,7 @@ import { codigoDeError, estadoDeError, mensajeDeError } from '@/lib/mensaje-de-e
 import { useState, useEffect, useRef } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useNotification } from '@/components/providers/NotificationProvider'
-import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
+import Portal from '@/components/ui/Portal'
 import { clientesService, CrearClienteDto, Cliente } from '@/services/clientes-service'
 import MediaUpload from '@/components/ui/MediaUpload'
 import FieldLabel from '@/components/ui/FieldLabel'
@@ -166,7 +166,7 @@ export default function NuevoClienteModal({
 
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
-  useModalDialog({
+  const { capa } = useModalDialog({
     onClose: onClose,
   })
 
@@ -565,7 +565,7 @@ export default function NuevoClienteModal({
     <Portal>
       <div
         className={`${FONDO_HOJA_MODAL} bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200`}
-        style={{ zIndex: MODAL_Z_INDEX }}
+        style={{ zIndex: capa }}
         onMouseDown={(e) => {
           mouseDownTargetRef.current = e.target
         }}

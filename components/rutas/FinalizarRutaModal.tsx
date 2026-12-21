@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, ArrowRight, CheckCircle2, Info, ShieldAlert, XCircle } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { EFICIENCIA_SIN_META } from '@/lib/eficiencia-de-recaudo'
-import { MODAL_Z_INDEX, Portal } from '@/components/dashboards/shared/CobradorElements'
+import { Portal } from '@/components/dashboards/shared/CobradorElements'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { BARRA_DE_ARRASTRE, FONDO_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 
@@ -63,7 +63,7 @@ export function FinalizarRutaModal({
     if (open) setEnviando(false)
   }, [open])
 
-  useModalDialog({
+  const { capa } = useModalDialog({
     abierto: open,
     onClose,
     // Es una confirmacion, no un formulario: no hay campo que enfocar.
@@ -122,7 +122,7 @@ export function FinalizarRutaModal({
     <Portal>
       <div
         className={`${FONDO_HOJA_MODAL} bg-slate-950/60 md:backdrop-blur-sm animate-in fade-in duration-200 sm:`}
-        style={{ zIndex: MODAL_Z_INDEX }}
+        style={{ zIndex: capa }}
         onClick={onClose}
       >
         <div

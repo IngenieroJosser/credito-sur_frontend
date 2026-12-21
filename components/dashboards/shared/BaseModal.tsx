@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Wallet, Save, AlertCircle, Loader2 } from 'lucide-react'
 import { formatCOPInputValue } from '@/lib/utils'
-import { Portal, MODAL_Z_INDEX } from '@/components/dashboards/shared/CobradorElements'
+import { Portal } from '@/components/dashboards/shared/CobradorElements'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
 import AyudaContextual from '@/components/ui/AyudaContextual'
 import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
@@ -21,7 +21,7 @@ export default function BaseModal({ isOpen, onClose, onConfirm }: BaseModalProps
   const [errorValidacion, setErrorValidacion] = useState('')
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
-  useModalDialog({
+  const { capa } = useModalDialog({
     abierto: isOpen,
     onClose: () => handleReset(),
   })
@@ -67,7 +67,7 @@ export default function BaseModal({ isOpen, onClose, onConfirm }: BaseModalProps
     <Portal>
       <div
         className="fixed inset-0 capa-modal flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200"
-        style={{ zIndex: MODAL_Z_INDEX }}
+        style={{ zIndex: capa }}
         onClick={(e) => e.stopPropagation()}
       >
         <div

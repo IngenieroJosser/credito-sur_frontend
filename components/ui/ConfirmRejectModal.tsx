@@ -2,9 +2,9 @@
 
 import { useState, useRef } from 'react'
 import { AlertTriangle } from 'lucide-react'
-import { Portal, MODAL_Z_INDEX } from '@/components/dashboards/shared/CobradorElements'
+import { Portal } from '@/components/dashboards/shared/CobradorElements'
 import AyudaContextual from '@/components/ui/AyudaContextual'
-import { useModalDialog } from '@/hooks/use-modal-dialog'
+import { useModalDialog } from '@/hooks/use-modal-dialog'
 import { BARRA_DE_ARRASTRE, FONDO_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 import BotonCerrarModal from '@/components/ui/BotonCerrarModal';
 
@@ -29,7 +29,7 @@ export default function ConfirmRejectModal({
   const mouseDownTargetRef = useRef<EventTarget | null>(null)
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
-  useModalDialog({
+  const { capa } = useModalDialog({
     abierto: isOpen,
     onClose: () => handleClose(),
   })
@@ -60,7 +60,7 @@ export default function ConfirmRejectModal({
     <Portal>
       <div
         className={`${FONDO_HOJA_MODAL} bg-slate-900/60 md:backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none`}
-        style={{ zIndex: MODAL_Z_INDEX }}
+        style={{ zIndex: capa }}
         onMouseDown={(e) => { mouseDownTargetRef.current = e.target }}
         onMouseUp={(e) => {
           if (e.target === e.currentTarget && mouseDownTargetRef.current === e.currentTarget) {

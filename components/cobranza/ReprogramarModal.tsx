@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Clock, AlertTriangle, CheckCircle2, Calendar, Loader2 } from 'lucide-react'
 import { VisitaRuta, type PeriodoRuta } from '@/lib/types/cobranza'
-import Portal, { MODAL_Z_INDEX } from '@/components/ui/Portal'
+import Portal from '@/components/ui/Portal'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { getBogotaDateKey,
   hoyEnBogota,
@@ -72,7 +72,7 @@ export default function ReprogramarModal({ visita, oficina, onClose, onConfirm }
   const [isSubmitting, setIsSubmitting] = useState(false)
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
-  const { alTocarElFondo } = useModalDialog({
+  const { capa, alTocarElFondo } = useModalDialog({
     onClose: onClose,
   })
 
@@ -126,7 +126,7 @@ export default function ReprogramarModal({ visita, oficina, onClose, onConfirm }
     <Portal>
       <div
         className="fixed inset-0 capa-modal flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200"
-        style={{ zIndex: MODAL_Z_INDEX }}
+        style={{ zIndex: capa }}
         onClick={(evento) => alTocarElFondo(evento, hayDatosSinGuardar)}
       >
         <div

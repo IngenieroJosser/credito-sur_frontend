@@ -729,7 +729,7 @@ const ClienteDetalleElegante: React.FC<ClienteDetalleProps> = ({
               }`}
             >
               <CreditCard className="w-4 h-4" />
-              Préstamos
+              Préstamos y Créditos
             </button>
             <button
               onClick={() => setActiveTab("pagos")}

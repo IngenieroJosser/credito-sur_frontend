@@ -16,7 +16,7 @@ import {
 import { formatCOPInputValue, formatCurrency, formatLoanTerm, parseCOPInputToNumber } from '@/lib/utils'
 import { montoEnPalabras } from '@/lib/dinero'
 import { calcularPrestamoPreview, repartoConInteresConocido } from '@/lib/creditos/preview-credito'
-import { Portal, MODAL_Z_INDEX } from '@/components/dashboards/shared/CobradorElements'
+import { Portal } from '@/components/dashboards/shared/CobradorElements'
 import { clientesService, Cliente } from '@/services/clientes-service'
 import { articulosService, Articulo } from '@/services/articulos-service'
 import { rutasService, Ruta } from '@/services/rutas-service'
@@ -215,7 +215,7 @@ export default function CrearCreditoModal({
   const [articulos, setArticulos] = useState<Articulo[]>([])
   // Escape para salir y el foco en el primer campo al abrir. El hook lleva
   // una pila, asi que con modales anidados Escape cierra solo el de encima.
-  useModalDialog({
+  const { capa } = useModalDialog({
     abierto: isOpen,
     onClose: () => handleReset(),
   })
@@ -466,7 +466,7 @@ export default function CrearCreditoModal({
     <Portal>
       <div
         className="fixed inset-0 capa-modal flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 md:backdrop-blur-sm animate-in fade-in duration-200"
-        style={{ zIndex: MODAL_Z_INDEX }}
+        style={{ zIndex: capa }}
         onMouseDown={(e) => { mouseDownTargetRef.current = e.target }}
         onMouseUp={(e) => {
           if (
