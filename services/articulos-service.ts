@@ -94,54 +94,54 @@ class ArticulosService {
     })
   }
 
+  private mapearArticulo(item: ArticuloDeApi): Articulo {
+    const preciosRaw = item.precios || []
+    const contadoItem = preciosRaw.find((p: PrecioProductoApi) => Number(p?.meses) === 0)
+    const precioContado = contadoItem
+      ? Number(contadoItem.precio)
+      : Number(item.precioContado || item.precio_contado || item.price || item.precio || 0)
+
+    const precioBase = precioContado || Number(item.costo || 0)
+
+    // Mapear planes de crédito reales desde el backend (solo meses > 0)
+    const opcionesCuotas: OpcionCuotas[] = preciosRaw
+      .filter((p: PrecioProductoApi) => p && Number(p.meses) > 0)
+      .map((p: PrecioProductoApi) => {
+        const meses = Number(p.meses)
+        const precio = Number(p.precio)
+        return {
+          id: p.id,
+          numeroCuotas: meses,
+          precioTotal: precio,
+          valorCuota: precio / meses,
+          frecuenciaPago: 'MENSUAL',
+        }
+      })
+
+    return {
+      id: String(item.id),
+      codigo: item.codigo || item.sku || undefined,
+      // El `|| ''` lo pidio el tipo: las dos formas del nombre son opcionales y
+      // `Articulo.nombre` es obligatorio. Con `any`, un articulo sin nombre pasaba
+      // como `undefined` y la pantalla lo pintaba vacio.
+      nombre: item.name || item.nombre || '',
+      descripcion: item.description || item.descripcion || '',
+      costo: Number(item.costo || 0),
+      precioBase,
+      precioContado,
+      precioContadoId: contadoItem?.id,
+      categoria: item.category || item.categoria || 'General',
+      stock: Number(item.quantity || item.stock || 0),
+      opcionesCuotas:
+        opcionesCuotas.length > 0 ? opcionesCuotas : this.generarOpcionesCuotas(precioBase),
+    }
+  }
+
   async obtenerArticulos(): Promise<Articulo[]> {
     try {
       const inventoryItems = await apiRequest('GET', '/inventory')
       if (!Array.isArray(inventoryItems)) return []
-
-      return inventoryItems.map((item) => {
-        const preciosRaw = item.precios || []
-
-        const contadoItem = preciosRaw.find((p: PrecioProductoApi) => Number(p?.meses) === 0)
-        const precioContado = contadoItem
-          ? Number(contadoItem.precio)
-          : Number(item.precioContado || item.precio_contado || item.price || item.precio || 0)
-
-        const precioBase = precioContado || Number(item.costo || 0)
-
-        // Mapear planes de crédito reales desde el backend (solo meses > 0)
-        const opcionesCuotas: OpcionCuotas[] = preciosRaw
-          .filter((p: PrecioProductoApi) => p && Number(p.meses) > 0)
-          .map((p: PrecioProductoApi) => {
-            const meses = Number(p.meses)
-            const precio = Number(p.precio)
-            return {
-              id: p.id,
-              numeroCuotas: meses,
-              precioTotal: precio,
-              valorCuota: precio / meses,
-              frecuenciaPago: 'MENSUAL',
-            }
-          })
-
-        return {
-          id: String(item.id),
-          codigo: item.codigo || item.sku || undefined,
-          // El `|| ''` lo pidio el tipo: las dos formas del nombre son opcionales y
-          // `Articulo.nombre` es obligatorio. Con `any`, un articulo sin nombre pasaba
-          // como `undefined` y la pantalla lo pintaba vacio.
-          nombre: item.name || item.nombre || '',
-          descripcion: item.description || item.descripcion || '',
-          costo: Number(item.costo || 0),
-          precioBase,
-          precioContado,
-          precioContadoId: contadoItem?.id,
-          categoria: item.category || item.categoria || 'General',
-          stock: Number(item.quantity || item.stock || 0),
-          opcionesCuotas:
-            opcionesCuotas.length > 0 ? opcionesCuotas : this.generarOpcionesCuotas(precioBase),
-        }
-      })
+      return inventoryItems.map((item) => this.mapearArticulo(item))
     } catch (error) {
       console.error('Error fetching articles', error)
       return []
@@ -154,44 +154,7 @@ class ArticulosService {
         'GET',
         `/inventory/${id}`,
       )
-      if (!item) return null
-
-      const preciosRaw = item.precios || []
-      const contadoItem = preciosRaw.find((p: PrecioProductoApi) => Number(p?.meses) === 0)
-      const precioContado = contadoItem
-        ? Number(contadoItem.precio)
-        : Number(item.precioContado || item.precio_contado || item.price || item.precio || 0)
-
-      const precioBase = precioContado || Number(item.costo || 0)
-
-      const opcionesCuotas: OpcionCuotas[] = preciosRaw
-        .filter((p: PrecioProductoApi) => p && Number(p.meses) > 0)
-        .map((p: PrecioProductoApi) => {
-          const meses = Number(p.meses)
-          const precio = Number(p.precio)
-          return {
-            id: p.id,
-            numeroCuotas: meses,
-            precioTotal: precio,
-            valorCuota: precio / meses,
-            frecuenciaPago: 'MENSUAL',
-          }
-        })
-
-      return {
-        id: String(item.id),
-        codigo: item.codigo || item.sku || undefined,
-        nombre: item.name || item.nombre || '',
-        descripcion: item.description || item.descripcion || '',
-        costo: Number(item.costo || 0),
-        precioBase,
-        precioContado,
-        precioContadoId: contadoItem?.id,
-        categoria: item.category || item.categoria || 'General',
-        stock: Number(item.quantity || item.stock || 0),
-        opcionesCuotas:
-          opcionesCuotas.length > 0 ? opcionesCuotas : this.generarOpcionesCuotas(precioBase),
-      }
+      return item ? this.mapearArticulo(item) : null
     } catch {
       return null
     }
