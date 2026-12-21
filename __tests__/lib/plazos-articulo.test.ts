@@ -40,8 +40,8 @@ const archivosDeCodigo = (): string[] => {
 }
 
 describe('Los plazos de un crédito de artículo', () => {
-  it('son de 1 a 6 meses y 8 meses', () => {
-    expect([...PLAZOS_ARTICULO_MESES]).toEqual([1, 2, 3, 4, 5, 6, 8])
+  it('son de 1 a 8 meses', () => {
+    expect([...PLAZOS_ARTICULO_MESES]).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
   })
 
   it('están en orden y son mayores o iguales a un mes', () => {
@@ -114,16 +114,16 @@ describe('Los plazos de un crédito de artículo', () => {
  */
 describe('Los plazos que ofrece una opcion ya agregada', () => {
   it('son los de la empresa cuando su plazo es uno de ellos', () => {
-    expect(opcionesDeMesesParaPlazo(5)).toEqual([1, 2, 3, 4, 5, 6, 8])
+    expect(opcionesDeMesesParaPlazo(5)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
   })
 
   it('incluyen el plazo que ya tenia el articulo, aunque no sea de la empresa', () => {
     // La plantilla de Excel deja escribir cualquier numero de meses, asi que hay
-    // articulos guardados a 7 o 12. Un <select> cuyo valor no esta entre sus
+    // articulos guardados a 9 o 12. Un <select> cuyo valor no esta entre sus
     // opciones se pinta en la primera: abrir ese articulo para cambiarle el
     // nombre le habria cambiado el plazo sin que nadie lo tocara.
-    expect(opcionesDeMesesParaPlazo(7)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
-    expect(opcionesDeMesesParaPlazo(12)).toEqual([1, 2, 3, 4, 5, 6, 8, 12])
+    expect(opcionesDeMesesParaPlazo(9)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(opcionesDeMesesParaPlazo(12)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 12])
   })
 
   it('no repite el plazo ni lo saca de orden', () => {
