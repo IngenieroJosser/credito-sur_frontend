@@ -233,8 +233,12 @@ export default function EstadoCuentaModal({ visita, onClose }: EstadoCuentaModal
           // `numero`) y el detalle no lleva el numero de cuota. Queda el que si existe.
           const numeroCuota = cuota?.numeroCuota ?? null
           const montoCuota = montoCuotaFrom(cuota)
-          const COP_TOLERANCE = 1
-          const esAbono = montoCuota > 0 && monto > 0 && monto < montoCuota - COP_TOLERANCE
+          // Sin tolerancia, igual que `shouldMarkVisitaAsPagado` (`lib/rutas-core.ts`):
+          // el commit 1208fe63 cambio `>= cuota - 1` por `>= cuota` justo para que un
+          // abono de un peso de menos dejara de contar como pago completo. Aqui habia
+          // quedado la copia vieja con `- 1`, que etiquetaba "Pago" una cuota pagada
+          // incompleta. Cualquier monto menor a la cuota exigible es un abono.
+          const esAbono = montoCuota > 0 && monto > 0 && monto < montoCuota
           const tipoLabel = esAbono ? 'Abono' : 'Pago'
           const cuotaLabel =
             numeroCuota != null ? `${tipoLabel} Cuota #${numeroCuota}` : `${tipoLabel} a cuota`

@@ -4,6 +4,7 @@ import { apiRequest } from '@/lib/api/api'
 
 import { syncService } from '@/lib/offline/syncService'
 import { esErrorDeRed } from '@/lib/offline/conRespaldoOffline'
+import { offlineStore, type OfflineRuta } from '@/lib/offline/offlineDb'
 import type { Cliente, PrestamoParcial } from '@/types/domain'
 import type { CuotaOperativa } from '@/lib/types/cobranza'
 
@@ -262,18 +263,19 @@ export interface RutaDeListado extends Ruta {
  * `estadisticas` (`routes.service.ts:2413-2422`) y NO hay `metaDelDia` en la
  * raiz: leerlo ahi siempre da `undefined`.
  *
- * CORRECCION de una nota anterior: aqui se dijo que estos campos iban opcionales
- * "porque `obtenerRutaPorId` tiene respaldo offline". No lo tiene: ese metodo es un
- * `apiRequest` pelado, sin `conRespaldoOffline`, asi que la respuesta SIEMPRE viene de
- * `findOne`, que siempre fija los cuatro. Van obligatorios.
+ * `estadisticas`, `nivelRiesgo` y `porcentajeMora` son OPCIONALES porque
+ * `obtenerRutaPorId` tiene respaldo offline (ver su comentario): sin conexión
+ * devuelve la identidad de la ruta desde la copia local, y esas tres cifras NO
+ * estan en la copia. Van `undefined`, nunca cero: un cero seria una cifra falsa
+ * ("dato desconocido ≠ cero real").
  *
  * `supervisor` si es opcional de verdad: `findOne` solo lo pone si la ruta tiene
  * `supervisorId` (`routes.service.ts:2434-2436`).
  */
 export interface RutaDeDetalle extends Ruta {
-  estadisticas: EstadisticasDeRuta
-  nivelRiesgo: string
-  porcentajeMora: number
+  estadisticas?: EstadisticasDeRuta
+  nivelRiesgo?: string
+  porcentajeMora?: number
   /** Nombre ya armado, no un objeto. */
   cobrador: string
   supervisor?: string
@@ -384,6 +386,53 @@ export interface CreditosAsignadosResponse {
   data: ObligacionDeJornada[]
 }
 
+/**
+ * El detalle de una ruta, armado SOLO con lo que la copia offline guarda.
+ *
+ * La copia (`OfflineRuta`) tiene seis campos, ni uno mas: identidad de la ruta.
+ * NO trae `estadisticas`, `nivelRiesgo` ni `porcentajeMora` —son cifras del
+ * servidor del dia— ni el nombre del cobrador armado, y esas tres cifras se
+ * dejan AUSENTES (`undefined`), nunca en cero: un cero se leeria como "no hay
+ * nada que cobrar hoy". El nombre del cobrador si se puede armar, porque el
+ * almacen `usuarios` de la copia si guarda `nombres`/`apellidos`.
+ *
+ * Los campos que `Ruta` (la base) exige y que la copia no guarda
+ * (`descripcion`, `coordinadorId`, `creadoEn`, `actualizadoEn`) se dejan en su
+ * valor vacio: ninguna pantalla los lee del detalle.
+ */
+async function detalleDesdeLaCopiaOffline(id: string): Promise<RutaDeDetalle | null> {
+  const ruta = await offlineStore.getById<OfflineRuta>('rutas', id)
+  if (!ruta) return null
+
+  let cobrador = ''
+  const usuario = await offlineStore.getById<{ nombres?: string; apellidos?: string }>(
+    'usuarios',
+    ruta.cobradorId,
+  )
+  if (usuario) cobrador = `${usuario.nombres || ''} ${usuario.apellidos || ''}`.trim()
+
+  return {
+    id: ruta.id,
+    codigo: ruta.codigo,
+    nombre: ruta.nombre,
+    descripcion: null,
+    zona: ruta.zona,
+    activa: ruta.activa,
+    cobradorId: ruta.cobradorId,
+    supervisorId: ruta.supervisorId,
+    coordinadorId: null,
+    creadoEn: '',
+    actualizadoEn: '',
+    eliminadoEn: null,
+    cobrador,
+    // Ausentes a proposito: la copia offline no las tiene y fabricarlas romperia
+    // "dato desconocido ≠ cero real".
+    estadisticas: undefined,
+    nivelRiesgo: undefined,
+    porcentajeMora: undefined,
+  }
+}
+
 export const rutasService = {
   /**
 
@@ -457,12 +506,48 @@ export const rutasService = {
 
   /**
 
-   * Obtener una ruta por ID
+   * Obtener una ruta por ID.
+
+   *
+
+   * Respaldado sin conexión: si el servidor no responde y NO hay red, devuelve
+
+   * desde la copia local lo que la copia SI tiene —identidad de la ruta y el
+
+   * nombre del cobrador— y deja `estadisticas`/`nivelRiesgo`/`porcentajeMora`
+
+   * ausentes (ver `detalleDesdeLaCopiaOffline`). Es un "parcial honesto": mejor
+
+   * que la pantalla pinte la ruta que la deje en blanco, pero nunca inventando
+
+   * las cifras del dia, que sin servidor no se conocen.
+
+   *
+
+   * `VistaCobrador` NO usa este respaldo para armar la jornada: al recibir el
+
+   * detalle sin `estadisticas` lanza y reconstruye desde IndexedDB, que es mas
+
+   * completo. Ver el comentario en esa pantalla.
 
    */
 
   async obtenerRutaPorId(id: string): Promise<RutaDeDetalle> {
-    return apiRequest<RutaDeDetalle>('GET', `/routes/${id}`, undefined, { cacheTTL: 0 })
+    try {
+      return await apiRequest<RutaDeDetalle>('GET', `/routes/${id}`, undefined, { cacheTTL: 0 })
+    } catch (error) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const copia = await detalleDesdeLaCopiaOffline(id)
+
+        if (copia) {
+          logger.log('[Offline Mode] Detalle de ruta ' + id + ' leido de la copia local...')
+
+          return copia
+        }
+      }
+
+      throw error
+    }
   },
 
   async obtenerCreditosAsignadosACobrador(cobradorId: string): Promise<CreditosAsignadosResponse> {

@@ -774,16 +774,21 @@ export const offlineStore = {
    * Borra la copia local de los datos del servidor (clientes, préstamos,
    * cuotas, rutas, productos, cajas, usuarios) y su metadata de sincronización.
    *
-   * NO borra la cola offline (`offline-queue`): ahí están las operaciones que
-   * todavía no llegaron al servidor (pagos, créditos, visitas hechas sin red).
-   * Antes sí la borraba y esas operaciones se perdían sin aviso, aunque los dos
-   * llamadores esperan lo contrario: la purga tras cerrar sesión promete
+   * De la cola offline (`offline-queue`) NO borra las operaciones sin enviar:
+   * ahí están los pagos, créditos y visitas hechos sin red, sellados con su
+   * usuario, y `syncManager` solo envía las del usuario con sesión. Antes sí
+   * vaciaba la cola entera y esas operaciones se perdían sin aviso, aunque los
+   * dos llamadores esperan lo contrario: la purga tras cerrar sesión promete
    * conservarla, y "Limpiar caché local" promete una resincronización, que no
    * existe si se tiran operaciones sin enviar.
    *
-   * Conservarla al cambiar de cuenta es seguro: cada operación está sellada con
-   * su usuario y `syncManager` solo envía las del usuario con sesión. Para
-   * vaciar la cola a propósito existe `offlineQueue.clearAll()`.
+   * Lo único que sí se retira de la cola es el historial YA `completed` —el de
+   * esta cuenta y el de las anteriores—: son operaciones que el servidor ya
+   * aceptó (`syncManager` las marca al recibir 2xx y las borra a los 3 s; solo
+   * quedan si la app se cerró antes). `clearCompleted` limpia solo las de la
+   * sesión actual y `countCompleted` las cuenta todas, así que al cambiar de
+   * usuario se iban acumulando. Para vaciar la cola entera a propósito existe
+   * `offlineQueue.clearAll()`.
    */
   async clearAll(): Promise<void> {
     const db = await getOfflineDb();
@@ -791,6 +796,24 @@ export const offlineStore = {
     const tx = db.transaction(stores, 'readwrite');
     await Promise.all(stores.map(store => tx.objectStore(store).clear()));
     await tx.done;
+
+    // Paso aparte para la cola: se conserva TODO lo que no llegó al servidor
+    // (pendiente, fallido o a medio enviar) y se descarta únicamente el
+    // historial ya completado, que no aporta nada y no se puede perder.
+    const txCola = db.transaction('offline-queue', 'readwrite');
+    let cursor = await txCola.store.openCursor();
+    let retiradas = 0;
+    while (cursor) {
+      if (cursor.value.status === 'completed') {
+        await cursor.delete();
+        retiradas++;
+      }
+      cursor = await cursor.continue();
+    }
+    await txCola.done;
+    if (retiradas > 0 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('offline-queue-changed'));
+    }
   },
 
   // Contar registros

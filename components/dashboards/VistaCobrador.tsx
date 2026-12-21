@@ -918,6 +918,16 @@ const VistaCobrador = () => {
 
         const rutaCompleta = await rutasService.obtenerRutaPorId(rutaResumen.id)
 
+        // Sin conexión, `obtenerRutaPorId` devuelve un detalle "parcial honesto"
+        // (solo la identidad de la ruta; ver su comentario). Esta pantalla NO lo
+        // quiere: necesita la jornada completa, y para eso tiene la
+        // reconstrucción desde IndexedDB en el `catch` de abajo, que sin señal
+        // da 23-25 tarjetas frente a cero. Se lanza para entrar a esa rama, que
+        // es la que de verdad sirve al cobrador.
+        if (!rutaCompleta.estadisticas && !rutaCompleta.asignaciones) {
+          throw new Error('Detalle de ruta sin datos del servidor (copia offline)')
+        }
+
         // 2a. Cargar las visitas del día para la ruta (fuente autoritativa)
         // Declarado, no inferido: `let x = null` sin anotacion es un `any` EVOLUTIVO que
         // `noImplicitAny` no marca. El tipo sale del servicio que lo llena.

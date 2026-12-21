@@ -26,6 +26,7 @@ import {
   History,
   ChevronDown,
   Route as RouteIcon,
+  WifiOff,
 } from 'lucide-react'
 
 import { isUuid } from '@/lib/utils'
@@ -1237,7 +1238,7 @@ const RutaClientLoaded = ({
           }
           badge={
             <span
-              className={`inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold border ${riesgoBadgeClasses(nivelRiesgo)}`}
+              className={`inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold border ${riesgoBadgeClasses(nivelRiesgo || '')}`}
             >
               {riesgoOperativoLabel(nivelRiesgo)}
               <AyudaContextual
@@ -1259,6 +1260,20 @@ const RutaClientLoaded = ({
             </>
           }
         />
+
+        {/*
+          Sin conexión el detalle viene de la copia local (solo la identidad de
+          la ruta; ver `detalleDesdeLaCopiaOffline` en `rutas-service`). Las
+          cifras del día NO están, así que el panel de KPIs de abajo muestra el
+          aviso de error en vez de unos ceros que se leerían como datos reales.
+        */}
+        {!estadisticas && (
+          <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-700">
+            <WifiOff className="h-3.5 w-3.5" />
+            Sin conexión: se muestra la ruta guardada en este equipo. Las cifras del día no están
+            disponibles.
+          </div>
+        )}
 
         <RutaKpiSection
           periodo={periodoCards}

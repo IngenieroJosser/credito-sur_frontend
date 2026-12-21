@@ -1035,34 +1035,6 @@ export async function confirmarArqueo(
   }
 }
 
-export async function registrarArqueo(
-  cajaId: string,
-  data: {
-    efectivoReal: number
-    saldoSistema: number
-    diferencia: number
-    observaciones?: string
-  },
-): Promise<unknown> {
-  try {
-    return await apiRequest<unknown>('POST', `/accounting/cajas/${cajaId}/arqueos`, data)
-  } catch (error) {
-    if (esErrorDeRed(error)) {
-      logger.log('[Offline Mode] Guardando arqueo en cola...')
-      await syncService.enqueueOperation(
-        'arqueo_registrar',
-        `/accounting/cajas/${cajaId}/arqueos`,
-        'POST',
-        data,
-        `Arqueo de Caja (Offline)`,
-      )
-      return { id: `temp-arq-${Date.now()}`, esOffline: true }
-    }
-    console.error('Error registrando arqueo:', error)
-    throw error
-  }
-}
-
 export async function obtenerSaldoDisponibleRuta(
   rutaId: string,
   fecha?: string,

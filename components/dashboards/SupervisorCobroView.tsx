@@ -76,6 +76,7 @@ import {
   FileText as FileTextIcon,
   User,
   ReceiptText,
+  WifiOff,
 } from 'lucide-react'
 
 import { RolUsuario, MetodoPago } from '@/types/enums'
@@ -802,7 +803,10 @@ const SupervisorCobroView = ({ rutaId }: { rutaId?: string }) => {
   const router = useRouter();
 
 
-  const [rutaInfo, setRutaInfo] = useState<{ id: string; cobradorId: string; nombre?: string; cobradorNombre?: string } | null>(null);
+  // `sinCifrasDelDia` marca que el detalle de la ruta vino de la copia offline
+  // (sin `estadisticas` ni `asignaciones`): identidad sí, cifras del día no.
+  // Sirve para avisar en el encabezado en vez de mostrar ceros falsos.
+  const [rutaInfo, setRutaInfo] = useState<{ id: string; cobradorId: string; nombre?: string; cobradorNombre?: string; sinCifrasDelDia?: boolean } | null>(null);
 
   const mapDailyVisitsResponseToVisitas = useCallback((
     resp: DailyVisitsResponse | null | undefined,
@@ -937,7 +941,12 @@ const SupervisorCobroView = ({ rutaId }: { rutaId?: string }) => {
           console.warn('No se pudo obtener el nombre del cobrador asignado:', e);
         }
       }
-      setRutaInfo({ id: ruta.id, cobradorId: ruta.cobradorId, nombre: ruta.nombre, cobradorNombre });
+      setRutaInfo({
+        id: ruta.id, cobradorId: ruta.cobradorId, nombre: ruta.nombre, cobradorNombre,
+        // Sin `estadisticas` ni `asignaciones` el detalle vino de la copia local
+        // (respaldo offline de `obtenerRutaPorId`): se avisa, no se inventan ceros.
+        sinCifrasDelDia: !ruta.estadisticas && !ruta.asignaciones,
+      });
 
       if (ruta) {
         const hoyKey = getBogotaDateKey(new Date())
@@ -2154,6 +2163,14 @@ const handleRegistrarPago = useCallback(async (
 
 
 
+
+        {rutaInfo?.sinCifrasDelDia && (
+          <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-700">
+            <WifiOff className="h-3.5 w-3.5" />
+            Sin conexión: se muestra la ruta guardada en este equipo. Las cifras del día no están
+            disponibles.
+          </div>
+        )}
 
         <RutaKpiSection periodo={periodoCards} periodoCargado={periodoCargado} onPeriodoChange={cambiarPeriodoKpi}
           error={errorKpi} recargar={cargarEstadisticasRuta} rutaStats={rutaStats} userRol={userSession?.rol} />
