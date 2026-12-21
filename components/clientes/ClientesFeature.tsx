@@ -77,6 +77,47 @@ interface ClientesFeatureProps {
   defaultFilterEstado?: 'GENERAL' | 'MORA' | 'VENCIDAS'
 }
 
+/** Clientes por página del listado; el backend pagina con este límite. */
+const CLIENTES_POR_PAGINA = 8
+
+/**
+ * Filtros que viajan al backend en cada refetch. La página también, para que
+ * un refresco de fondo o un cambio de filtro no pisen la página vigente.
+ */
+type FiltrosRefetchClientes = {
+  search?: string
+  ruta?: string | null
+  nivelRiesgo?: string
+  bandaMora?: string
+  frecuencia?: string
+  estadoAprobacion?: string
+  page?: number
+  limit?: number
+}
+
+type FiltrosVigentesClientes = {
+  search: string
+  ruta: string | null
+  nivelRiesgo: string
+  bandaMora: string
+  frecuencia: string
+  estadoAprobacion: string
+  pagina: number
+}
+
+const filtrosDeRefClientes = (
+  f: FiltrosVigentesClientes,
+): FiltrosRefetchClientes => ({
+  search: f.search || undefined,
+  ruta: f.ruta || undefined,
+  nivelRiesgo: f.nivelRiesgo || undefined,
+  bandaMora: f.bandaMora || undefined,
+  frecuencia: f.frecuencia || undefined,
+  estadoAprobacion: f.estadoAprobacion || undefined,
+  page: f.pagina,
+  limit: CLIENTES_POR_PAGINA,
+})
+
 export default function ClientesFeature({
   initialClientes,
   basePath = '/admin/clientes',
@@ -107,6 +148,15 @@ export default function ClientesFeature({
    * Se inicializa en null para distinguir "aún no llegaron" de "llegaron en 0".
    */
   const [estadisticasBackend, setEstadisticasBackend] = useState<RespuestaClientes['estadisticas'] | null>(null)
+  /**
+   * Paginación que devolvió el backend para la consulta vigente.
+   *
+   * `null` significa modo local/offline: la lista completa está en caché y se
+   * filtra y pagina en el navegador. Con backend, `totalPaginas` y `total` se
+   * leen de aquí -no de los 8 registros de la página visible-.
+   */
+  const [paginacionBackend, setPaginacionBackend] = useState<RespuestaClientes['paginacion'] | null>(null)
+  const [currentPage, setCurrentPage] = useState(1)
   const [dataSource, setDataSource] = useState<'online' | 'offline'>('online')
   /*
    * El fallo cuando NO hay nada guardado en este equipo.
@@ -292,8 +342,13 @@ export default function ClientesFeature({
    */
   const peticionRef = useRef(0)
 
-  const refetch = useCallback(async (filtrosRemotos?: { search?: string; ruta?: string | null; nivelRiesgo?: string; bandaMora?: string; frecuencia?: string }) => {
+  const refetch = useCallback(async (filtrosRemotos?: FiltrosRefetchClientes) => {
     const peticion = ++peticionRef.current
+    const pagina = Math.max(1, Number(filtrosRemotos?.page) || 1)
+    const limite = Math.min(
+      Math.max(1, Number(filtrosRemotos?.limit) || CLIENTES_POR_PAGINA),
+      200,
+    )
     // Solo se muestra el esqueleto si no hay nada en pantalla; en un refresco de
     // fondo con datos ya visibles haria parpadear la tabla.
     setClientes((actuales) => {
@@ -307,6 +362,9 @@ export default function ClientesFeature({
         nivelRiesgo: filtrosRemotos?.nivelRiesgo || undefined,
         bandaMora: filtrosRemotos?.bandaMora || undefined,
         frecuencia: filtrosRemotos?.frecuencia || undefined,
+        estadoAprobacion: filtrosRemotos?.estadoAprobacion || undefined,
+        page: pagina,
+        limit: limite,
       })
       // Una respuesta vieja no pisa la de una busqueda mas reciente.
       if (peticion !== peticionRef.current) return
@@ -317,6 +375,7 @@ export default function ClientesFeature({
       if (Array.isArray(fresh.clientes)) {
         setClientes(fresh.clientes as ClienteAdmin[])
         setEstadisticasBackend(fresh.estadisticas)
+        setPaginacionBackend(fresh.paginacion)
         setIndicadoresParciales(false)
         setErrorSinCache(null)
         offlineStore.saveMany('clientes', fresh.clientes as ClienteAdmin[]).catch(() => {})
@@ -360,6 +419,7 @@ export default function ClientesFeature({
       if (peticion !== peticionRef.current) return
       if (cached.length > 0) {
         setClientes(cached)
+        setPaginacionBackend(null)
         setDataSource('offline')
         aplicarStatsGuardadas(cached.length)
       }
@@ -370,6 +430,7 @@ export default function ClientesFeature({
         // La lectura del cache tambien es await: revalidar por si una
         // peticion mas nueva empezo mientras tanto.
         if (peticion !== peticionRef.current) return
+        setPaginacionBackend(null)
         if (cached.length > 0) {
           setClientes(cached)
           setDataSource('offline')
@@ -394,7 +455,7 @@ export default function ClientesFeature({
   // vacia y habia que recargar la pagina. El listado de creditos si tenia esta
   // carga de montaje; este no.
   useEffect(() => {
-    refetch()
+    void refetch({ page: 1, limit: CLIENTES_POR_PAGINA })
   }, [refetch])
 
   const [searchTerm, setSearchTerm] = useState('')
@@ -418,8 +479,6 @@ export default function ClientesFeature({
    * ellos coincide, y los conteos y la paginación quedan coherentes.
    */
   const [filterFrecuencia, setFilterFrecuencia] = useState<string>('all')
-  const [currentPage, setCurrentPage] = useState(1)
-  const itemsPerPage = 8
 
   /**
    * Filtros remotos: search, ruta y LISTA_NEGRA se evalúan en el backend
@@ -443,6 +502,7 @@ export default function ClientesFeature({
   const filtroRemotoActivo = useRef(false)
   const riesgoRemoto = filterRiesgo === 'LISTA_NEGRA' ? 'LISTA_NEGRA' : ''
   const bandaRemota = claveDeBandaParaBackend(filterRiesgo) ?? ''
+  const estadoAprobacionRemota = filterRiesgo === 'PENDIENTE' ? 'PENDIENTE' : ''
 
   /*
    * Los refrescos de fondo conservan los filtros que la persona tiene puestos.
@@ -466,6 +526,8 @@ export default function ClientesFeature({
     nivelRiesgo: '',
     bandaMora: '',
     frecuencia: '',
+    estadoAprobacion: '',
+    pagina: 1,
   })
 
   useEffect(() => {
@@ -475,8 +537,10 @@ export default function ClientesFeature({
       nivelRiesgo: riesgoRemoto,
       bandaMora: bandaRemota,
       frecuencia: filterFrecuencia === 'all' ? '' : filterFrecuencia,
+      estadoAprobacion: estadoAprobacionRemota,
+      pagina: currentPage,
     }
-  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota, filterFrecuencia])
+  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota, filterFrecuencia, estadoAprobacionRemota, currentPage])
 
   const refrescarEnSegundoPlano = useCallback(() => {
     const f = filtrosVigentes.current
@@ -486,6 +550,9 @@ export default function ClientesFeature({
       nivelRiesgo: f.nivelRiesgo || undefined,
       bandaMora: f.bandaMora || undefined,
       frecuencia: f.frecuencia || undefined,
+      estadoAprobacion: f.estadoAprobacion || undefined,
+      page: f.pagina,
+      limit: CLIENTES_POR_PAGINA,
     })
   }, [refetch])
 
@@ -509,16 +576,53 @@ export default function ClientesFeature({
       return // el montaje ya dispara el refetch inicial
     }
     const timer = setTimeout(() => {
+      // Cambió un filtro: la página vuelve a la primera aunque se viniera de
+      // la 4; si no, se pediría la página 4 de un resultado más corto.
+      setCurrentPage(1)
+      filtrosVigentes.current = {
+        ...filtrosVigentes.current,
+        pagina: 1,
+      }
       void refetch({
         search: searchTerm.trim() || undefined,
         ruta: filterRuta || undefined,
         nivelRiesgo: riesgoRemoto || undefined,
         bandaMora: bandaRemota || undefined,
         frecuencia: filterFrecuencia !== 'all' ? filterFrecuencia : undefined,
+        estadoAprobacion: estadoAprobacionRemota || undefined,
+        page: 1,
+        limit: CLIENTES_POR_PAGINA,
       })
     }, 300)
     return () => clearTimeout(timer)
-  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota, filterFrecuencia, refetch])
+  }, [searchTerm, filterRuta, riesgoRemoto, bandaRemota, filterFrecuencia, estadoAprobacionRemota, refetch])
+
+  /**
+   * Cambia de página pidiéndola al backend con los filtros vigentes.
+   * Sin red, la paginación local usa el mismo número de página.
+   */
+  const cambiarDePagina = (pagina: number) => {
+    const siguiente = Math.max(1, Math.floor(Number(pagina) || 1))
+    setCurrentPage(siguiente)
+    const f = { ...filtrosVigentes.current, pagina: siguiente }
+    filtrosVigentes.current = f
+    void refetch(filtrosDeRefClientes(f))
+  }
+
+  /**
+   * Si una baja o un filtro deja la página actual fuera de rango, retrocede
+   * a la última página real en vez de mostrar una tabla vacía engañosa.
+   */
+  useEffect(() => {
+    if (!paginacionBackend) return
+    const ultima = Math.max(1, paginacionBackend.totalPaginas)
+    if (currentPage > ultima) {
+      setCurrentPage(ultima)
+      const f = { ...filtrosVigentes.current, pagina: ultima }
+      filtrosVigentes.current = f
+      void refetch(filtrosDeRefClientes(f))
+    }
+  }, [paginacionBackend, currentPage, refetch])
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [clientToDelete, setClientToDelete] = useState<Cliente | null>(null)
@@ -665,12 +769,14 @@ export default function ClientesFeature({
       setClientes((prev) => prev.filter((c) => c.id !== clientToDelete.id))
       setIsDeleteModalOpen(false)
       setClientToDelete(null)
+      refrescarEnSegundoPlano()
       showNotification('success', 'El cliente ha sido archivado exitosamente', 'Cliente Archivado')
     } catch (error) {
       if (estadoDeError(error) === 404 || estadoDeError(error) === 500) {
         setClientes((prev) => prev.filter((c) => c.id !== clientToDelete.id))
         setIsDeleteModalOpen(false)
         setClientToDelete(null)
+        refrescarEnSegundoPlano()
         showNotification(
           'warning',
           'Cliente eliminado del cache local (no existía en el servidor)',
@@ -784,10 +890,18 @@ export default function ClientesFeature({
     }
   }, [filteredClientes, diasMoraByClientId, estadisticasBackend])
 
-  const totalPages = Math.ceil(filteredClientes.length / itemsPerPage)
-  const indexOfLastItem = currentPage * itemsPerPage
-  const indexOfFirstItem = indexOfLastItem - itemsPerPage
-  const currentItems = filteredClientes.slice(indexOfFirstItem, indexOfLastItem)
+  const paginaLocal = !paginacionBackend || dataSource === 'offline'
+  const totalResultados = paginaLocal
+    ? filteredClientes.length
+    : paginacionBackend.total
+  const totalPages = paginaLocal
+    ? Math.max(1, Math.ceil(filteredClientes.length / CLIENTES_POR_PAGINA))
+    : Math.max(1, paginacionBackend.totalPaginas)
+  const indexOfLastItem = currentPage * CLIENTES_POR_PAGINA
+  const indexOfFirstItem = indexOfLastItem - CLIENTES_POR_PAGINA
+  const currentItems = paginaLocal
+    ? filteredClientes.slice(indexOfFirstItem, indexOfLastItem)
+    : filteredClientes
 
   if (!permitido) {
     return (
@@ -876,7 +990,7 @@ export default function ClientesFeature({
             mensaje={errorSinCache}
             onReintentar={() => {
               setErrorSinCache(null)
-              void refetch()
+              refrescarEnSegundoPlano()
             }}
           />
         ) : null}
@@ -973,7 +1087,10 @@ export default function ClientesFeature({
           />
 
           <FiltroRuta
-            onRutaChange={setFilterRuta}
+            onRutaChange={(rutaId) => {
+              setFilterRuta(rutaId)
+              setCurrentPage(1)
+            }}
             selectedRutaId={filterRuta}
             layout="wrap"
             showAllOption={true}
@@ -1275,8 +1392,9 @@ export default function ClientesFeature({
             <Paginador
               pagina={currentPage}
               totalPaginas={totalPages}
-              onCambiar={setCurrentPage}
-              resumen={`Mostrando ${currentItems.length} de ${filteredClientes.length} resultados`}
+              onCambiar={cambiarDePagina}
+              cargando={cargando}
+              resumen={`Mostrando ${currentItems.length} de ${totalResultados} resultados`}
               className="mt-0"
             />
           </div>
@@ -1446,6 +1564,23 @@ export default function ClientesFeature({
                 </div>
               )
             })}
+          {!cargando && currentItems.length === 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-sm font-medium text-slate-500">
+              No se encontraron resultados
+            </div>
+          )}
+          {!cargando && (
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 pb-4">
+              <Paginador
+                pagina={currentPage}
+                totalPaginas={totalPages}
+                onCambiar={cambiarDePagina}
+                cargando={cargando}
+                resumen={`Mostrando ${currentItems.length} de ${totalResultados} resultados`}
+                className="mt-4"
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -1486,8 +1621,16 @@ export default function ClientesFeature({
         <NuevoClienteModal
           onClose={() => setIsCreateModalOpen(false)}
           onClienteCreado={(nuevo: Cliente) => {
-            setClientes([nuevo as ClienteAdmin, ...clientes])
+            setClientes((prev) =>
+              [nuevo as ClienteAdmin, ...prev].slice(0, CLIENTES_POR_PAGINA),
+            )
             setIsCreateModalOpen(false)
+            // Un cliente nuevo queda arriba (orden por creación): volver a la
+            // página 1 evita dejarlo fuera de la página que se está mirando.
+            const f = { ...filtrosVigentes.current, pagina: 1 }
+            filtrosVigentes.current = f
+            setCurrentPage(1)
+            void refetch(filtrosDeRefClientes(f))
             // El aviso lo da NuevoClienteModal, que es quien sabe si fue una
             // creacion o una edicion y si salio en linea o quedo en la cola. Aqui
             // habia un segundo aviso ('Cliente registrado exitosamente') que se
@@ -1523,6 +1666,7 @@ export default function ClientesFeature({
             )
             setIsEditModalOpen(false)
             setClientToEdit(null)
+            refrescarEnSegundoPlano()
             // Mismo caso que en la creacion: el modal ya avisa 'Cliente
             // Actualizado'. Este repetia el mismo titulo con otro texto.
           }}
@@ -1534,7 +1678,7 @@ export default function ClientesFeature({
           key={clienteParaCobro.id}
           cliente={clienteParaCobro}
           onClose={() => setClienteParaCobro(null)}
-          onRegistrado={() => { void refetch() }}
+          onRegistrado={() => { refrescarEnSegundoPlano() }}
         />
       )}
 
