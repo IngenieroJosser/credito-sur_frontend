@@ -1,3 +1,10 @@
+# TypeScript/React: mantener LF en checkout.
+# Los tests de codigo fuente inspeccionan con patrones /\n/: necesitan
+# que los archivos tengan LF puros, no CRLF, en cualquier plataforma.
+*.ts text eol=lf
+*.tsx text eol=lf
+
+# Excepciones: archivos con CRLF historico que se conservan tal cual.
 app/admin/notificaciones/page.tsx -text
 app/supervisor/cuentas-vencidas/page.tsx -text
 app/admin/reportes/financieros/page.tsx -text
