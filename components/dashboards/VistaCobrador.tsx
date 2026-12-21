@@ -72,8 +72,6 @@ import {
   FileText as FileTextIcon,
   User,
   ReceiptText,
-  Play,
-  WifiOff,
 } from 'lucide-react'
 
 import ConfirmModal from '@/components/ui/ConfirmModal'
@@ -220,7 +218,6 @@ import {
 } from '@/lib/offline/offlineDb'
 import {
   guardarActivacionConfirmada,
-  guardarActivacionPendiente,
   leerActivacionVigente,
 } from '@/lib/offline/activacion-de-jornada'
 import { useOnlineStatus } from '@/hooks/use-online-status'
@@ -517,10 +514,6 @@ const VistaCobrador = () => {
   const [rutaActivadaHoy, setRutaActivadaHoy] = useState(false)
   /** Si lo que abre los controles es el respaldo local y no el servidor. */
   const [activacionDesdeRespaldo, setActivacionDesdeRespaldo] = useState(false)
-  // La activación pedida sin señal y aún sin confirmar por el servidor: la
-  // pantalla lo dice en vez de presentarla como autorización de la oficina.
-  const [activacionPendiente, setActivacionPendiente] = useState(false)
-  const [activandoJornada, setActivandoJornada] = useState(false)
   const [isCheckingActivacion, setIsCheckingActivacion] = useState(true)
 
   const [coordinadorToast, setCoordinadorToast] = useState<string | null>(null)
@@ -775,39 +768,8 @@ const VistaCobrador = () => {
     try {
       const resp = await routesApi.getActivacionHoy(rutaId)
       const operable = Boolean(resp?.operableHoy ?? resp?.activadaHoy)
-
-      /*
-       * Si el servidor aun no ve la jornada activada pero la activacion sigue
-       * encolada en el aparato, la respuesta es prematura: la cola la esta
-       * reintentando y va a subir antes que los pagos (orden cronologico).
-       * Pisaria el respaldo pendiente con un «no» que se desmiente solo en
-       * segundos, y el cobrador quedaria bloqueado en cuanto vuelve la senal.
-       */
-      if (!resp?.activadaHoy) {
-        const encoladas = await offlineQueue.getPending().catch(() => [])
-        const activacionEnCola = encoladas.some(
-          (op) =>
-            op.type === 'ruta_activar_hoy' &&
-            String(op.endpoint || '').includes(rutaId),
-        )
-        if (activacionEnCola) {
-          const respaldo = leerActivacionVigente({
-            usuarioId: usuarioIdActivacion,
-            rutaId,
-            claveDiaHoy: hoyBogotaKey,
-          })
-          if (respaldo.hay && respaldo.pendiente) {
-            setRutaActivadaHoy(respaldo.operable)
-            setActivacionDesdeRespaldo(true)
-            setActivacionPendiente(true)
-            return
-          }
-        }
-      }
-
       setRutaActivadaHoy(operable)
       setActivacionDesdeRespaldo(false)
-      setActivacionPendiente(false)
       guardarActivacionConfirmada({
         usuarioId: usuarioIdActivacion,
         rutaId,
@@ -824,11 +786,9 @@ const VistaCobrador = () => {
       if (respaldo.hay) {
         setRutaActivadaHoy(respaldo.operable)
         setActivacionDesdeRespaldo(true)
-        setActivacionPendiente(respaldo.pendiente)
       } else {
         // Sin respaldo valido se queda bloqueada, que es el lado seguro.
         setActivacionDesdeRespaldo(false)
-        setActivacionPendiente(false)
       }
     } finally {
       setIsCheckingActivacion(false)
@@ -853,76 +813,6 @@ const VistaCobrador = () => {
     if (!hayConexion) return
     void refreshActivacionHoy()
   }, [hayConexion, refreshActivacionHoy])
-
-  /*
-   * Cuando la cola termina de sincronizar hay que volver a preguntar: la
-   * activacion encolada puede haber subido justo despues de la ultima
-   * consulta, y sin este refresco el aviso «pendiente de confirmar» y el
-   * estado «desde respaldo» se quedarian pegados hasta recargar la vista.
-   */
-  useEffect(() => {
-    const alSincronizar = () => void refreshActivacionHoy()
-    window.addEventListener('offline-sync-finished', alSincronizar)
-    return () => window.removeEventListener('offline-sync-finished', alSincronizar)
-  }, [refreshActivacionHoy])
-
-  /**
-   * Activar la jornada del día, con o sin señal.
-   *
-   * Con señal el servidor confirma y se guarda como confirmada. Sin señal,
-   * `activarHoy` encola la operación y devuelve el valor optimista —sin
-   * `activacionId`, que es la marca del servidor—: se guarda como pendiente,
-   * la ruta queda operable en el aparato y los pagos que se encolen después
-   * se validan al sincronizar (la cola es FIFO, así que la activación sube
-   * primero). Si la activación falla al sincronizar, los pagos caen al
-   * pipeline de conflictos en vez de perderse.
-   */
-  const handleActivarJornada = useCallback(async () => {
-    const rutaId = rutaActual?.id
-    if (!rutaId || activandoJornada) return
-
-    setActivandoJornada(true)
-    try {
-      const resp = await routesApi.activarHoy(rutaId)
-      const operable = Boolean(resp?.operableHoy ?? resp?.activadaHoy)
-      const confirmado = typeof resp?.activacionId === 'string' && resp.activacionId.length > 0
-
-      setRutaActivadaHoy(operable)
-      setActivacionDesdeRespaldo(false)
-      setActivacionPendiente(!confirmado)
-
-      if (confirmado) {
-        guardarActivacionConfirmada({
-          usuarioId: usuarioIdActivacion,
-          rutaId,
-          claveDia: hoyBogotaKey,
-          activada: Boolean(resp?.activadaHoy),
-          operable,
-        })
-      } else {
-        guardarActivacionPendiente({
-          usuarioId: usuarioIdActivacion,
-          rutaId,
-          claveDia: hoyBogotaKey,
-        })
-      }
-    } catch (error) {
-      setModalAlerta({
-        titulo: 'Activar jornada',
-        mensaje:
-          'No se pudo activar la jornada. Revisa la conexión e intenta de nuevo.',
-        tipo: 'error',
-      })
-      logger.error('Error activando la jornada', error)
-    } finally {
-      setActivandoJornada(false)
-    }
-  }, [
-    rutaActual?.id,
-    activandoJornada,
-    usuarioIdActivacion,
-    hoyBogotaKey,
-  ])
 
   const esDiaNoLaboral = esDomingoBogota()
   const rutaOperable = rutaActivadaHoy && !rutaCompletada && !esDiaNoLaboral
@@ -3195,19 +3085,6 @@ const VistaCobrador = () => {
                   Mis clientes
                 </BotonVistaRuta>
 
-                {!rutaActivadaHoy && !isCheckingActivacion && !esDiaNoLaboral && (
-                  <button
-                    type="button"
-                    aria-label="Activar jornada de hoy"
-                    onClick={handleActivarJornada}
-                    disabled={activandoJornada}
-                    className="px-4 min-h-[44px] sm:min-h-0 sm:py-2 border rounded-xl flex items-center gap-2 font-bold shadow-sm transition-colors bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700 disabled:opacity-60"
-                  >
-                    <Play className="h-4 w-4" />
-                    <span>{activandoJornada ? 'Activando...' : 'Activar jornada'}</span>
-                  </button>
-                )}
-
                 <button
                   type="button"
                   aria-label={etiquetaBotonCompletarJornada({
@@ -3236,14 +3113,6 @@ const VistaCobrador = () => {
                   </span>
                 </button>
               </div>
-
-              {activacionPendiente && (
-                <div className="flex items-center gap-2 px-4 py-2.5 mb-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-700">
-                  <WifiOff className="h-3.5 w-3.5" />
-                  Jornada activada en este equipo sin señal: se confirmará con la oficina al
-                  sincronizar. Los cobros quedan en cola hasta entonces.
-                </div>
-              )}
 
               {!showHistory && !showMisClientes && (
                 <div className="mt-4 pt-4 border-t border-slate-200">

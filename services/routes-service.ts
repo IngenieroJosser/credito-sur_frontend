@@ -250,8 +250,6 @@ export const routesService = {
           operableHoy?: boolean
           diaNoLaboral?: boolean
           message?: string
-          /** Solo viene del servidor; su ausencia delata la respuesta optimista encolada. */
-          activacionId?: string | null
         }>('POST', `/routes/${id}/activar-hoy`, undefined, { cacheTTL: 0 }),
       {
         type: 'ruta_activar_hoy',
@@ -259,9 +257,7 @@ export const routesService = {
         method: 'POST',
         description: `Activar ruta hoy ${id}`,
       },
-      // La respuesta optimista NO trae `activacionId`: es la marca que usa el
-      // llamador para distinguir "el servidor lo confirmó" de "quedó encolado".
-      { rutaId: id, activadaHoy: true, operableHoy: true, activacionId: null },
+      { rutaId: id, activadaHoy: true, operableHoy: true },
     )
   },
 
