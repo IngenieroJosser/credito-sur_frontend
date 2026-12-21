@@ -391,29 +391,30 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const sinInicialEnReconstruccion = articuloHistorico && reconstruirPlan && nuevaInicial === 0
   const corrigeImportes = articuloHistorico && !bloqueado && !sinInicialEnReconstruccion &&
     Boolean(cambios.precioPactado !== undefined || nuevaInicial !== undefined || abonosCambiados)
-  // Reconstrucción del plan histórico: reemplazo total de las cuotas por el
-  // plan recién calculado. Admite número de cuotas, frecuencia, primer
-  // vencimiento, plazo y retirar la cuota inicial a 0 en artículos.
+  // Reconstrucción del plan: reemplazo total de las cuotas por el plan recién
+  // calculado. Disponible para créditos históricos o recientes cuando no hay
+  // pagos reales/prórrogas. Si además cambian importes de artículo histórico,
+  // la reconstrucción se ejecuta dentro del flujo `articulo`.
   const CLAVES_RECONSTRUCCION = new Set(['cantidadCuotas', 'frecuenciaPago', 'fechaPrimerCobro', 'plazoMeses'])
   const clavesParaReconstruir = Object.keys(cambios).filter(
     (k) => !(esArticulo && k === 'cuotaInicial' && nuevaInicial === 0),
   )
-  const cambiosReconstruibles = admin && !bloqueado && Boolean(credito?.cargaHistoricaEn) &&
-    !(articuloHistorico && Boolean(cambios.precioPactado !== undefined || abonosCambiados || (nuevaInicial !== undefined && nuevaInicial !== 0))) &&
-    clavesParaReconstruir.every((k) => CLAVES_RECONSTRUCCION.has(k))
+  const { precioPactado: _precioCambio, productoId: _articuloCambio, ...calendarioArticulo } = cambiosCalendario
+  const cambiosReconstruibles = admin && !bloqueado &&
+    (corrigeImportes
+      ? Object.keys(calendarioArticulo).every((k) => CLAVES_RECONSTRUCCION.has(k))
+      : clavesParaReconstruir.every((k) => CLAVES_RECONSTRUCCION.has(k)))
   const reconstruirForzado = cambiosReconstruibles && reconstruirPlan
   const cambiaCalendario = Object.keys(cambiosCalendario).length > 0 || corrigeImportes ||
     (admin && nuevaInicial !== undefined) || reconstruirForzado
   const puedeEditarNotas = admin || !bloqueo
   const cambiaNotas = Boolean(puedeEditarNotas && borrador && original && borrador.notas !== original.notas)
-  // Corrección exclusivamente de calendario: solo aplica a créditos de
-  // carga histórica cuando el único cambio es de fechas/frecuencia. El
-  // backend la ejecuta por un camino propio que conserva todas las cuotas
-  // protegidas (abonos históricos, pagos reales, prórrogas).
+  // Corrección exclusivamente de calendario cuando el único cambio es de
+  // fechas/frecuencia. El backend la ejecuta conservando cuotas protegidas.
   const CLAVES_SOLO_CALENDARIO = new Set(['fechaInicio', 'fechaPrimerCobro', 'frecuenciaPago'])
   const cambiosNoCalendario = Object.keys(cambios).some((k) => !CLAVES_SOLO_CALENDARIO.has(k)) ||
     corrigeImportes
-  const regenerarForzado = admin && Boolean(credito?.cargaHistoricaEn) && regenerarCalendario &&
+  const regenerarForzado = admin && !bloqueado && regenerarCalendario &&
     !cambiosNoCalendario && !reconstruirForzado
   const hayCambios = cambiaCalendario || regenerarForzado || nuevaInicial !== undefined || cambiaNotas
   const validarCondiciones = Boolean(borrador && cambiaCalendario)
@@ -428,7 +429,6 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const plazoValido = !validarCondiciones || (Number.isFinite(plazo) && plazo >= 1 &&
     (esArticulo ? Number.isSafeInteger(plazo) : /^\d+([,.]\d{1,2})?$/.test(borrador?.plazo ?? '')))
   const tasaValida = !validarCondiciones || esArticulo || (Boolean(borrador?.tasa) && Number.isFinite(Number(borrador?.tasa)))
-  const { precioPactado: _precioCambio, productoId: _articuloCambio, ...calendarioArticulo } = cambiosCalendario
   const faltaImporte = (corrigeImportes && (!borrador?.abonos || !borrador.inicial || !borrador.precio)) ||
     (editaPrecio && admin && (!borrador?.precio || !borrador.inicial))
   const fechaVacia = Object.entries(cambiosCalendario).some(([k, valor]) => k.startsWith('fecha') && !valor)
@@ -437,7 +437,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   ].some(i => !pesosEditables.test(i)))
   const errorParametros = !capitalValido || !cuotasValidas || !plazoValido || !tasaValida || faltaImporte || fechaVacia || importeInvalido
   const notasEditadas = cambiaNotas && borrador ? { notas: borrador.notas } : {}
-  const soloCalendario = admin && Boolean(credito?.cargaHistoricaEn) && cambiaCalendario && !reconstruirForzado &&
+  const soloCalendario = admin && !bloqueado && cambiaCalendario && !reconstruirForzado &&
     !corrigeImportes &&
     Object.keys(cambios).length > 0 && Object.keys(cambios).every((k) => CLAVES_SOLO_CALENDARIO.has(k))
   let peticion: Peticion | null = null
@@ -1017,7 +1017,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           importeInvalido && 'Los importes se ingresan en pesos enteros no negativos.',
                         ].filter(Boolean).join(' ')}
                       </p>}
-                      {admin && !bloqueado && Boolean(credito?.cargaHistoricaEn) && (
+                      {admin && !bloqueado && (
                         <label htmlFor={`${titulo}-regenerar`} className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm',
                           regenerarForzado ? 'border-sky-300 bg-sky-50 text-sky-950' : 'border-slate-200 bg-white text-slate-700',
                           cambiosNoCalendario && 'opacity-60')}>
@@ -1036,7 +1036,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           </span>
                         </label>
                       )}
-                      {admin && !bloqueado && Boolean(credito?.cargaHistoricaEn) && (
+                      {admin && !bloqueado && (
                         <label htmlFor={`${titulo}-reconstruir`} className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm',
                           reconstruirForzado ? 'border-violet-300 bg-violet-50 text-violet-950' : 'border-slate-200 bg-white text-slate-700',
                           !cambiosReconstruibles && 'opacity-60')}>
