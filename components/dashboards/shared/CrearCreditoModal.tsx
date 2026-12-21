@@ -849,12 +849,16 @@ export default function CrearCreditoModal({
                           setEsContado(Boolean(defaultVentaContado || lockVentaContado))
                         }}
                         etiqueta="Artículo"
-                        placeholder="Escribe para buscar el artículo…"
+                        placeholder="Buscar por nombre o SKU…"
                         className="bg-slate-50"
                         opciones={articulos.map((articulo) => ({
                           value: articulo.id,
                           label: articulo.nombre,
-                          detalle: [articulo.categoria, articulo.descripcion]
+                          detalle: [
+                            articulo.codigo ? `SKU: ${articulo.codigo}` : undefined,
+                            articulo.categoria,
+                            articulo.descripcion,
+                          ]
                             .filter(Boolean)
                             .join(' · '),
                         }))}

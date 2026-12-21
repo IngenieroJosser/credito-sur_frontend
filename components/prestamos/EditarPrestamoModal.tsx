@@ -900,7 +900,13 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             opciones={articulos.map((articulo) => ({
                               value: articulo.id,
                               label: articulo.nombre,
-                              detalle: `stock ${articulo.stock} · ${articulo.categoria}`,
+                              detalle: [
+                                articulo.codigo ? `SKU: ${articulo.codigo}` : undefined,
+                                `stock ${articulo.stock}`,
+                                articulo.categoria,
+                              ]
+                                .filter(Boolean)
+                                .join(' · '),
                             }))}
                             value={borrador.articulo}
                             disabled={articulos.length === 0 || guardando}
