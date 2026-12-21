@@ -30,6 +30,8 @@ export interface PrecioProductoApi {
  */
 interface ArticuloDeApi {
   id?: string
+  codigo?: string | null
+  sku?: string | null
   nombre?: string | null
   name?: string | null
   descripcion?: string | null
@@ -57,6 +59,7 @@ export interface OpcionCuotas {
 
 export interface Articulo {
   id: string
+  codigo?: string
   nombre: string
   descripcion: string
   costo?: number
@@ -123,6 +126,7 @@ class ArticulosService {
 
         return {
           id: String(item.id),
+          codigo: item.codigo || item.sku || undefined,
           // El `|| ''` lo pidio el tipo: las dos formas del nombre son opcionales y
           // `Articulo.nombre` es obligatorio. Con `any`, un articulo sin nombre pasaba
           // como `undefined` y la pantalla lo pintaba vacio.
@@ -176,6 +180,7 @@ class ArticulosService {
 
       return {
         id: String(item.id),
+        codigo: item.codigo || item.sku || undefined,
         nombre: item.name || item.nombre || '',
         descripcion: item.description || item.descripcion || '',
         costo: Number(item.costo || 0),

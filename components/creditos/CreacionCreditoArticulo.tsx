@@ -185,7 +185,7 @@ export default function CreacionCreditoArticulo({
 
   const productosFiltrados = useMemo(() => {
     const filtrados = listaArticulos.filter(p => {
-      const matchNombre = coincideConBusqueda([p.nombre, p.categoria], busquedaProducto);
+      const matchNombre = coincideConBusqueda([p.nombre, p.codigo, p.categoria], busquedaProducto);
       const matchCategoria = filtroCategoria === 'TODAS' || p.categoria === filtroCategoria;
       return matchNombre && matchCategoria;
     });
@@ -644,7 +644,7 @@ export default function CreacionCreditoArticulo({
                           <Search className="icon w-4 h-4" />
                           <input
                             type="text"
-                            placeholder="Buscar artículos..."
+                            placeholder="Buscar artículos por nombre, categoría o SKU..."
                             value={busquedaProducto}
                             onChange={(e) => setBusquedaProducto(e.target.value)}
                             className="buscador-3d-input"
@@ -694,6 +694,9 @@ export default function CreacionCreditoArticulo({
                               <span className="text-[10px] font-bold px-2 py-1 bg-slate-100 rounded-full text-slate-500">{prod.categoria}</span>
                             </div>
                             <h4 className="font-bold text-slate-900 mb-1">{prod.nombre}</h4>
+                            {prod.codigo && (
+                              <p className="text-[11px] font-mono text-slate-400 mb-1">SKU: {prod.codigo}</p>
+                            )}
                             <p className="text-slate-500 text-xs mb-3">Precio Contado: {formatCurrency(prod.precioBase)}</p>
                             <button 
                               onClick={() => handleAgregarArticulo(prod)}
