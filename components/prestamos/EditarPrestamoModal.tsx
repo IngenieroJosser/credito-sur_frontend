@@ -388,15 +388,19 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   // `abonos` viene pre-llenado con el pool registrado: solo cuenta como
   // cambio cuando el usuario lo movió, no por estar escrito.
   const abonosCambiados = Boolean(borrador && original && borrador.abonos !== original.abonos)
-  const corrigeImportes = articuloHistorico && !bloqueado &&
+  const sinInicialEnReconstruccion = articuloHistorico && reconstruirPlan && nuevaInicial === 0
+  const corrigeImportes = articuloHistorico && !bloqueado && !sinInicialEnReconstruccion &&
     Boolean(cambios.precioPactado !== undefined || nuevaInicial !== undefined || abonosCambiados)
   // Reconstrucción del plan histórico: reemplazo total de las cuotas por el
-  // plan recién calculado. Solo admite número de cuotas, frecuencia y
-  // primer vencimiento — el dinero del crédito no se toca.
+  // plan recién calculado. Admite número de cuotas, frecuencia, primer
+  // vencimiento, plazo y retirar la cuota inicial a 0 en artículos.
   const CLAVES_RECONSTRUCCION = new Set(['cantidadCuotas', 'frecuenciaPago', 'fechaPrimerCobro', 'plazoMeses'])
+  const clavesParaReconstruir = Object.keys(cambios).filter(
+    (k) => !(esArticulo && k === 'cuotaInicial' && nuevaInicial === 0),
+  )
   const cambiosReconstruibles = admin && !bloqueado && Boolean(credito?.cargaHistoricaEn) &&
-    !corrigeImportes &&
-    Object.keys(cambios).every((k) => CLAVES_RECONSTRUCCION.has(k))
+    !(articuloHistorico && Boolean(cambios.precioPactado !== undefined || abonosCambiados || (nuevaInicial !== undefined && nuevaInicial !== 0))) &&
+    clavesParaReconstruir.every((k) => CLAVES_RECONSTRUCCION.has(k))
   const reconstruirForzado = cambiosReconstruibles && reconstruirPlan
   const cambiaCalendario = Object.keys(cambiosCalendario).length > 0 || corrigeImportes ||
     (admin && nuevaInicial !== undefined) || reconstruirForzado
@@ -451,6 +455,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
         ...(cambios.plazoMeses !== undefined ? { plazoMeses: cambios.plazoMeses } : {}),
         ...(cambios.frecuenciaPago !== undefined ? { frecuenciaPago: cambios.frecuenciaPago } : {}),
         ...(cambios.fechaPrimerCobro !== undefined ? { fechaPrimerCobro: cambios.fechaPrimerCobro } : {}),
+        ...(esArticulo && nuevaInicial === 0 ? { cuotaInicial: 0 } : {}),
         ...notasEditadas,
         reconstruirPlan: true,
       } }
