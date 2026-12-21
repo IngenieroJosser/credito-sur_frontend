@@ -4,6 +4,7 @@ import {
   riesgoClienteLabel,
 } from '@/lib/display-labels'
 import { formatFechaBogota } from '@/lib/format-date'
+import { usePermission } from '@/hooks/usePermission';
 
 import { mensajeDeError } from '@/lib/mensaje-de-error'
 import { coincideConBusqueda } from '@/lib/busqueda-por-palabras';
@@ -48,6 +49,7 @@ interface FormularioPrestamo {
 
   // Campos adicionales de negocio (no necesariamente en Prestamo model directo, o calculados)
   cuotaInicial: number; // Puede ser un pago inicial
+  esCarteraPrevia: boolean;
   observaciones: string;
 }
 
@@ -252,6 +254,9 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
     }
   }, [busquedaCliente, clientesBase]);
 
+  const { rol } = usePermission();
+  const esAdmin = rol === 'ADMIN' || rol === 'SUPER_ADMINISTRADOR';
+
   const [form, setForm] = useState<FormularioPrestamo>({
     clienteId: initialClienteId || '',
     montoTotal: 0,
@@ -264,8 +269,12 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
     fechaInicio: formatFechaBogota(new Date(), undefined, 'en-CA'),
     tasaInteresMora: 2.0,
     cuotaInicial: 0,
+    esCarteraPrevia: false,
     observaciones: ''
   });
+
+  const hoyBogota = formatFechaBogota(new Date(), undefined, 'en-CA');
+  const esFechaAnteriorHoy = Boolean(form.fechaInicio) && form.fechaInicio < hoyBogota;
 
   // Efecto para sugerir cantidad de cuotas según plazo y frecuencia
   // Declarados aquí y no más abajo: el efecto de sugerencia de cuotas usa
@@ -360,6 +369,9 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
         fechaInicio: form.fechaInicio,
         creadoPorId: creadorId,
         cuotaInicial: form.cuotaInicial,
+        ...(esAdmin && esFechaAnteriorHoy && form.esCarteraPrevia
+          ? { esCarteraPrevia: true }
+          : {}),
         notas: form.observaciones,
         tipoAmortizacion: form.tipoInteres
       };
@@ -801,6 +813,27 @@ const CreacionPrestamoElegante = ({ initialClienteId, isModal }: { initialClient
                           name="fechaInicio"
                           className="w-full px-4 py-2.5 rounded-xl border-slate-200 bg-white font-medium text-slate-900 focus:ring-2 focus:ring-slate-900/10"
                         />
+                        {esAdmin && esFechaAnteriorHoy && (
+                          <label className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={form.esCarteraPrevia}
+                              onChange={(e) =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  esCarteraPrevia: e.target.checked,
+                                }))
+                              }
+                              className="mt-0.5 rounded border-amber-400 text-amber-700 focus:ring-amber-500"
+                            />
+                            <span>
+                              <span className="font-bold block">
+                                Crédito anterior al sistema (cartera previa)
+                              </span>
+                              No descuenta caja ni inventario actual y no se suma como colocación de hoy.
+                            </span>
+                          </label>
+                        )}
                       </div>
                     </div>
                   </div>

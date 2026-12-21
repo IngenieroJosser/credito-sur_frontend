@@ -126,6 +126,7 @@ export interface CrearPrestamoDto {
   fechaPrimerCobro?: string
   creadoPorId: string
   cuotaInicial?: number
+  esCarteraPrevia?: boolean
   notas?: string
   garantia?: string
   /**
