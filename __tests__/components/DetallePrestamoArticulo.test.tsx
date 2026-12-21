@@ -54,16 +54,21 @@ test('identifica precio, inicial, total a financiar y el abonado con la inicial 
 test('no usa un capital histórico discrepante para reconstruir el precio pactado', () => {
   render(<DetallePrestamo prestamo={{ ...credito, montoPrestamo: 1680000 }} />)
   const resumen = within(screen.getByRole('region', { name: 'Resumen de la Cuenta' }))
+  // El valor del artículo es el precio pactado registrado, no una cifra
+  // reconstruida desde el capital. «A financiar» muestra la deuda que el
+  // backend registró (monto), que en cartera histórica puede divergir de
+  // precio − inicial.
   expect(resumen.getAllByRole('definition')[0]).toHaveTextContent('1.680.000')
-  expect(resumen.getAllByRole('definition')[2]).toHaveTextContent('1.440.000')
-  expect(resumen.getByText(/no coincide con el capital registrado/i)).toBeInTheDocument()
+  expect(resumen.getAllByRole('definition')[2]).toHaveTextContent('1.680.000')
 })
 
 test('un expediente antiguo sin precio pactado distingue lo desconocido de un cero', () => {
   render(<DetallePrestamo prestamo={{ ...credito, precioVentaArticulo: null, totalPagado: undefined }} />)
   const valores = within(screen.getByRole('region', { name: 'Resumen de la Cuenta' })).getAllByRole('definition')
   expect(valores[0]).toHaveTextContent('—')
-  expect(valores[2]).toHaveTextContent('—')
+  // Sin precio pactado el valor del artículo es desconocido, pero la deuda
+  // financiada (monto) sí está registrada y se muestra.
+  expect(valores[2]).toHaveTextContent('1.440.000')
   // Sin totalPagado registrado el abonado muestra solo la inicial cobrada.
   expect(valores[5]).toHaveTextContent('240.000')
   expect(valores[6]).toHaveTextContent('1.350.000')

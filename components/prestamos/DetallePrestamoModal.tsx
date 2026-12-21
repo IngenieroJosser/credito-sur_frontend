@@ -214,6 +214,7 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
           interesCondonado: data.interesCondonado != null ? Number(data.interesCondonado) : 0,
           capitalPagado: data.capitalPagado != null ? Number(data.capitalPagado) : undefined,
           interesPagado: data.interesPagado != null ? Number(data.interesPagado) : undefined,
+          interesMoraPagado: data.interesMoraPagado != null ? Number(data.interesMoraPagado) : undefined,
           duracion: meses ? formatLoanTerm({
             plazoMeses: meses,
             cantidadCuotas: data.cantidadCuotas,
