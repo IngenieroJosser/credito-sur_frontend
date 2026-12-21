@@ -1722,6 +1722,8 @@ const VistaCobrador = () => {
 
             cliente: nombre,
 
+            clienteDni: c.dni || '',
+
             direccion: c.direccion || 'Sin dirección registrada',
 
             telefono: c.telefono || '',
@@ -1779,6 +1781,8 @@ const VistaCobrador = () => {
               id: c.id,
 
               cliente: nombre,
+
+              clienteDni: c.dni || '',
 
               direccion: c.direccion || 'Sin dirección registrada',
 
@@ -1883,7 +1887,7 @@ const VistaCobrador = () => {
 
     const buscadas = filtradas.filter(
       (v) =>
-        coincideConBusqueda([v.cliente, v.direccion], searchQuery),
+        coincideConBusqueda([v.cliente, v.clienteDni, v.direccion], searchQuery),
     )
 
     // BUG-12 FIX: en modo historial mostrar TODAS las visitas (incluyendo pagadas) para ver
@@ -3200,7 +3204,7 @@ const VistaCobrador = () => {
 
                     const filtradas = misCreditos.filter(
                       (v) =>
-                        coincideConBusqueda([v.cliente, v.direccion], searchQuery),
+                        coincideConBusqueda([v.cliente, v.clienteDni, v.direccion], searchQuery),
                     )
 
                     if (filtradas.length === 0) {

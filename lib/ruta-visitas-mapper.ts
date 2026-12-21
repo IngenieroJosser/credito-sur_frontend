@@ -48,6 +48,8 @@ export type EstadoVisita = 'pendiente' | 'en_mora' | 'pagado' | 'en_prorroga' | 
 export type VisitaRutaLite = {
   id: string
   cliente: string
+  /** Documento del cliente: permite buscar la visita por número de documento. */
+  clienteDni?: string
   direccion: string
   telefono: string
   horaSugerida: string
@@ -138,6 +140,7 @@ export type AsignacionDelMapeo = {
     id?: string
     nombres?: string | null
     apellidos?: string | null
+    dni?: string | null
     telefono?: string | null
     direccion?: string | null
     nivelRiesgo?: string | null
@@ -346,6 +349,7 @@ export const mapAsignacionesToVisitasLite = (params: {
       return [{
         id: prestamo?.id ? `${asig.id || `asig-${hoyKey}-${index}`}-${prestamo.id}` : (asig.id || `asig-${hoyKey}-${index}-${subIdx}`),
         cliente: `${cliente.nombres || ''} ${cliente.apellidos || ''}`.trim() || 'Cliente',
+        clienteDni: cliente.dni || '',
         direccion: cliente.direccion || 'Sin dirección registrada',
         telefono: cliente.telefono || '',
         horaSugerida: asig.horaSugerida || '08:00 AM',

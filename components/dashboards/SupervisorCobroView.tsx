@@ -43,7 +43,7 @@ import { resolveVisitaBaseRegularizacion } from '@/lib/rutas/resolve-visita-base
 import type { RutaHoyOperativaResult } from '@/lib/rutas/build-ruta-hoy-operativa'
 import { buildRutaHoyOperativa } from '@/lib/rutas/build-ruta-hoy-operativa'
 import { formatRoleLabel, estadoVisitaClasses, prioridadColor } from '@/lib/display-labels'
-import type { CuotaOperativa, VisitaParcial } from '@/lib/types/cobranza'
+import type { CuotaOperativa } from '@/lib/types/cobranza'
 
 import {
   DndContext,
@@ -247,6 +247,7 @@ const mapDailyVisitToVisitaRuta = (
   return {
     id: `${row?.asignacionId || 'daily'}-${prestamoObjetivo?.id || cliente?.id || idx}`,
     cliente: `${cliente?.nombres || ''} ${cliente?.apellidos || ''}`.trim() || 'Cliente',
+    clienteDni: cliente?.dni || '',
     direccion: cliente?.direccion || 'Sin dirección registrada',
     telefono: cliente?.telefono || '',
     horaSugerida: '08:00 AM',
@@ -1307,7 +1308,7 @@ const SupervisorCobroView = ({ rutaId }: { rutaId?: string }) => {
   const visitasCobrador = useMemo(() => {
 
     const searched = (visitasBase || []).filter(v =>
-      coincideConBusqueda([v.cliente, v.direccion], searchQuery)
+      coincideConBusqueda([v.cliente, v.clienteDni, v.direccion], searchQuery)
     )
 
 
@@ -2423,7 +2424,7 @@ Qué visitas se ven
 
 
                         const filtradas = misCreditos.filter((v) =>
-                          coincideConBusqueda([v.cliente, v.direccion], searchQuery)
+                          coincideConBusqueda([v.cliente, v.clienteDni, v.direccion], searchQuery)
                         )
 
 

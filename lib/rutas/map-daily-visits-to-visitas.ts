@@ -292,6 +292,7 @@ export const mapDailyVisitsResponseToVisitas = ({
     const visitaBase = {
       id: `${visita?.asignacionId || row?.asignacionId || 'daily'}-${p?.id || cuotaId || idx}`,
       cliente: nombreCliente || row?.nombreCliente || 'Cliente',
+      clienteDni: c?.dni || '',
       direccion: c?.direccion || visita?.direccion || 'Sin dirección registrada',
       telefono: c?.telefono || visita?.telefono || '',
       horaSugerida: '08:00 AM',

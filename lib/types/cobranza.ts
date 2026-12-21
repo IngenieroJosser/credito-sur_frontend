@@ -102,6 +102,8 @@ export interface CuotaOperativa {
 export interface VisitaRuta {
   id: string
   cliente: string
+  /** Documento del cliente: permite buscar la visita por número de documento. */
+  clienteDni?: string
   direccion: string
   telefono: string
   horaSugerida: string

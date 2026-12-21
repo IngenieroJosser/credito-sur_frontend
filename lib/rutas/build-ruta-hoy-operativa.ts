@@ -195,6 +195,7 @@ export async function buildRutaHoyOperativa({
       proximaCuota: cuotaObjetivo,
 
       cliente: clienteNombre,
+      clienteDni: clienteObj?.dni || '',
       direccion: o.direccion || clienteObj?.direccion || 'Sin dirección',
       telefono: o.telefono || clienteObj?.telefono || '',
 
