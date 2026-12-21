@@ -2891,7 +2891,13 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
         revisionCuota={revisionCuota}
         onVolverRevision={() => { setRevisionCuota(null); setAutorizoCuota(false) }}
         tratamientoExcedente={tratamientoExcedente}
-        onTratamientoExcedente={setTratamientoExcedente}
+        onTratamientoExcedente={(t) => {
+          setTratamientoExcedente(t)
+          setRevisionCuota(null)
+          setAutorizoCuota(false)
+          setRevisionLote(null)
+          setAutorizoLote(false)
+        }}
         autorizoCuota={autorizoCuota}
         onAutorizoCuota={setAutorizoCuota}
         esHistorica={Boolean(prestamo.cargaHistoricaEn)}
