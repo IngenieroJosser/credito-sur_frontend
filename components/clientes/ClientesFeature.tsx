@@ -891,7 +891,13 @@ export default function ClientesFeature({
   }, [filteredClientes, diasMoraByClientId, estadisticasBackend])
 
   const paginaLocal = !paginacionBackend || dataSource === 'offline'
-  const totalResultados = paginaLocal
+  /*
+   * `totalRegistros` es el recuento real del conjunto filtrado, no el de la
+   * página: con backend lo calcula el servidor (143 aunque la página traiga
+   * 8); sin señal es toda la copia local. La tabla solo tiene en memoria la
+   * página visible, así que el total puede ser mayor que `filteredClientes`.
+   */
+  const totalRegistros = paginaLocal
     ? filteredClientes.length
     : paginacionBackend.total
   const totalPages = paginaLocal
@@ -1045,6 +1051,17 @@ export default function ClientesFeature({
             <p className="text-3xl font-bold text-slate-900">{stats.altoRiesgo}</p>
           </div>
         </div>
+
+        {/*
+          Región viva del listado: anuncia el total real y la página. Con
+          backend el total del servidor puede superar lo que hay en memoria
+          —la tabla solo tiene la página visible—; la comparación lo dice.
+        */}
+        <span role="status" className="sr-only">
+          {totalRegistros > filteredClientes.length
+            ? `${totalRegistros} clientes en total, página ${currentPage} de ${totalPages}`
+            : `${totalRegistros} cliente${totalRegistros === 1 ? '' : 's'}`}
+        </span>
 
         {/*
           La colocacion la decide `BarraDeFiltros`, no esta pantalla.
@@ -1394,7 +1411,7 @@ export default function ClientesFeature({
               totalPaginas={totalPages}
               onCambiar={cambiarDePagina}
               cargando={cargando}
-              resumen={`Mostrando ${currentItems.length} de ${totalResultados} resultados`}
+              resumen={`Mostrando ${currentItems.length} de ${totalRegistros} resultados`}
               className="mt-0"
             />
           </div>
@@ -1576,7 +1593,7 @@ export default function ClientesFeature({
                 totalPaginas={totalPages}
                 onCambiar={cambiarDePagina}
                 cargando={cargando}
-                resumen={`Mostrando ${currentItems.length} de ${totalResultados} resultados`}
+                resumen={`Mostrando ${currentItems.length} de ${totalRegistros} resultados`}
                 className="mt-4"
               />
             </div>
