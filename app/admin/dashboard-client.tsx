@@ -60,7 +60,8 @@ interface DashboardData {
   topCollectors: Array<{
     name: string;
     collected: number;
-    efficiency: number;
+    /** `null` = sin meta en el periodo: no es un 0 % ni un 100 % inventado. */
+    efficiency: number | null;
     trend: 'up' | 'down';
   }>;
   periodoTablero?: TimeFilterPeriod;
@@ -335,16 +336,16 @@ export function DashboardClient({
                       <div className="min-w-0">
                         <div className="truncate text-sm font-semibold text-slate-800">{c.name}</div>
                         <div className="text-xs text-slate-500">
-                          Eficiencia {c.efficiency}%
+                          {c.efficiency === null ? 'Sin meta' : `Eficiencia ${c.efficiency}%`}
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="text-sm font-bold tabular-nums text-slate-900">{formatCurrency(c.collected)}</span>
-                        {c.trend === 'up' ? (
+                        {c.efficiency !== null && (c.trend === 'up' ? (
                           <TrendingUp className="h-4 w-4 text-emerald-600" aria-label="Al alza" />
                         ) : (
                           <TrendingDown className="h-4 w-4 text-rose-600" aria-label="A la baja" />
-                        )}
+                        ))}
                       </div>
                     </li>
                   ))}

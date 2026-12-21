@@ -78,7 +78,8 @@ interface FrontendDashboardData {
   topCollectors: Array<{
     name: string;
     collected: number;
-    efficiency: number;
+    /** `null` = sin meta en el periodo (no es 0 %). */
+    efficiency: number | null;
     trend: 'up' | 'down';
   }>;
   periodoTablero: TimeFilterPeriod;
