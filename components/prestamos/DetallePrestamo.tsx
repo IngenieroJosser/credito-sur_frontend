@@ -285,7 +285,12 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
   const capital = Number(cuota.montoCapital ?? 0);
   const interes = Number(cuota.montoInteres ?? 0);
   const mora = Number(cuota.montoInteresMora ?? 0);
-  const pagado = Number(cuota.montoPagado ?? 0);
+  // El abono que el cliente realmente dio incluye el excedente que la cuota
+  // ya reenvió (ajustes_cuota): montoPagado va topado a la obligación. Si el
+  // campo mostrara solo el topado, una cuota de abono 179 se vería como 170
+  // y "corregirla" a 179 parecía un abono nuevo.
+  const pagado = Number(cuota.montoPagado ?? 0) +
+    Math.max(0, Number(cuota.excedenteEnviado ?? 0));
   return {
     id: cuota.id as string, numero: cuota.numero,
     fecha: claveVenc, fechaOriginal: claveVenc,
