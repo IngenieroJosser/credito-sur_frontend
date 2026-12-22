@@ -248,12 +248,19 @@ function fechaMasTemprana(keys: string[]): string {
 }
 
 function datosCuota(cuota: CuotaUI) {
-  const abonoConocido = cuota?.montoPagado != null ? Number(cuota.montoPagado) : null;
+  const montoPagado = cuota?.montoPagado != null ? Number(cuota.montoPagado) : null;
+  // El abonado real que dio el cliente en esta cuota incluye el excedente que
+  // se envió a otras cuotas/saldo a favor. montoPagado queda topado a la
+  // obligación, por eso sin este ajuste una cuota sobrepagada se veía como
+  // "cuota exacta".
+  const excedenteEnviado = Number(cuota?.excedenteEnviado ?? 0);
+  const abonoConocido =
+    montoPagado != null ? montoPagado + Math.max(0, excedenteEnviado) : null;
   const montoCuota = Number(
     cuota?.monto ?? (Number(cuota?.montoCapital || 0) + Number(cuota?.montoInteres || 0)),
   );
   const esCuotaPagada = ['PAGADA', 'PAGADO'].includes(String(cuota?.estado || '').toUpperCase());
-  const pendienteCuota = pendienteDeCuota(abonoConocido, esCuotaPagada, montoCuota);
+  const pendienteCuota = pendienteDeCuota(montoPagado, esCuotaPagada, montoCuota);
   return { abonoConocido, montoCuota, pendienteCuota };
 }
 
@@ -669,7 +676,7 @@ function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, on
         )}
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-amber-700">
-        {abonoConocido != null ? formatCurrency(abonoConocido) : '—'}
+        {abonoConocido != null ? formatCurrency(abonoConocido) : formatCurrency(0)}
         <DesgloseAbonoCuota cuota={cuota} />
       </td>
       <td className="px-3 py-2 whitespace-nowrap text-xs font-bold text-slate-700">
