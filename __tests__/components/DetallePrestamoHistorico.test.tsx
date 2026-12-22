@@ -35,9 +35,10 @@ test('crédito histórico muestra cómo se repartió el abonado por cuota', () =
   expect(within(bloque as HTMLElement).getByText(/1\.587\.000/)).toBeInTheDocument()
   expect(within(bloque as HTMLElement).getByText(/7\/10 completas/)).toBeInTheDocument()
   expect(within(bloque as HTMLElement).getByText(/cuota #8 con/)).toBeInTheDocument()
-  // Una franja por cuota, con su tooltip de reparto.
+  // Una franja por cuota, con su detalle para lectores de pantalla.
   const barra = screen.getByRole('img', { name: /repartido en 10 cuotas/ })
-  expect(barra.querySelectorAll('[title^="Cuota #"]').length).toBe(10)
+  expect(barra.children).toHaveLength(10)
+  expect(within(barra as HTMLElement).getByText(/Cuota #8: \$ ?47\.000/)).toBeInTheDocument()
 })
 
 test('sin carga histórica no aparece la distribución del abonado', () => {
