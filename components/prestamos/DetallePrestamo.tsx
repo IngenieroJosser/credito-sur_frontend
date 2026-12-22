@@ -679,8 +679,10 @@ function DistribucionAbonoHistorico({ cuotas }: Readonly<{ cuotas: CuotaUI[] }>)
               key={c.numero}
               className="relative h-full min-w-[2px] bg-white"
               style={{ flexGrow: Math.max(monto, 1), flexBasis: 0 }}
-              title={`Cuota #${c.numero}: ${formatCurrency(pagado)} abonados de ${formatCurrency(monto)}`}
             >
+              <span className="sr-only">
+                Cuota #{c.numero}: {formatCurrency(pagado)} abonados de {formatCurrency(monto)}
+              </span>
               {pct > 0 && (
                 <div
                   className={cn(
