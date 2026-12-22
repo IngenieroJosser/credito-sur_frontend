@@ -100,6 +100,12 @@ export interface Cuota {
   registradoPorVisita?: string | null
   /** `GET /loans/:id/cuotas` lo incluye: DetallePago real detrás de la cuota. */
   _count?: { detallesPago: number }
+  /**
+   * `GET /loans/:id/cuotas` lo calcula: la cuota tiene DetallePago con
+   * Transacción de caja detrás. Los detalles de correcciones administrativas
+   * no la tienen y la fecha del abono sí se puede corregir aquí.
+   */
+  tienePagoReal?: boolean
   creadoEn: string
   actualizadoEn: string
 }

@@ -274,7 +274,10 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
             rutaVisita: c.rutaVisita ?? null,
             cobradorVisita: c.cobradorVisita ?? null,
             registradoPorVisita: c.registradoPorVisita ?? null,
-            tienePagoReal: (c._count?.detallesPago ?? 0) > 0,
+            // El flag del servidor distingue pago de caja de corrección
+            // administrativa; sin él (respaldo offline) se conserva la
+            // lectura conservadora por _count.
+            tienePagoReal: c.tienePagoReal ?? (c._count?.detallesPago ?? 0) > 0,
           })),
         });
       } catch (err) {
