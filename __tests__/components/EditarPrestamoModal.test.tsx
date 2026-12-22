@@ -99,7 +99,7 @@ it('no ofrece al coordinador la corrección administrativa de cartera', async ()
   expect(screen.queryByLabelText(/Abonos previos/, { selector: 'input' })).not.toBeInTheDocument()
 })
 
-it('conserva el primer cobro al simular solo la frecuencia histórica', async () => {
+it('recalcula las cuotas al cambiar la frecuencia de un crédito histórico', async () => {
   rol = 'ADMIN'
   obtener.mockResolvedValue({ ...credito, cargaHistoricaEn: '2026-08-10' })
   const simularPlan = jest.mocked(prestamosService.simularPlanAdministrativo)
@@ -108,7 +108,7 @@ it('conserva el primer cobro al simular solo la frecuencia histórica', async ()
   fireEvent.click(await screen.findByRole('combobox', { name: 'Frecuencia de pago' }))
   fireEvent.click(await screen.findByRole('option', { name: /Quincenal/i }))
   await waitFor(() => expect(simularPlan).toHaveBeenCalledWith(credito.id, expect.objectContaining({
-    fechaPrimerCobro: '2026-08-08', frecuenciaPago: 'QUINCENAL', soloCalendario: true,
+    cantidadCuotas: 3, frecuenciaPago: 'QUINCENAL', version: 4,
   })))
 })
 
@@ -216,11 +216,11 @@ it('deja escoger dos meses aunque ese sea el entero redondeado que ya estaba en 
   expect(plazo).toHaveValue('1,5')
 
   fireEvent.change(plazo, { target: { value: '2' } })
-  await waitFor(() => expect(simular).toHaveBeenCalledWith(credito.id, { plazoMeses: 2, version: 4 }))
+  await waitFor(() => expect(simular).toHaveBeenCalledWith(credito.id, { cantidadCuotas: 8, plazoMeses: 2, version: 4 }))
   const resumen = within(screen.getByRole('region', { name: 'Resumen financiero' }))
   expect(await resumen.findByText(/^\$\s*360\.000$/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
-  await waitFor(() => expect(guardar).toHaveBeenCalledWith(credito.id, { plazoMeses: 2, version: 4 }))
+  await waitFor(() => expect(guardar).toHaveBeenCalledWith(credito.id, { cantidadCuotas: 8, plazoMeses: 2, version: 4 }))
 })
 
 it('identifica un crédito de artículo y no ofrece condiciones de interés', async () => {
