@@ -48,10 +48,10 @@ test('«aplicar a las siguientes» expande el capital a todas las cuotas abierta
     target: { value: 'La tarjeta física muestra la cuota pareja' },
   })
 
-  // Cambiar el capital de la cuota 1 y marcar la expansión.
-  const capital = screen.getByLabelText(/Capital de la obligación/i)
+  // Cambiar la obligación de la cuota 1 y marcar la expansión.
+  const capital = screen.getByLabelText(/Obligación de la cuota/i)
   fireEvent.change(capital, { target: { value: '200.000' } })
-  fireEvent.click(screen.getByRole('checkbox', { name: /Aplicar este capital también/i }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /Aplicar esta obligación también/i }))
 
   // Guardar → simulación → confirmar.
   fireEvent.click(screen.getByRole('button', { name: 'Guardar corrección' }))
@@ -68,4 +68,43 @@ test('«aplicar a las siguientes» expande el capital a todas las cuotas abierta
   await waitFor(() => expect(confirmar).toHaveBeenCalled())
   const confirmadas = confirmar.mock.calls[0][1].correccionesCuotas!
   expect(confirmadas).toHaveLength(4)
+})
+
+// Caso Verónica: cuotas de capital $125.000 + interés $25.000 = obligación
+// $150.000. Escribir «150.000» debe dejar la obligación en 150 (capital
+// 125), no en 175; la expansión aplica la misma obligación a las siguientes.
+const creditoConInteres: PrestamoDetalle = {
+  ...credito,
+  id: 'credito-interes',
+  cuotas: [1, 2, 3].map((n) => ({
+    numero: n, id: `cuota-i${n}`, fecha: '2026-01-15',
+    monto: 150000, montoCapital: 125000, montoInteres: 25000, montoPagado: 0,
+    estado: 'PENDIENTE',
+  })),
+}
+
+test('la obligación editada es el total: el interés no la infla ni la expansión', async () => {
+  const simular = jest.mocked(prestamosService.simularPlanAdministrativo)
+  simular.mockResolvedValue({ huella: 'b'.repeat(64), correccionesCuotas: [] } as never)
+
+  render(<DetallePrestamo onCorregirCuota={jest.fn()} prestamo={creditoConInteres} />)
+
+  fireEvent.click(screen.getAllByRole('button', { name: /Corregir varias cuotas/i })[0])
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar la corrección 2' }))
+  fireEvent.change(screen.getByPlaceholderText(/la importación asumió abonos/i), {
+    target: { value: 'Ajuste de la obligación de las cuotas' },
+  })
+
+  // La cuota 1 ya viene con obligación 150.000: escribir otro valor (160.000)
+  // debe producir obligación 160 = capital 135 + interés 25, no 185.
+  const obligacion = screen.getByLabelText(/Obligación de la cuota/i)
+  fireEvent.change(obligacion, { target: { value: '160.000' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: /Aplicar esta obligación también/i }))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+  await waitFor(() => expect(simular).toHaveBeenCalled())
+
+  const enviadas = simular.mock.calls.at(-1)![1].correccionesCuotas!
+  expect(enviadas).toHaveLength(3)
+  expect(enviadas.every((c) => c.montoCapital === 135000 && c.montoInteres === 25000)).toBe(true)
 })
