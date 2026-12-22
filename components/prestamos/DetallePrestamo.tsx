@@ -202,8 +202,9 @@ interface EdicionCuota {
   fechaAbono: string; fechaAbonoOriginal: string; tieneAbono: boolean;
   tienePagoReal: boolean;
   motivo: string;
-  /** Borrador de la corrección de la obligación, en pesos con miles. */
-  valores: { capital: string; pagado: string };
+  /** Borrador de la corrección: la obligación total de la cuota (capital +
+   *  interés + mora) y el abonado en cartera histórica, en pesos con miles. */
+  valores: { obligacion: string; pagado: string };
   /** Lo registrado: para saber si el borrador cambió algo y qué enviar intacto. */
   registrado: { capital: number; interes: number; mora: number; pagado: number };
   /** Reparto de lo ya abonado (capital/interés/mora), si el backend lo trajo. */
@@ -291,7 +292,7 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
     fechaAbono: claveAbono, fechaAbonoOriginal: claveAbono,
     tieneAbono, tienePagoReal: Boolean(cuota.tienePagoReal), motivo: '',
     valores: {
-      capital: formatMilesCOP(capital), pagado: formatMilesCOP(pagado),
+      obligacion: formatMilesCOP(capital + interes + mora), pagado: formatMilesCOP(pagado),
     },
     registrado: { capital, interes, mora, pagado },
     desglose: (Number(cuota.capitalPagado ?? 0) + Number(cuota.interesPagado ?? 0) +
@@ -311,9 +312,9 @@ const pesosEditablesCuota = /^[\d.]*$/
 interface FilaCorreccionLote {
   clave: string;
   edicion: EdicionCuota;
-  /** «Aplicar este capital a las cuotas siguientes»: expande la corrección
-   *  a todas las cuotas no pagadas posteriores a la de esta fila. */
-  capitalSiguientes?: boolean;
+  /** «Aplicar esta obligación a las cuotas siguientes»: expande la
+   *  corrección a todas las cuotas no pagadas posteriores a la de esta fila. */
+  obligacionSiguientes?: boolean;
 }
 
 /** Fila sin cuota elegida todavía: el selector la completa. */
@@ -323,18 +324,20 @@ function edicionCuotaVacia(): EdicionCuota {
     fecha: '', fechaOriginal: '',
     fechaAbono: '', fechaAbonoOriginal: '', tieneAbono: false, tienePagoReal: false,
     motivo: '',
-    valores: { capital: '', pagado: '' },
+    valores: { obligacion: '', pagado: '' },
     registrado: { capital: 0, interes: 0, mora: 0, pagado: 0 },
   };
 }
 
 /**
- * Interpreta el borrador de la corrección por cuota: aquí solo se edita el
- * CAPITAL (y el abonado en cartera histórica). El interés pactado viaja
- * intacto y la mora se omite para que el backend conserve el cargo
- * registrado — corregir esos componentes es cosa de «Editar crédito», no
- * de esta ventana rápida. Si el nuevo capital queda por debajo de lo
- * abonado, la diferencia la trata el flujo de excedente de la simulación.
+ * Interpreta el borrador de la corrección por cuota: se edita la OBLIGACIÓN
+ * total de la cuota — lo que el cliente debe pagar por ella — y el abonado
+ * en cartera histórica. El interés pactado y la mora registrados se conservan
+ * y el capital viaja como el resto (obligación − interés − mora), así el
+ * total nunca se mueve por el interés: escribir 150 deja la cuota en 150.
+ * Corregir esos componentes es cosa de «Editar crédito», no de esta ventana
+ * rápida. Si el nuevo capital queda por debajo de lo abonado, la diferencia
+ * la trata el flujo de excedente de la simulación.
  */
 /**
  * La fecha del abono se corrige cuando la cuota ya tiene abonado registrado
@@ -362,15 +365,17 @@ function correccionDeValores(
   editando: EdicionCuota,
   esHistorica: boolean,
 ): { valido: boolean; cambio: boolean; correccion: CorreccionCuotaObligacion | null } {
-  const { capital: tCapital, pagado: tPagado } = editando.valores;
+  const { obligacion: tObligacion, pagado: tPagado } = editando.valores;
   const editaAbono = permiteCorregirAbonado(editando, esHistorica);
-  const textos = editaAbono ? [tCapital, tPagado] : [tCapital]
-  const capital = parseCOPInputToNumber(tCapital)
+  const textos = editaAbono ? [tObligacion, tPagado] : [tObligacion]
+  const obligacion = parseCOPInputToNumber(tObligacion)
   const pagado = parseCOPInputToNumber(tPagado)
+  const capital = obligacion - editando.registrado.interes - editando.registrado.mora
   const valido = textos.every((v) => pesosEditablesCuota.test(v)) &&
-    [capital, pagado].every((n) => Number.isSafeInteger(n) && n >= 0) &&
-    capital + editando.registrado.interes + editando.registrado.mora > 0
-  const cambio = capital !== editando.registrado.capital ||
+    Number.isSafeInteger(obligacion) && obligacion > 0 &&
+    Number.isSafeInteger(pagado) && pagado >= 0 &&
+    Number.isSafeInteger(capital) && capital >= 0
+  const cambio = obligacion !== editando.registrado.capital + editando.registrado.interes + editando.registrado.mora ||
     (editaAbono && pagado !== editando.registrado.pagado)
   const correccion = cambio && valido ? {
     cuotaId: editando.id, montoCapital: capital, montoInteres: editando.registrado.interes,
@@ -620,100 +625,6 @@ function DesgloseAbonoCuota({ cuota, className }: Readonly<{ cuota: CuotaUI; cla
         </span>
       )}
     </span>
-  );
-}
-
-/*
- * Plan de un crédito histórico: las cuotas "pagadas" no tienen recibo y el
- * valor exacto de cada visita tampoco está guardado — solo el total abonado
- * y cómo quedó repartido por cuota. Esta barra muestra esa repartición de un
- * vistazo: cada franja es una cuota (ancho proporcional a su valor) y lo
- * relleno es lo abonado. Lo que un pago no usaba en su cuota ya quedó
- * distribuido a las siguientes cuando se cargó el histórico.
- */
-function DistribucionAbonoHistorico({ cuotas }: Readonly<{ cuotas: CuotaUI[] }>) {
-  const ordenadas = [...cuotas].sort((a, b) => a.numero - b.numero);
-  const totalAbonado = ordenadas.reduce(
-    (s, c) => s + Math.max(0, Number(c.montoPagado ?? 0)),
-    0,
-  );
-  if (totalAbonado <= 0 || ordenadas.length === 0) return null;
-
-  const totalPlan = ordenadas.reduce(
-    (s, c) => s + Math.max(0, Number(c.monto ?? 0)),
-    0,
-  );
-  const cubiertas = ordenadas.filter(
-    (c) =>
-      Number(c.monto ?? 0) > 0 &&
-      Number(c.montoPagado ?? 0) >= Number(c.monto ?? 0),
-  ).length;
-  const parcial = ordenadas.find(
-    (c) =>
-      Number(c.montoPagado ?? 0) > 0 &&
-      Number(c.montoPagado ?? 0) < Number(c.monto ?? 0),
-  );
-
-  return (
-    <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4">
-      <p className="text-sm font-bold text-sky-900">
-        Cómo se repartió el abonado
-      </p>
-      <p className="mt-0.5 text-xs text-sky-800">
-        Cada franja es una cuota del plan y lo relleno es lo ya abonado. Si un
-        pago superó el valor de su cuota, el excedente quedó en las
-        siguientes — no hay recibo de cada visita, solo el reparto final.
-      </p>
-      <div
-        className="mt-3 flex h-7 w-full overflow-hidden rounded-lg border border-sky-200"
-        role="img"
-        aria-label={`Abonado ${formatCurrency(totalAbonado)} de ${formatCurrency(totalPlan)} repartido en ${ordenadas.length} cuotas`}
-      >
-        {ordenadas.map((c) => {
-          const monto = Math.max(0, Number(c.monto ?? 0));
-          const pagado = Math.min(monto, Math.max(0, Number(c.montoPagado ?? 0)));
-          const pct = monto > 0 ? Math.min(100, (pagado / monto) * 100) : 0;
-          const completa = monto > 0 && pagado >= monto;
-          return (
-            <div
-              key={c.numero}
-              className="relative h-full min-w-[2px] bg-white"
-              style={{ flexGrow: Math.max(monto, 1), flexBasis: 0 }}
-            >
-              <span className="sr-only">
-                Cuota #{c.numero}: {formatCurrency(pagado)} abonados de {formatCurrency(monto)}
-              </span>
-              {pct > 0 && (
-                <div
-                  className={cn(
-                    'absolute inset-y-0 left-0',
-                    completa ? 'bg-emerald-500' : 'bg-amber-400',
-                  )}
-                  style={{ width: `${pct}%` }}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-sky-900">
-        <span>
-          Cuotas de izquierda a derecha, de la #1 a la #{ordenadas.length}
-        </span>
-        <span className="shrink-0">
-          {formatCurrency(totalAbonado)} abonados · {cubiertas}/
-          {ordenadas.length} completas
-          {parcial
-            ? ` · cuota #${parcial.numero} con ${formatCurrency(
-                Math.min(
-                  Number(parcial.monto ?? 0),
-                  Math.max(0, Number(parcial.montoPagado ?? 0)),
-                ),
-              )}`
-            : ''}
-        </span>
-      </div>
-    </div>
   );
 }
 
@@ -1477,15 +1388,17 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   // Cifras en vivo para que se vea la relación obligación ↔ abonado mientras
   // se corrige: el interés y la mora viajan intactos, así que el total y el
   // pendiente se recalculan solos con lo que haya en los campos.
-  const capitalBorrador = editandoCuota ? parseCOPInputToNumber(editandoCuota.valores.capital) : NaN;
+  const obligacionBorrador = editandoCuota ? parseCOPInputToNumber(editandoCuota.valores.obligacion) : NaN;
   const pagadoBorrador = editandoCuota ? parseCOPInputToNumber(editandoCuota.valores.pagado) : NaN;
-  const capitalVivo = editandoCuota && Number.isSafeInteger(capitalBorrador) && capitalBorrador >= 0
-    ? capitalBorrador : editandoCuota?.registrado.capital ?? 0;
+  const obligacionRegistrada = (editandoCuota?.registrado.capital ?? 0) +
+    (editandoCuota?.registrado.interes ?? 0) + (editandoCuota?.registrado.mora ?? 0);
+  const obligacionViva = editandoCuota && Number.isSafeInteger(obligacionBorrador) && obligacionBorrador >= 0
+    ? obligacionBorrador : obligacionRegistrada;
+  const capitalVivo = obligacionViva - (editandoCuota?.registrado.interes ?? 0) - (editandoCuota?.registrado.mora ?? 0);
   const pagadoVivo = editandoCuota && Number.isSafeInteger(pagadoBorrador) && pagadoBorrador >= 0
     ? pagadoBorrador : editandoCuota?.registrado.pagado ?? 0;
   const editaAbonoSimple = editandoCuota ? permiteCorregirAbonado(editandoCuota, esHistorica) : false;
   const abonadoVivo = editaAbonoSimple ? pagadoVivo : editandoCuota?.registrado.pagado ?? 0;
-  const obligacionViva = capitalVivo + (editandoCuota?.registrado.interes ?? 0) + (editandoCuota?.registrado.mora ?? 0);
   const pendienteVivo = Math.max(0, obligacionViva - abonadoVivo);
   const excedenteVivo = Math.max(0, abonadoVivo - obligacionViva);
   // El selector solo aparece cuando la corrección realmente genera excedente:
@@ -1538,13 +1451,14 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   // capital: si las cuotas siguientes tienen otro valor, marcarlas ya es
   // una corrección real aunque esta fila quede igual.
   const hayExpansionLote = filasLote.some((f) => {
-    if (!f.capitalSiguientes || !f.edicion.id) return false;
-    const capital = parseCOPInputToNumber(f.edicion.valores.capital);
-    if (!Number.isSafeInteger(capital) || capital < 0) return false;
-    return (lote?.planCompleto ?? []).some(
-      (c) => c.numero > f.edicion.numero && !esCuotaCerrada(c) &&
-        Number(c.montoCapital ?? c.monto ?? 0) !== capital,
-    );
+    if (!f.obligacionSiguientes || !f.edicion.id) return false;
+    const obligacion = parseCOPInputToNumber(f.edicion.valores.obligacion);
+    if (!Number.isSafeInteger(obligacion) || obligacion <= 0) return false;
+    return (lote?.planCompleto ?? []).some((c) => {
+      if (!(c.numero > f.edicion.numero) || esCuotaCerrada(c)) return false;
+      const capital = obligacion - Number(c.montoInteres ?? 0) - Number(c.montoInteresMora ?? 0);
+      return capital >= 0 && capital !== Number(c.montoCapital ?? 0);
+    });
   });
   const hayCambiosLote = hayExpansionLote || filasLote.some((f) => {
     const r = correccionDeValores(f.edicion, esHistorica);
@@ -1565,13 +1479,12 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
     if (!f.edicion.id) return false;
     const { cambio } = correccionDeValores(f.edicion, esHistorica);
     if (!cambio) return false;
-    const capital = parseCOPInputToNumber(f.edicion.valores.capital);
+    const obligacion = parseCOPInputToNumber(f.edicion.valores.obligacion);
     const pagado = parseCOPInputToNumber(f.edicion.valores.pagado);
-    if (!Number.isSafeInteger(capital) || capital < 0) return false;
+    if (!Number.isSafeInteger(obligacion) || obligacion <= 0) return false;
     const abonado = permiteCorregirAbonado(f.edicion, esHistorica)
       ? (Number.isSafeInteger(pagado) && pagado >= 0 ? pagado : f.edicion.registrado.pagado)
       : f.edicion.registrado.pagado;
-    const obligacion = capital + f.edicion.registrado.interes + f.edicion.registrado.mora;
     return abonado > obligacion;
   });
   const hayExcedenteLote = excedenteEstimadoLote || (excedenteLote?.total ?? 0) > 0;
@@ -1778,7 +1691,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
         <section aria-label="Valor de la cuota">
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-500">Valor de la cuota</h4>
           <p className="mt-1 text-[11px] font-medium text-slate-500">
-            Corrija el capital de la obligación y, en cartera importada, el abonado real.
+            Corrija la obligación total de la cuota y, en cartera importada, el abonado real.
             <AyudaContextual ayuda="correccionDeCuota" de="cómo corregir la cuota" tamano="pequeno" />
           </p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -1788,16 +1701,16 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
               </legend>
               <div className="space-y-2">
                 <div>
-                  <label htmlFor={`correccion-cuota-${editandoCuota.id}-capital`}
+                  <label htmlFor={`correccion-cuota-${editandoCuota.id}-obligacion`}
                     className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
-                    Capital
+                    Obligación total
                   </label>
-                  <input id={`correccion-cuota-${editandoCuota.id}-capital`}
+                  <input id={`correccion-cuota-${editandoCuota.id}-obligacion`}
                     className={cn('mt-0.5 min-h-11 w-full rounded-lg border px-3 py-2 text-sm tabular-nums',
                       cambio ? 'border-blue-400 bg-blue-50' : 'border-slate-300 bg-white')}
                     inputMode="numeric" disabled={guardando}
-                    value={editandoCuota.valores.capital}
-                    onChange={actualizarValores('capital')} />
+                    value={editandoCuota.valores.obligacion}
+                    onChange={actualizarValores('obligacion')} />
                 </div>
                 <dl className="space-y-1 text-xs">
                   <div className="flex items-baseline justify-between gap-2">
@@ -1814,10 +1727,16 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                       </dd>
                     </div>
                   )}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-500">Capital resultante</dt>
+                    <dd className="tabular-nums font-semibold text-slate-600">
+                      {formatCurrency(capitalVivo)}
+                    </dd>
+                  </div>
                   <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 pt-1.5">
                     <dt className="font-bold text-slate-700">Total obligación</dt>
                     <dd className={cn('tabular-nums font-black',
-                      obligacionViva !== editandoCuota.registrado.capital + editandoCuota.registrado.interes + editandoCuota.registrado.mora
+                      obligacionViva !== obligacionRegistrada
                         ? 'text-blue-700' : 'text-slate-800')}>
                       {formatCurrency(obligacionViva)}
                     </dd>
@@ -1897,7 +1816,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
           </div>
           {cambio && !valido && (
             <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
-              Los importes deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.
+              Los importes deben ser pesos enteros no negativos, la obligación debe ser mayor que cero y cubrir el interés y la mora registrados.
             </p>
           )}
           {cambio && valido && hayExcedente && (
@@ -2011,13 +1930,14 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
     label: `Cuota ${c.numero} · vence ${formatDate(c.fechaVencimientoProrroga || c.fecha)}`,
     disabled: idsOcupados.has(c.id as string) && c.id !== e.id,
   }));
-  const capitalBorrador = parseCOPInputToNumber(e.valores.capital);
+  const obligacionBorrador = parseCOPInputToNumber(e.valores.obligacion);
   const pagadoBorrador = parseCOPInputToNumber(e.valores.pagado);
-  const capitalVivo = Number.isSafeInteger(capitalBorrador) && capitalBorrador >= 0 ? capitalBorrador : e.registrado.capital;
+  const obligacionRegistrada = e.registrado.capital + e.registrado.interes + e.registrado.mora;
+  const obligacionViva = Number.isSafeInteger(obligacionBorrador) && obligacionBorrador >= 0
+    ? obligacionBorrador : obligacionRegistrada;
   const pagadoVivo = Number.isSafeInteger(pagadoBorrador) && pagadoBorrador >= 0 ? pagadoBorrador : e.registrado.pagado;
   const editaAbonoLote = permiteCorregirAbonado(e, esHistorica);
   const abonadoVivo = editaAbonoLote ? pagadoVivo : e.registrado.pagado;
-  const obligacionViva = capitalVivo + e.registrado.interes + e.registrado.mora;
   const pendienteVivo = Math.max(0, obligacionViva - abonadoVivo);
   const excedenteVivo = Math.max(0, abonadoVivo - obligacionViva);
   const hayCambio = cambio || tieneCambioFechasCuota(e, esHistorica);
@@ -2057,23 +1977,23 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
             onChange={(valor) => onActualizar(fila.clave, { ...e, fecha: valor })} />
         </label>
         <div>
-          <label htmlFor={`${fila.clave}-capital`} className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
-            Capital de la obligación
+          <label htmlFor={`${fila.clave}-obligacion`} className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
+            Obligación de la cuota
           </label>
-          <input id={`${fila.clave}-capital`} inputMode="numeric" disabled={guardando || !e.id}
+          <input id={`${fila.clave}-obligacion`} inputMode="numeric" disabled={guardando || !e.id}
             className={cn('mt-0.5 min-h-11 w-full rounded-lg border px-3 py-2 text-sm tabular-nums',
               cambio ? 'border-blue-400 bg-white' : 'border-slate-300 bg-white')}
-            value={e.valores.capital} onChange={cambiarValor('capital')} />
+            value={e.valores.obligacion} onChange={cambiarValor('obligacion')} />
           {e.id && cuotasSiguientes > 0 && (
             <label className="mt-1.5 flex cursor-pointer items-start gap-2 text-[11px] font-semibold leading-snug text-slate-600">
               <input type="checkbox" className="mt-0.5 h-3.5 w-3.5 accent-blue-600"
-                checked={Boolean(fila.capitalSiguientes)} disabled={guardando}
+                checked={Boolean(fila.obligacionSiguientes)} disabled={guardando}
                 onChange={(ev) => onAlternarSiguientes(ev.target.checked)} />
               <span>
-                Aplicar este capital también a las {cuotasSiguientes} cuotas
+                Aplicar esta obligación también a las {cuotasSiguientes} cuotas
                 siguientes
                 <span className="block font-medium text-slate-400">
-                  Conserva el interés y el abonado de cada cuota.
+                  Conserva el interés, la mora y el abonado de cada cuota.
                 </span>
               </span>
             </label>
@@ -2109,7 +2029,7 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
           <div>
             <dt className="text-slate-500">Total obligación</dt>
             <dd className={cn('tabular-nums font-black',
-              obligacionViva !== e.registrado.capital + e.registrado.interes + e.registrado.mora
+              obligacionViva !== obligacionRegistrada
                 ? 'text-blue-700' : 'text-slate-800')}>
               {formatCurrency(obligacionViva)}
             </dd>
@@ -2122,7 +2042,7 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
       )}
       {e.id && cambio && !valido && (
         <p role="alert" className="mt-2 text-[11px] font-medium text-rose-700">
-          Los importes deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.
+          Los importes deben ser pesos enteros no negativos, la obligación debe ser mayor que cero y cubrir el interés y la mora registrados.
         </p>
       )}
       {e.id && excedenteVivo > 0 && (
@@ -2308,7 +2228,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     const { valido, cambio, correccion } = correccionDeValores(editandoCuota, esHistorica);
     if (!valido) {
       showNotification('warning',
-        'Los valores corregidos deben ser pesos enteros no negativos y la cuota debe conservar una obligación mayor que cero.',
+        'Los valores corregidos deben ser pesos enteros no negativos, la obligación debe ser mayor que cero y cubrir el interés y la mora registrados.',
         'Corrección de cuota');
       return;
     }
@@ -2433,9 +2353,9 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     setAutorizoLote(false);
   };
 
-  const alternarCapitalSiguientesLote = (clave: string, activo: boolean) => {
+  const alternarObligacionSiguientesLote = (clave: string, activo: boolean) => {
     setEditandoLote((prev) =>
-      prev?.map((f) => (f.clave === clave ? { ...f, capitalSiguientes: activo } : f)) ?? null);
+      prev?.map((f) => (f.clave === clave ? { ...f, obligacionSiguientes: activo } : f)) ?? null);
     setRevisionLote(null);
     setAutorizoLote(false);
   };
@@ -2491,38 +2411,46 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     const invalida = evaluadas.find(({ valido, cambio }) => cambio && !valido);
     if (invalida) {
       showNotification('warning',
-        `La cuota ${invalida.fila.edicion.numero || ''} tiene valores que no son pesos enteros no negativos, o quedaría sin obligación.`,
+        `La cuota ${invalida.fila.edicion.numero || ''} tiene valores que no son pesos enteros no negativos, o la obligación no cubre el interés y la mora registrados.`,
         'Corrección de cuotas');
       return;
     }
     const correccionesPropias = evaluadas.map((e) => e.correccion).filter((c): c is CorreccionCuotaObligacion => c !== null);
 
     /*
-     * «Aplicar este capital a las cuotas siguientes»: cada fila marcada
+     * «Aplicar esta obligación a las cuotas siguientes»: cada fila marcada
      * agrega una corrección por cada cuota posterior del plan que siga
-     * abierta (ni pagada ni anulada), conservando su interés, su mora y su
-     * abonado — solo cambia el capital. Las cuotas ya tomadas por otra fila
-     * del lote ganan: la corrección explícita manda sobre la expandida, y
-     * dos expansiones que se solapen no duplican la cuota.
+     * abierta (ni pagada ni anulada). La obligación objetivo es la misma
+     * para todas; cada cuota conserva su interés, su mora y su abonado, así
+     * que el capital viaja como el resto (obligación − interés − mora de esa
+     * cuota). Las cuotas ya tomadas por otra fila del lote ganan: la
+     * corrección explícita manda sobre la expandida, y dos expansiones que
+     * se solapen no duplican la cuota.
      */
     const esCuotaCerradaPlan = (c: CuotaUI) =>
       ['PAGADA', 'PAGADO', 'ANULADA', 'ANULADO'].includes(String(c.estadoUI ?? c.estado ?? '').toUpperCase());
     const tomados = new Set(correccionesPropias.map((c) => c.cuotaId));
     const correccionesExpandidas: CorreccionCuotaObligacion[] = [];
     for (const { fila, valido } of evaluadas) {
-      if (!fila.capitalSiguientes || !fila.edicion.id || !valido) continue;
-      const capital = parseCOPInputToNumber(fila.edicion.valores.capital);
-      if (!Number.isSafeInteger(capital) || capital < 0) continue;
+      if (!fila.obligacionSiguientes || !fila.edicion.id || !valido) continue;
+      const obligacion = parseCOPInputToNumber(fila.edicion.valores.obligacion);
+      if (!Number.isSafeInteger(obligacion) || obligacion <= 0) continue;
       for (const c of cuotasConSaldoUI) {
         if (!c.id || c.numero <= fila.edicion.numero) continue;
         if (tomados.has(c.id) || esCuotaCerradaPlan(c)) continue;
-        const capitalActual = Number(c.montoCapital ?? c.monto ?? 0);
+        const interes = Number(c.montoInteres ?? 0);
+        const mora = Number(c.montoInteresMora ?? 0);
+        const capital = obligacion - interes - mora;
+        // Si la obligación no alcanza a cubrir el interés y la mora de esa
+        // cuota no hay capital positivo que escribir: se omite.
+        if (capital < 0) continue;
+        const capitalActual = Number(c.montoCapital ?? 0);
         if (capital === capitalActual) continue;
         tomados.add(c.id);
         correccionesExpandidas.push({
           cuotaId: c.id,
           montoCapital: capital,
-          montoInteres: Number(c.montoInteres ?? 0),
+          montoInteres: interes,
         });
       }
     }
@@ -3019,10 +2947,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
               </div>
             ) : null}
 
-            {prestamo.cargaHistoricaEn ? (
-              <DistribucionAbonoHistorico cuotas={cuotasConSaldoUI} />
-            ) : null}
-
             {esAdminCuotas && (
               <div className="flex justify-end">
                 <button type="button" onClick={abrirLoteCuotas}
@@ -3169,7 +3093,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
           onAutorizo: setAutorizoLote,
           onElegirCuota: elegirCuotaLote,
           onActualizarFila: actualizarFilaLote,
-          onAlternarSiguientes: alternarCapitalSiguientesLote,
+          onAlternarSiguientes: alternarObligacionSiguientesLote,
           onQuitarFila: quitarFilaLote,
           onAgregarFila: agregarFilaLote,
           onGuardar: () => void guardarCorreccionLote(),

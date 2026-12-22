@@ -112,11 +112,9 @@ export const CUOTAS_POR_MES: Record<string, number> = {
 /**
  * Plazo en meses derivado del número de cuotas y la frecuencia.
  *
- * Puede quedar fraccionario a propósito (45 cuotas diarias = 1,5 meses): ese es
- * el valor que entra al cálculo de interés simple, aunque la columna
- * `plazoMeses` de la base sea entera. Usar el entero redondeado en su lugar
- * infla el interés: para 45 cuotas diarias serían 2 meses en vez de 1,5, un 33%
- * más.
+ * Puede quedar fraccionario (45 cuotas diarias = 1,5 meses): el interés simple
+ * se calcula sobre los MESES COMPLETOS (piso), igual que el backend, y el
+ * valor se sigue devolviendo fraccionario para no perder el dato.
  */
 export function derivarPlazoMeses(cuotas: number, frecuenciaPago: string): number {
   const factor = CUOTAS_POR_MES[String(frecuenciaPago || '').toUpperCase()]
