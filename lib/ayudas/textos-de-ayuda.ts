@@ -98,12 +98,9 @@ export const TEXTOS_DE_AYUDA = {
     'solo se rehace lo que la importación había supuesto.',
   correccionDeCuota:
     'Corrige la obligación total de la cuota — lo que el cliente debe pagar ' +
-    'por ella — y, solo en cartera importada, el abonado real que la ' +
-    'importación asumió. El interés pactado y la mora se conservan y el ' +
-    'capital se ajusta como el resto, así la obligación nunca se mueve por ' +
-    'el interés. En créditos del sistema cada pago tiene su registro y se ' +
-    'corrige desde el historial. Si el abonado supera la obligación, la ' +
-    'diferencia queda como excedente a favor del cliente.',
+    '— y, solo en cartera importada, el abonado real que la importación ' +
+    'asumió. El interés y la mora se conservan y el capital se ajusta como ' +
+    'el resto.',
   frecuenciaDePago:
     'Cada cuánto toca cobrar: diario, semanal, quincenal o mensual. De aquí ' +
     'salen las fechas del plan de pagos.',

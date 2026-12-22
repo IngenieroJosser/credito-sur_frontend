@@ -12,8 +12,9 @@ import { TipoAmortizacion } from '@/types/enums'
  * prueba que la tocara. Tenía dos errores:
  *
  *  1. Tomaba el `plazoMeses` de la solicitud, que es la columna de la base y es
- *     ENTERA, cuando el interés se calcula con el plazo fraccionario que sale de
- *     las cuotas y la frecuencia.
+ *     ENTERA, cuando el interés se calcula con el plazo que sale de las cuotas
+ *     y la frecuencia — y la empresa cobra por meses completos (45 cuotas
+ *     diarias = 1,5 meses → 1 mes de interés).
  *  2. Sumaba el interés sin truncar.
  *
  * Las pruebas de abajo fijan las dos cosas, con el caso que más dolía delante.
@@ -67,9 +68,10 @@ describe('totalDeSolicitud', () => {
       tipoAmortizacion: 'INTERES_SIMPLE',
     }
 
-    it('cobra el interés de 1,5 meses, no de 2', () => {
-      // 1,5 meses al 10% mensual sobre 1.000.000 = 150.000 de interés.
-      expect(totalDeSolicitud(solicitudSinTotales, false)).toBe(1_150_000)
+    it('cobra el interés del mes completo, no del medio mes ni de 2', () => {
+      // 45 cuotas diarias son 1,5 meses, pero la empresa cobra por meses
+      // completos: 1 mes al 10% sobre 1.000.000 = 100.000 de interés.
+      expect(totalDeSolicitud(solicitudSinTotales, false)).toBe(1_100_000)
     })
 
     it('no es lo que mostraba antes, que eran 2 meses', () => {
@@ -78,10 +80,10 @@ describe('totalDeSolicitud', () => {
       expect(totalDeSolicitud(solicitudSinTotales, false)).not.toBe(loQueMostrabaAntes)
     })
 
-    it('el error era del 33% del interés', () => {
+    it('el error era del 100% del interés cobrado', () => {
       const real = totalDeSolicitud(solicitudSinTotales, false) - 1_000_000
-      expect(real).toBe(150_000)
-      expect(200_000 / real).toBeCloseTo(1.333, 2)
+      expect(real).toBe(100_000)
+      expect(200_000 / real).toBeCloseTo(2, 2)
     })
   })
 
