@@ -34,8 +34,9 @@ export function calcularInteresPlano(capital: number, tasa: number): number {
 }
 
 /**
- * Interés simple: la tasa se aplica por cada mes de plazo. El plazo cuenta con
- * mínimo 1 mes, igual que el backend, para que un plazo en 0 no anule el interés.
+ * Interés simple: la tasa se aplica por cada mes COMPLETO de plazo (piso),
+ * igual que el backend: 5 cuotas quincenales = 2,5 meses → 2 meses de
+ * interés. Mínimo 1 mes para que un plazo corto no anule el interés.
  */
 export function calcularInteresSimple(
   capital: number,
@@ -44,6 +45,6 @@ export function calcularInteresSimple(
 ): number {
   const c = Number(capital) || 0;
   if (c <= 0) return 0;
-  const meses = Math.max(1, Number(plazoMeses) || 0);
+  const meses = Math.max(1, Math.floor(Number(plazoMeses) || 0));
   return Math.trunc((c * aCentesimas(tasa) * meses) / 10000);
 }
