@@ -151,6 +151,18 @@ export interface PrestamoDetalle {
     capitalPagado?: number;
     interesPagado?: number;
     interesMoraPagado?: number;
+    excedenteEnviado?: number;
+    excedentesEnviados?: Array<{
+      numeroCuotaDestino: number | null;
+      monto: number;
+      tratamiento: string;
+    }>;
+    excedenteRecibido?: number;
+    excedentesRecibidos?: Array<{
+      numeroCuotaOrigen: number | null;
+      monto: number;
+      tratamiento: string;
+    }>;
     estado: string; // Permitir cualquier string para manejar variaciones de enum
     fechaPago?: string;
     estadoVisita?: string | null;
@@ -557,11 +569,46 @@ function DesgloseAbonoCuota({ cuota, className }: Readonly<{ cuota: CuotaUI; cla
   const capital = Number(cuota.capitalPagado ?? 0);
   const interes = Number(cuota.interesPagado ?? 0);
   const mora = Number(cuota.interesMoraPagado ?? 0);
-  if (capital + interes + mora <= 0) return null;
+  const enviado = Number(cuota.excedenteEnviado ?? 0);
+  const recibido = Number(cuota.excedenteRecibido ?? 0);
+  if (capital + interes + mora <= 0 && enviado <= 0 && recibido <= 0) return null;
+
+  const destinos = Array.from(
+    new Set(
+      (cuota.excedentesEnviados ?? [])
+        .map((e) => (e.numeroCuotaDestino != null ? `#${e.numeroCuotaDestino}` : null))
+        .filter((x): x is string => Boolean(x)),
+    ),
+  );
+  const origenes = Array.from(
+    new Set(
+      (cuota.excedentesRecibidos ?? [])
+        .map((e) => (e.numeroCuotaOrigen != null ? `#${e.numeroCuotaOrigen}` : null))
+        .filter((x): x is string => Boolean(x)),
+    ),
+  );
+  const totalDado = Number(cuota.montoPagado ?? 0) + enviado;
+
   return (
-    <span className={cn('block text-[10px] font-semibold text-slate-400 leading-tight', className)}>
-      Capital {formatCurrency(capital)} · Interés {formatCurrency(interes)}
-      {mora > 0 ? ` · Mora ${formatCurrency(mora)}` : ''}
+    <span className={cn('block space-y-0.5 text-[10px] font-semibold leading-tight', className)}>
+      {capital + interes + mora > 0 && (
+        <span className="block text-slate-400">
+          Capital {formatCurrency(capital)} · Interés {formatCurrency(interes)}
+          {mora > 0 ? ` · Mora ${formatCurrency(mora)}` : ''}
+        </span>
+      )}
+      {enviado > 0 && (
+        <span className="block text-emerald-700">
+          Dio {formatCurrency(totalDado)} · +{formatCurrency(enviado)} exc.
+          {destinos.length > 0 ? ` → ${destinos.join(', ')}` : ' a favor'}
+        </span>
+      )}
+      {recibido > 0 && (
+        <span className="block text-sky-700">
+          Incluye {formatCurrency(recibido)} exc.
+          {origenes.length > 0 ? ` de ${origenes.join(', ')}` : ''}
+        </span>
+      )}
     </span>
   );
 }
