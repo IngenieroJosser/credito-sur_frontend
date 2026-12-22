@@ -620,6 +620,98 @@ function DesgloseAbonoCuota({ cuota, className }: Readonly<{ cuota: CuotaUI; cla
   );
 }
 
+/*
+ * Plan de un crédito histórico: las cuotas "pagadas" no tienen recibo y el
+ * valor exacto de cada visita tampoco está guardado — solo el total abonado
+ * y cómo quedó repartido por cuota. Esta barra muestra esa repartición de un
+ * vistazo: cada franja es una cuota (ancho proporcional a su valor) y lo
+ * relleno es lo abonado. Lo que un pago no usaba en su cuota ya quedó
+ * distribuido a las siguientes cuando se cargó el histórico.
+ */
+function DistribucionAbonoHistorico({ cuotas }: Readonly<{ cuotas: CuotaUI[] }>) {
+  const ordenadas = [...cuotas].sort((a, b) => a.numero - b.numero);
+  const totalAbonado = ordenadas.reduce(
+    (s, c) => s + Math.max(0, Number(c.montoPagado ?? 0)),
+    0,
+  );
+  if (totalAbonado <= 0 || ordenadas.length === 0) return null;
+
+  const totalPlan = ordenadas.reduce(
+    (s, c) => s + Math.max(0, Number(c.monto ?? 0)),
+    0,
+  );
+  const cubiertas = ordenadas.filter(
+    (c) =>
+      Number(c.monto ?? 0) > 0 &&
+      Number(c.montoPagado ?? 0) >= Number(c.monto ?? 0),
+  ).length;
+  const parcial = ordenadas.find(
+    (c) =>
+      Number(c.montoPagado ?? 0) > 0 &&
+      Number(c.montoPagado ?? 0) < Number(c.monto ?? 0),
+  );
+
+  return (
+    <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4">
+      <p className="text-sm font-bold text-sky-900">
+        Cómo se repartió el abonado
+      </p>
+      <p className="mt-0.5 text-xs text-sky-800">
+        Cada franja es una cuota del plan y lo relleno es lo ya abonado. Si un
+        pago superó el valor de su cuota, el excedente quedó en las
+        siguientes — no hay recibo de cada visita, solo el reparto final.
+      </p>
+      <div
+        className="mt-3 flex h-7 w-full overflow-hidden rounded-lg border border-sky-200"
+        role="img"
+        aria-label={`Abonado ${formatCurrency(totalAbonado)} de ${formatCurrency(totalPlan)} repartido en ${ordenadas.length} cuotas`}
+      >
+        {ordenadas.map((c) => {
+          const monto = Math.max(0, Number(c.monto ?? 0));
+          const pagado = Math.min(monto, Math.max(0, Number(c.montoPagado ?? 0)));
+          const pct = monto > 0 ? Math.min(100, (pagado / monto) * 100) : 0;
+          const completa = monto > 0 && pagado >= monto;
+          return (
+            <div
+              key={c.numero}
+              className="relative h-full min-w-[2px] bg-white"
+              style={{ flexGrow: Math.max(monto, 1), flexBasis: 0 }}
+              title={`Cuota #${c.numero}: ${formatCurrency(pagado)} abonados de ${formatCurrency(monto)}`}
+            >
+              {pct > 0 && (
+                <div
+                  className={cn(
+                    'absolute inset-y-0 left-0',
+                    completa ? 'bg-emerald-500' : 'bg-amber-400',
+                  )}
+                  style={{ width: `${pct}%` }}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-sky-900">
+        <span>
+          Cuotas de izquierda a derecha, de la #1 a la #{ordenadas.length}
+        </span>
+        <span className="shrink-0">
+          {formatCurrency(totalAbonado)} abonados · {cubiertas}/
+          {ordenadas.length} completas
+          {parcial
+            ? ` · cuota #${parcial.numero} con ${formatCurrency(
+                Math.min(
+                  Number(parcial.monto ?? 0),
+                  Math.max(0, Number(parcial.montoPagado ?? 0)),
+                ),
+              )}`
+            : ''}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function FilaCuotaTabla({ cuota, esCuotaActual, corregible, cargaHistoricaEn, onEditar, onReprogramar }: Readonly<{
   cuota: CuotaUI;
   esCuotaActual: boolean;
@@ -2827,6 +2919,10 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
                   </p>
                 </div>
               </div>
+            ) : null}
+
+            {prestamo.cargaHistoricaEn ? (
+              <DistribucionAbonoHistorico cuotas={cuotasConSaldoUI} />
             ) : null}
 
             {esAdminCuotas && (
