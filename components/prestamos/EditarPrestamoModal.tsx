@@ -104,7 +104,7 @@ type Borrador = {
 
 const tratamientosExcedente: { value: TratamientoExcedente; label: string; ayuda: string }[] = [
   { value: 'VENCIDAS', label: 'Cuotas vencidas', ayuda: 'Abona primero las obligaciones vencidas, de la más antigua a la más reciente.' },
-  { value: 'CAPITAL', label: 'Capital', ayuda: 'Como un abono extraordinario: cubre lo exigible y luego prepaga capital desde la última cuota, condonando el interés no corrido.' },
+  { value: 'CAPITAL', label: 'Capital', ayuda: 'Como un abono extraordinario: cubre lo exigible y luego prepaga capital desde la siguiente cuota en adelante, condonando el interés no corrido.' },
   { value: 'SALDO_FAVOR', label: 'Saldo a favor', ayuda: 'Reconoce el dinero a favor del cliente sin aplicarlo a ninguna cuota.' },
   { value: 'DEVOLUCION', label: 'Devolución', ayuda: 'Registra la salida del dinero por caja cuando efectivamente se devuelve.' },
 ]

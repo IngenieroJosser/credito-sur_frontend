@@ -1283,7 +1283,7 @@ function PanelGestionCuotas({ cargos, cargo, onCargoChange, guardando, onReversa
 
 const tratamientosExcedenteCuota: readonly { value: TratamientoExcedente; label: string; ayuda: string }[] = [
   { value: 'VENCIDAS', label: 'Cuotas vencidas', ayuda: 'Abona primero las obligaciones vencidas, de la más antigua a la más reciente.' },
-  { value: 'CAPITAL', label: 'Capital', ayuda: 'Como un abono extraordinario: cubre lo exigible y luego prepaga capital desde la última cuota, condonando el interés no corrido.' },
+  { value: 'CAPITAL', label: 'Capital', ayuda: 'Como un abono extraordinario: cubre lo exigible y luego prepaga capital desde la siguiente cuota en adelante, condonando el interés no corrido.' },
   { value: 'SALDO_FAVOR', label: 'Saldo a favor', ayuda: 'Reconoce el dinero a favor del cliente sin aplicarlo a ninguna cuota.' },
   { value: 'DEVOLUCION', label: 'Devolución', ayuda: 'Registra la salida del dinero por caja cuando efectivamente se devuelve.' },
 ]
@@ -1851,7 +1851,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
 function AyudaTratumientoExcedente({ valor }: Readonly<{ valor: TratamientoExcedente }>) {
   const explicacion: Record<TratamientoExcedente, string> = {
     VENCIDAS: 'El dinero a favor baja primero a las cuotas vencidas, de la más antigua a la más reciente: cada una queda pagada o reducida antes de tocar las que aún no vencen. Es lo que el cliente espera: «pagué de más, que se descuente de lo que debo».',
-    CAPITAL: 'Como un abono extraordinario: cubre primero lo ya exigible y luego prepaga capital desde la ÚLTIMA cuota hacia atrás, acortando el final del plan. El interés que ya no se va a causar queda condonado y se muestra aparte en la revisión.',
+    CAPITAL: 'Como un abono extraordinario: cubre primero lo ya exigible y luego prepaga capital desde la siguiente cuota hacia adelante, reduciendo el capital de las cuotas futuras. El interés que ya no se va a causar queda condonado y se muestra aparte en la revisión.',
     SALDO_FAVOR: 'No toca ninguna cuota: el dinero queda registrado a favor del cliente y se descuenta de su próximo pago o se devuelve cuando lo pida. Las cuotas siguen debiendo lo mismo.',
     DEVOLUCION: 'No toca ninguna cuota: registra la salida del dinero por caja (se devuelve en efectivo o transferencia). Solo elegir esta opción cuando la devolución ya se hizo o se hace en el momento.',
   };
