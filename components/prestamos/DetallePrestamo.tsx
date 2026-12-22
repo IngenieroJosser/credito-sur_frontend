@@ -250,13 +250,16 @@ function fechaMasTemprana(keys: string[]): string {
 
 function datosCuota(cuota: CuotaUI) {
   const montoPagado = cuota?.montoPagado != null ? Number(cuota.montoPagado) : null;
-  // El abonado real que dio el cliente en esta cuota incluye el excedente que
-  // se envió a otras cuotas/saldo a favor. montoPagado queda topado a la
-  // obligación, por eso sin este ajuste una cuota sobrepagada se veía como
-  // "cuota exacta".
-  const excedenteEnviado = Number(cuota?.excedenteEnviado ?? 0);
-  const abonoConocido =
-    montoPagado != null ? montoPagado + Math.max(0, excedenteEnviado) : null;
+  /*
+   * El abonado que se muestra es el RECONOCIDO por la cuota (montoPagado,
+   * topado a la obligación): es el único valor que cuadra con Pendiente
+   * (Abonado + Pendiente = Cuota) y con el total del crédito. El bruto que
+   * el cliente entregó en la visita —incluido el excedente reenviado— ya
+   * se detalla en DesgloseAbonoCuota ("Dio $X · +exc. → #N"); sumarlo aquí
+   * duplicaba el excedente: la cuota origen lo mostraba bruto y la destino
+   * lo llevaba dentro de su abono.
+   */
+  const abonoConocido = montoPagado;
   const montoCuota = Number(
     cuota?.monto ?? (Number(cuota?.montoCapital || 0) + Number(cuota?.montoInteres || 0)),
   );
@@ -285,7 +288,12 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
   const capital = Number(cuota.montoCapital ?? 0);
   const interes = Number(cuota.montoInteres ?? 0);
   const mora = Number(cuota.montoInteresMora ?? 0);
-  const pagado = Number(cuota.montoPagado ?? 0);
+  // El abono que el cliente realmente dio incluye el excedente que la cuota
+  // ya reenvió (ajustes_cuota): montoPagado va topado a la obligación. Si el
+  // campo mostrara solo el topado, una cuota de abono 179 se vería como 170
+  // y "corregirla" a 179 parecía un abono nuevo.
+  const pagado = Number(cuota.montoPagado ?? 0) +
+    Math.max(0, Number(cuota.excedenteEnviado ?? 0));
   return {
     id: cuota.id as string, numero: cuota.numero,
     fecha: claveVenc, fechaOriginal: claveVenc,

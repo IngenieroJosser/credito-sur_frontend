@@ -429,7 +429,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const cuotasValidas = !validarCondiciones || (Number.isInteger(cantidadCuotas) && cantidadCuotas >= 1 && cantidadCuotas <= 1000)
   const plazo = numeroDePlazo(borrador?.plazo)
   const plazoValido = !validarCondiciones || (Number.isFinite(plazo) && plazo >= 1 &&
-    (esArticulo ? Number.isSafeInteger(plazo) : /^\d+([,.]\d{1,2})?$/.test(borrador?.plazo ?? '')))
+    /^\d+([,.]\d{1,2})?$/.test(borrador?.plazo ?? ''))
   const tasaValida = !validarCondiciones || esArticulo || (Boolean(borrador?.tasa) && Number.isFinite(Number(borrador?.tasa)))
   const faltaImporte = (corrigeImportes && (!borrador?.abonos || !borrador.inicial || !borrador.precio)) ||
     (editaPrecio && admin && (!borrador?.precio || !borrador.inicial))
@@ -952,10 +952,10 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                                 if (opcion) cambiarPlanArticulo(Number(valor), borrador.frecuencia, Number(opcion.precioTotal))
                               }} />
                           ) : (
-                            <input id={`${titulo}-plazo`} className={estiloCampo(cambios.plazoMeses !== undefined, !plazoValido)} inputMode={esArticulo ? 'numeric' : 'decimal'} value={borrador.plazo}
+                            <input id={`${titulo}-plazo`} className={estiloCampo(cambios.plazoMeses !== undefined, !plazoValido)} inputMode="decimal" value={borrador.plazo}
                               aria-invalid={!plazoValido || undefined} aria-describedby={!plazoValido ? `${titulo}-validacion` : undefined}
                               onChange={(evento) => {
-                                const plazo = evento.target.value.replace(esArticulo ? /\D/g : /[^0-9.,]/g, '')
+                                const plazo = evento.target.value.replace(/[^0-9.,]/g, '')
                                 const factor = FACTOR_CUOTAS_MES[borrador.frecuencia]
                                 setBorrador((prev) => {
                                   if (!prev) return prev
