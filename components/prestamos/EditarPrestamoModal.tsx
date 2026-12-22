@@ -38,6 +38,8 @@ const frecuencias = [
   { value: 'QUINCENAL', label: 'Quincenal', porMes: 2 },
   { value: 'MENSUAL', label: 'Mensual', porMes: 1 },
 ]
+
+const FACTOR_CUOTAS_MES: Record<string, number> = Object.fromEntries(frecuencias.map((f) => [f.value, f.porMes]))
 const formatoPlazo = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2, useGrouping: false })
 const estados = {
   ACTIVO: 'Activo',
@@ -923,7 +925,19 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           <FieldLabel htmlFor={`${titulo}-cuotas`}>Número de cuotas</FieldLabel>
                           <input id={`${titulo}-cuotas`} className={estiloCampo(cambios.cantidadCuotas !== undefined, !cuotasValidas)} inputMode="numeric" value={borrador.cuotas}
                             aria-invalid={!cuotasValidas || undefined} aria-describedby={!cuotasValidas ? `${titulo}-validacion` : undefined}
-                            onChange={(evento) => cambiar('cuotas', evento.target.value.replace(/\D/g, ''))} />
+                            onChange={(evento) => {
+                              const cuotas = evento.target.value.replace(/\D/g, '')
+                              const factor = FACTOR_CUOTAS_MES[borrador.frecuencia]
+                              setBorrador((prev) => {
+                                if (!prev) return prev
+                                const siguiente = { ...prev, cuotas }
+                                if (factor && cuotas) {
+                                  const meses = Number(cuotas) / factor
+                                  if (Number.isFinite(meses) && meses > 0) siguiente.plazo = String(Number(meses.toFixed(4))).replace(/\.?0+$/, '')
+                                }
+                                return siguiente
+                              })
+                            }} />
                         </div>
                         <div className="min-w-0">
                           <FieldLabel htmlFor={`${titulo}-plazo`}>Plazo (meses)</FieldLabel>
@@ -940,9 +954,18 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           ) : (
                             <input id={`${titulo}-plazo`} className={estiloCampo(cambios.plazoMeses !== undefined, !plazoValido)} inputMode={esArticulo ? 'numeric' : 'decimal'} value={borrador.plazo}
                               aria-invalid={!plazoValido || undefined} aria-describedby={!plazoValido ? `${titulo}-validacion` : undefined}
-                              onChange={(evento) => cambiar('plazo', evento.target.value.replace(esArticulo ? /\D/g : /[^0-9.,]/g, ''))} />
-                          )}
-                          {!esArticulo && plazoDeCalculo != null && formatoPlazo.format(plazoDeCalculo) !== formatoPlazo.format(plazo) &&
+                              onChange={(evento) => {
+                                const plazo = evento.target.value.replace(esArticulo ? /\D/g : /[^0-9.,]/g, '')
+                                const factor = FACTOR_CUOTAS_MES[borrador.frecuencia]
+                                setBorrador((prev) => {
+                                  if (!prev) return prev
+                                  const siguiente = { ...prev, plazo }
+                                  const n = numeroDePlazo(plazo)
+                                  if (factor && n) siguiente.cuotas = String(Math.max(1, Math.round(n * factor)))
+                                  return siguiente
+                                })
+                              }} />
+                          )}{!esArticulo && plazoDeCalculo != null && formatoPlazo.format(plazoDeCalculo) !== formatoPlazo.format(plazo) &&
                             <p className="mt-1 text-xs text-slate-600">Plazo de cálculo: {formatoPlazo.format(plazoDeCalculo)} meses</p>}
                           {!esArticulo && original?.plazo && credito.plazoMeses != null &&
                             numeroDePlazo(original.plazo) !== Number(credito.plazoMeses) &&
@@ -955,7 +978,20 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                             className={estiloCampo(cambios.frecuenciaPago !== undefined)}
                             onChange={(valor) => {
                               if (esArticulo && !admin && Number(borrador.plazo) > 0) cambiarPlanArticulo(Number(borrador.plazo), valor)
-                              else cambiar('frecuencia', valor)
+                              else {
+                                const factor = FACTOR_CUOTAS_MES[valor]
+                                setBorrador((prev) => {
+                                  if (!prev) return prev
+                                  const siguiente = { ...prev, frecuencia: valor }
+                                  const n = numeroDePlazo(prev.plazo)
+                                  if (factor && n) siguiente.cuotas = String(Math.max(1, Math.round(n * factor)))
+                                  else if (factor && prev.cuotas) {
+                                    const meses = Number(prev.cuotas) / factor
+                                    if (Number.isFinite(meses) && meses > 0) siguiente.plazo = String(Number(meses.toFixed(4))).replace(/\.?0+$/, '')
+                                  }
+                                  return siguiente
+                                })
+                              }
                             }} />
                         </div>
                         {!esArticulo && <div className="col-span-2 min-w-0 sm:col-span-1">
