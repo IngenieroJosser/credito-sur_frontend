@@ -29,7 +29,7 @@ const credito: PrestamoDetalle = {
   })),
 }
 
-test('«aplicar a las siguientes» expande el capital a todas las cuotas abiertas posteriores', async () => {
+test('el lote corrige solo las cuotas elegidas: no expande a las siguientes', async () => {
   const simular = jest.mocked(prestamosService.simularPlanAdministrativo)
   const confirmar = jest.mocked(prestamosService.confirmarPlanAdministrativo)
   simular.mockResolvedValue({ huella: 'a'.repeat(64), correccionesCuotas: [] } as never)
@@ -48,31 +48,30 @@ test('«aplicar a las siguientes» expande el capital a todas las cuotas abierta
     target: { value: 'La tarjeta física muestra la cuota pareja' },
   })
 
-  // Cambiar la obligación de la cuota 1 y marcar la expansión.
+  // Cambiar la obligación de la cuota 1: solo ella viaja en la corrección.
   const capital = screen.getByLabelText(/Obligación de la cuota/i)
   fireEvent.change(capital, { target: { value: '200.000' } })
-  fireEvent.click(screen.getByRole('checkbox', { name: /Aplicar esta obligación también/i }))
 
   // Guardar → simulación → confirmar.
   fireEvent.click(screen.getByRole('button', { name: 'Guardar corrección' }))
   await waitFor(() => expect(simular).toHaveBeenCalled())
 
   const enviadas = simular.mock.calls[0][1].correccionesCuotas!
-  expect(enviadas).toHaveLength(4)
-  expect(enviadas.map((c) => c.cuotaId).sort()).toEqual(['cuota-1', 'cuota-2', 'cuota-3', 'cuota-4'])
-  expect(enviadas.every((c) => c.montoCapital === 200000)).toBe(true)
+  expect(enviadas).toHaveLength(1)
+  expect(enviadas[0].cuotaId).toBe('cuota-1')
+  expect(enviadas[0].montoCapital).toBe(200000)
 
   // La revisión exige autorizar el cambio antes de confirmar.
   fireEvent.click(await screen.findByRole('checkbox', { name: /Confirmo que los soportes justifican/i }))
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar corrección' }))
   await waitFor(() => expect(confirmar).toHaveBeenCalled())
   const confirmadas = confirmar.mock.calls[0][1].correccionesCuotas!
-  expect(confirmadas).toHaveLength(4)
+  expect(confirmadas).toHaveLength(1)
 })
 
 // Caso Verónica: cuotas de capital $125.000 + interés $25.000 = obligación
-// $150.000. Escribir «150.000» debe dejar la obligación en 150 (capital
-// 125), no en 175; la expansión aplica la misma obligación a las siguientes.
+// $150.000. Escribir «160.000» debe dejar la obligación en 160 (capital
+// 135 + interés 25), no en 185.
 const creditoConInteres: PrestamoDetalle = {
   ...credito,
   id: 'credito-interes',
@@ -83,7 +82,7 @@ const creditoConInteres: PrestamoDetalle = {
   })),
 }
 
-test('la obligación editada es el total: el interés no la infla ni la expansión', async () => {
+test('la obligación editada es el total: el interés no la infla', async () => {
   const simular = jest.mocked(prestamosService.simularPlanAdministrativo)
   simular.mockResolvedValue({ huella: 'b'.repeat(64), correccionesCuotas: [] } as never)
 
@@ -99,12 +98,13 @@ test('la obligación editada es el total: el interés no la infla ni la expansi�
   // debe producir obligación 160 = capital 135 + interés 25, no 185.
   const obligacion = screen.getByLabelText(/Obligación de la cuota/i)
   fireEvent.change(obligacion, { target: { value: '160.000' } })
-  fireEvent.click(screen.getByRole('checkbox', { name: /Aplicar esta obligación también/i }))
 
   fireEvent.click(screen.getByRole('button', { name: 'Guardar corrección' }))
   await waitFor(() => expect(simular).toHaveBeenCalled())
 
   const enviadas = simular.mock.calls.at(-1)![1].correccionesCuotas!
-  expect(enviadas).toHaveLength(3)
-  expect(enviadas.every((c) => c.montoCapital === 135000 && c.montoInteres === 25000)).toBe(true)
+  expect(enviadas).toHaveLength(1)
+  expect(enviadas[0].cuotaId).toBe('cuota-i1')
+  expect(enviadas[0].montoCapital).toBe(135000)
+  expect(enviadas[0].montoInteres).toBe(25000)
 })

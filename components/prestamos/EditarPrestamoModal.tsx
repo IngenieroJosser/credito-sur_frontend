@@ -397,7 +397,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   // calculado. Disponible para créditos históricos o recientes cuando no hay
   // pagos reales/prórrogas. Si además cambian importes de artículo histórico,
   // la reconstrucción se ejecuta dentro del flujo `articulo`.
-  const CLAVES_RECONSTRUCCION = new Set(['cantidadCuotas', 'frecuenciaPago', 'fechaPrimerCobro', 'plazoMeses'])
+  const CLAVES_RECONSTRUCCION = new Set(['cantidadCuotas', 'frecuenciaPago', 'fechaPrimerCobro', 'plazoMeses', 'tasaInteres'])
   const clavesParaReconstruir = Object.keys(cambios).filter(
     (k) => !(esArticulo && k === 'cuotaInicial' && nuevaInicial === 0),
   )
@@ -457,6 +457,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
         ...(cambios.plazoMeses !== undefined ? { plazoMeses: cambios.plazoMeses } : {}),
         ...(cambios.frecuenciaPago !== undefined ? { frecuenciaPago: cambios.frecuenciaPago } : {}),
         ...(cambios.fechaPrimerCobro !== undefined ? { fechaPrimerCobro: cambios.fechaPrimerCobro } : {}),
+        ...(cambios.tasaInteres !== undefined ? { tasaInteres: cambios.tasaInteres } : {}),
         ...(esArticulo && nuevaInicial === 0 ? { cuotaInicial: 0 } : {}),
         ...notasEditadas,
         reconstruirPlan: true,
@@ -1086,9 +1087,9 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           <span className="font-semibold">Reconstruir el plan completo
                             <span id={`${titulo}-reconstruir-ayuda`} className="mt-0.5 block text-xs font-normal text-slate-600">
                               Reemplaza todas las cuotas por el plan del número indicado y reparte el abonado
-                              en cascada. Para planes importados ficticios; no toca el dinero del crédito.
+                              en cascada. Para planes importados ficticios o tasas por corregir.
                               <AyudaContextual tamano="pequeno" de="reconstruir el plan completo"
-                                texto="Reemplaza todas las cuotas por el plan del número indicado y reparte el dinero abonado en cascada, igual que en la importación. Úselo cuando el plan importado tiene cuotas ficticias. Conserva capital, interés, precio, inicial, abonado y saldo; las cuotas abonadas conservan su fecha de pago (repartida por el dinero cubierto) y los valores cuota a cuota quedan en auditoría. Solo aplica si ninguna cuota tiene pagos reales, prórrogas, mora ni ajustes. No se combina con cambios de capital, precio, inicial, tasa, método ni corrección de cuotas; el plazo sí puede corregirse." />
+                                texto="Reemplaza todas las cuotas por el plan del número indicado y reparte el dinero abonado en cascada, igual que en la importación. Úselo cuando el plan importado tiene cuotas ficticias o hay que recalcular el interés con una tasa nueva. Conserva capital, precio, inicial, abonado y saldo; si cambia la tasa, el interés total se recalcula y el saldo se ajusta. Las cuotas abonadas conservan su fecha de pago (repartida por el dinero cubierto) y los valores cuota a cuota quedan en auditoría. Solo aplica si ninguna cuota tiene pagos reales, prórrogas, mora ni ajustes. No se combina con cambios de capital, precio, inicial, método ni corrección de cuotas; el plazo y la tasa sí pueden corregirse." />
                             </span>
                           </span>
                         </label>

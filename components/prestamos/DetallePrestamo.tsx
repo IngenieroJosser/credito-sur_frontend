@@ -320,9 +320,6 @@ const pesosEditablesCuota = /^[\d.]*$/
 interface FilaCorreccionLote {
   clave: string;
   edicion: EdicionCuota;
-  /** «Aplicar esta obligación a las cuotas siguientes»: expande la
-   *  corrección a todas las cuotas no pagadas posteriores a la de esta fila. */
-  obligacionSiguientes?: boolean;
 }
 
 /** Fila sin cuota elegida todavía: el selector la completa. */
@@ -1325,9 +1322,6 @@ function FilaAntesDespues({ etiqueta, antes, despues }: Readonly<{ etiqueta: str
 type LoteCorreccionProps = {
   filas: FilaCorreccionLote[];
   cuotas: CuotaUI[];
-  /** Plan completo del crédito: para contar las cuotas «siguientes» a las
-   *  que llega la expansión del capital, más allá del tramo elegible del lote. */
-  planCompleto: CuotaUI[];
   motivo: string;
   onMotivo: (v: string) => void;
   enRevision: boolean;
@@ -1336,7 +1330,6 @@ type LoteCorreccionProps = {
   onAutorizo: (v: boolean) => void;
   onElegirCuota: (clave: string, cuotaId: string) => void;
   onActualizarFila: (clave: string, edicion: EdicionCuota) => void;
-  onAlternarSiguientes: (clave: string, activo: boolean) => void;
   onQuitarFila: (clave: string) => void;
   onAgregarFila: () => void;
   onGuardar: () => void;
@@ -1437,38 +1430,12 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   const idsPermitidosLote = new Set(
     (lote?.cuotas ?? []).slice(0, Math.max(filasLote.length, 1)).map((c) => c.id as string));
   const haySaltoLote = filasLote.some((f) => f.edicion.id && !idsPermitidosLote.has(f.edicion.id));
-  // Cuotas «siguientes» a la de la fila: las posteriores del plan que aún
-  // no están pagadas ni anuladas — son las que recibirían el capital si se
-  // marca «aplicar a las siguientes». Una cuota pagada no se reescribe: su
-  // dinero ya está aplicado.
-  const esCuotaCerrada = (c: CuotaUI) =>
-    ['PAGADA', 'PAGADO', 'ANULADA', 'ANULADO'].includes(String(c.estadoUI ?? c.estado ?? '').toUpperCase());
-  const cuotasSiguientesDe = (fila: FilaCorreccionLote) => {
-    const numero = fila.edicion.numero;
-    if (!numero) return 0;
-    return (lote?.planCompleto ?? []).filter(
-      (c) => c.numero > numero && !esCuotaCerrada(c),
-    ).length;
-  };
   const algunaInvalidaLote = filasLote.some((f) => {
     if (!f.edicion.id) return false;
     const r = correccionDeValores(f.edicion, esHistorica);
     return r.cambio && !r.valido;
   });
-  // La expansión cuenta como cambio aunque la fila no toque su propio
-  // capital: si las cuotas siguientes tienen otro valor, marcarlas ya es
-  // una corrección real aunque esta fila quede igual.
-  const hayExpansionLote = filasLote.some((f) => {
-    if (!f.obligacionSiguientes || !f.edicion.id) return false;
-    const obligacion = parseCOPInputToNumber(f.edicion.valores.obligacion);
-    if (!Number.isSafeInteger(obligacion) || obligacion <= 0) return false;
-    return (lote?.planCompleto ?? []).some((c) => {
-      if (!(c.numero > f.edicion.numero) || esCuotaCerrada(c)) return false;
-      const capital = obligacion - Number(c.montoInteres ?? 0) - Number(c.montoInteresMora ?? 0);
-      return capital >= 0 && capital !== Number(c.montoCapital ?? 0);
-    });
-  });
-  const hayCambiosLote = hayExpansionLote || filasLote.some((f) => {
+  const hayCambiosLote = filasLote.some((f) => {
     const r = correccionDeValores(f.edicion, esHistorica);
     return r.cambio || tieneCambioFechasCuota(f.edicion, esHistorica);
   });
@@ -1549,9 +1516,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
             <FilaCorreccionLoteUI key={fila.clave} fila={fila} indice={indice}
               cuotas={lote.cuotas.slice(0, Math.max(filasLote.length, 1))}
               idsOcupados={idsOcupados} esHistorica={esHistorica} guardando={guardando}
-              cuotasSiguientes={cuotasSiguientesDe(fila)}
               onElegirCuota={lote.onElegirCuota} onActualizar={lote.onActualizarFila}
-              onAlternarSiguientes={(activo) => lote.onAlternarSiguientes(fila.clave, activo)}
               onQuitar={lote.onQuitarFila} />
           ))}
           <button type="button" disabled={guardando} onClick={lote.onAgregarFila}
@@ -1916,7 +1881,7 @@ function AyudaTratumientoExcedente({ valor }: Readonly<{ valor: TratamientoExced
 
 /** Una fila del lote: la cuota, sus fechas y sus valores, todo editable. */
 function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, guardando,
-  cuotasSiguientes, onElegirCuota, onActualizar, onAlternarSiguientes, onQuitar }: Readonly<{
+  onElegirCuota, onActualizar, onQuitar }: Readonly<{
   fila: FilaCorreccionLote;
   indice: number;
   cuotas: CuotaUI[];
@@ -1924,10 +1889,8 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
   idsOcupados: Set<string>;
   esHistorica: boolean;
   guardando: boolean;
-  cuotasSiguientes: number;
   onElegirCuota: (clave: string, cuotaId: string) => void;
   onActualizar: (clave: string, edicion: EdicionCuota) => void;
-  onAlternarSiguientes: (activo: boolean) => void;
   onQuitar: (clave: string) => void;
 }>) {
   const e = fila.edicion;
@@ -1992,20 +1955,6 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
             className={cn('mt-0.5 min-h-11 w-full rounded-lg border px-3 py-2 text-sm tabular-nums',
               cambio ? 'border-blue-400 bg-white' : 'border-slate-300 bg-white')}
             value={e.valores.obligacion} onChange={cambiarValor('obligacion')} />
-          {e.id && cuotasSiguientes > 0 && (
-            <label className="mt-1.5 flex cursor-pointer items-start gap-2 text-[11px] font-semibold leading-snug text-slate-600">
-              <input type="checkbox" className="mt-0.5 h-3.5 w-3.5 accent-blue-600"
-                checked={Boolean(fila.obligacionSiguientes)} disabled={guardando}
-                onChange={(ev) => onAlternarSiguientes(ev.target.checked)} />
-              <span>
-                Aplicar esta obligación también a las {cuotasSiguientes} cuotas
-                siguientes
-                <span className="block font-medium text-slate-400">
-                  Conserva el interés, la mora y el abonado de cada cuota.
-                </span>
-              </span>
-            </label>
-          )}
         </div>
         <div>
           {editaAbonoLote ? (
@@ -2361,13 +2310,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     setAutorizoLote(false);
   };
 
-  const alternarObligacionSiguientesLote = (clave: string, activo: boolean) => {
-    setEditandoLote((prev) =>
-      prev?.map((f) => (f.clave === clave ? { ...f, obligacionSiguientes: activo } : f)) ?? null);
-    setRevisionLote(null);
-    setAutorizoLote(false);
-  };
-
   const elegirCuotaLote = (clave: string, cuotaId: string) => {
     const cuota = cuotasParaLote.find((c) => c.id === cuotaId);
     if (!cuota) return;
@@ -2423,46 +2365,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
         'Corrección de cuotas');
       return;
     }
-    const correccionesPropias = evaluadas.map((e) => e.correccion).filter((c): c is CorreccionCuotaObligacion => c !== null);
-
-    /*
-     * «Aplicar esta obligación a las cuotas siguientes»: cada fila marcada
-     * agrega una corrección por cada cuota posterior del plan que siga
-     * abierta (ni pagada ni anulada). La obligación objetivo es la misma
-     * para todas; cada cuota conserva su interés, su mora y su abonado, así
-     * que el capital viaja como el resto (obligación − interés − mora de esa
-     * cuota). Las cuotas ya tomadas por otra fila del lote ganan: la
-     * corrección explícita manda sobre la expandida, y dos expansiones que
-     * se solapen no duplican la cuota.
-     */
-    const esCuotaCerradaPlan = (c: CuotaUI) =>
-      ['PAGADA', 'PAGADO', 'ANULADA', 'ANULADO'].includes(String(c.estadoUI ?? c.estado ?? '').toUpperCase());
-    const tomados = new Set(correccionesPropias.map((c) => c.cuotaId));
-    const correccionesExpandidas: CorreccionCuotaObligacion[] = [];
-    for (const { fila, valido } of evaluadas) {
-      if (!fila.obligacionSiguientes || !fila.edicion.id || !valido) continue;
-      const obligacion = parseCOPInputToNumber(fila.edicion.valores.obligacion);
-      if (!Number.isSafeInteger(obligacion) || obligacion <= 0) continue;
-      for (const c of cuotasConSaldoUI) {
-        if (!c.id || c.numero <= fila.edicion.numero) continue;
-        if (tomados.has(c.id) || esCuotaCerradaPlan(c)) continue;
-        const interes = Number(c.montoInteres ?? 0);
-        const mora = Number(c.montoInteresMora ?? 0);
-        const capital = obligacion - interes - mora;
-        // Si la obligación no alcanza a cubrir el interés y la mora de esa
-        // cuota no hay capital positivo que escribir: se omite.
-        if (capital < 0) continue;
-        const capitalActual = Number(c.montoCapital ?? 0);
-        if (capital === capitalActual) continue;
-        tomados.add(c.id);
-        correccionesExpandidas.push({
-          cuotaId: c.id,
-          montoCapital: capital,
-          montoInteres: interes,
-        });
-      }
-    }
-    const correcciones = [...correccionesPropias, ...correccionesExpandidas];
+    const correcciones = evaluadas.map((e) => e.correccion).filter((c): c is CorreccionCuotaObligacion => c !== null);
     if (correcciones.length > 200) {
       showNotification('warning',
         'La expansión del capital supera el máximo de 200 correcciones por lote: reduzca el alcance o corrija en varias tandas.',
@@ -3092,7 +2995,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
         lote={editandoLote ? {
           filas: editandoLote,
           cuotas: cuotasParaLote,
-          planCompleto: cuotasConSaldoUI,
           motivo: motivoLote,
           onMotivo: setMotivoLote,
           enRevision: Boolean(revisionLote),
@@ -3101,7 +3003,6 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
           onAutorizo: setAutorizoLote,
           onElegirCuota: elegirCuotaLote,
           onActualizarFila: actualizarFilaLote,
-          onAlternarSiguientes: alternarObligacionSiguientesLote,
           onQuitarFila: quitarFilaLote,
           onAgregarFila: agregarFilaLote,
           onGuardar: () => void guardarCorreccionLote(),
