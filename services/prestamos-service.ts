@@ -74,6 +74,18 @@ export interface Cuota {
   capitalPagado?: number
   interesPagado?: number
   interesMoraPagado?: number
+  excedenteEnviado?: number
+  excedentesEnviados?: Array<{
+    numeroCuotaDestino: number | null
+    monto: number
+    tratamiento: string
+  }>
+  excedenteRecibido?: number
+  excedentesRecibidos?: Array<{
+    numeroCuotaOrigen: number | null
+    monto: number
+    tratamiento: string
+  }>
   fechaPago: string | null
   extensionId?: string | null
   cargoProrroga?: number
