@@ -257,6 +257,14 @@ function fechaMasTemprana(keys: string[]): string {
   return keys.reduce((min, k) => (k < min ? k : min), keys[0]);
 }
 
+function recibosHistoricos(cuota: CuotaUI) {
+  const deRecibo = (a: { tratamiento: string }) => a.tratamiento === 'RECIBO_HISTORICO'
+  return {
+    origen: (cuota.excedentesEnviados ?? []).filter(deRecibo).reduce((s,a)=>s+Number(a.monto),0),
+    destino: (cuota.excedentesRecibidos ?? []).filter(deRecibo).reduce((s,a)=>s+Number(a.monto),0),
+  }
+}
+
 function datosCuota(cuota: CuotaUI) {
   const montoPagado = cuota?.montoPagado != null ? Number(cuota.montoPagado) : null;
   /*
@@ -271,7 +279,8 @@ function datosCuota(cuota: CuotaUI) {
   const abonoConocido =
     montoPagado == null
       ? null
-      : montoPagado + Math.max(0, Number(cuota.excedentePago ?? 0)) -
+      : montoPagado + Math.max(0, Number(cuota.excedentePago ?? 0)) +
+        recibosHistoricos(cuota).origen - recibosHistoricos(cuota).destino -
         (cuota.excedentesRecibidos ?? []).filter(a => a.tratamiento === 'EXCEDENTE')
           .reduce((s, a) => s + Number(a.monto), 0);
   const montoCuota = Number(
@@ -307,7 +316,7 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
   // campo mostrara solo el topado, una cuota de abono 179 se vería como 170
   // y "corregirla" a 179 parecía un abono nuevo.
   const pagado = Number(cuota.montoPagado ?? 0) +
-    Math.max(0, Number(cuota.excedenteEnviado ?? 0));
+    Math.max(0, Number(cuota.excedenteEnviado ?? 0)) - recibosHistoricos(cuota).destino;
   return {
     id: cuota.id as string, numero: cuota.numero,
     fecha: claveVenc, fechaOriginal: claveVenc,
@@ -626,7 +635,7 @@ function DesgloseAbonoCuota({ cuota, className }: Readonly<{ cuota: CuotaUI; cla
     ),
   );
   const totalDado =
-    Number(cuota.montoPagado ?? 0) + enviado + excedentePago;
+    Number(cuota.montoPagado ?? 0) + enviado + excedentePago - recibosHistoricos(cuota).destino;
   const partesExc = [
     enviado > 0
       ? `+${formatCurrency(enviado)} exc.${destinos.length > 0 ? ` → ${destinos.join(', ')}` : ' a favor'}`
@@ -649,7 +658,7 @@ function DesgloseAbonoCuota({ cuota, className }: Readonly<{ cuota: CuotaUI; cla
       )}
       {recibido > 0 && (
         <span className="block text-sky-700">
-          Incluye {formatCurrency(recibido)} exc.
+          {recibosHistoricos(cuota).destino > 0 ? 'Cubierta con ' : 'Incluye '}{formatCurrency(recibido)} {recibosHistoricos(cuota).destino > 0 ? 'de recibos anteriores' : 'exc.'}
           {origenes.length > 0 ? ` de ${origenes.join(', ')}` : ''}
         </span>
       )}
@@ -1514,7 +1523,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
           <p className="text-xs text-slate-600">
             Corrija las fechas y la obligación de varias cuotas del mismo crédito; el cambio queda auditado.
             Las obligaciones se revisan y confirman una sola vez para todo el lote.
-            Las cuotas se eligen en orden, sin saltos: el lote cubre las primeras cuotas pendientes del plan.
+            Las cuotas se eligen en orden, sin saltos. En cartera histórica revise también los abonos de las cuotas posteriores: registre cero únicamente cuando no exista un recibo independiente.
           </p>
           {lote.filas.map((fila, indice) => (
             <FilaCorreccionLoteUI key={fila.clave} fila={fila} indice={indice}
@@ -1573,6 +1582,11 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                 <p className="mt-2 text-xs text-emerald-950">
                   Saldo pendiente del crédito después del cambio:{' '}
                   <strong>{formatCurrency(lote.revision.simulacion.saldoPendiente)}</strong>
+                </p>
+              )}
+              {lote.revision.simulacion.recibosHistoricosConciliados != null && (
+                <p className="mt-2 text-xs font-semibold text-emerald-950">
+                  Recibos históricos conciliados: {formatCurrency(lote.revision.simulacion.recibosHistoricosConciliados)}. Comprueba el saldo resultante; esta corrección no registra movimientos de caja.
                 </p>
               )}
               {excedenteLote && excedenteLote.total > 0 && (
@@ -1953,7 +1967,7 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
       )}
       {e.id && excedenteVivo > 0 && (
         <p role="alert" className="mt-2 text-[11px] font-semibold text-amber-700">
-          El abonado supera la obligación por {formatCurrency(excedenteVivo)}: ese dinero queda como saldo a favor del cliente en esta cuota.
+          El abonado supera la obligación por {formatCurrency(excedenteVivo)}. La revisión distinguirá el dinero ya distribuido de un saldo a favor.
         </p>
       )}
     </fieldset>
@@ -2307,7 +2321,17 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
         'Corrección de cuotas');
       return;
     }
-    const correcciones = evaluadas.map((e) => e.correccion).filter((c): c is CorreccionCuotaObligacion => c !== null);
+    const cambiosValores = evaluadas.map((e) => e.correccion).filter((c): c is CorreccionCuotaObligacion => c !== null);
+    // En una conciliación de recibos del artículo histórico también deben
+    // viajar los valores confirmados de las filas seleccionadas sin cambios.
+    const confirmaRecibos = esHistorica && prestamo.tipoPrestamo?.toUpperCase() === 'ARTICULO' &&
+      Number(prestamo.interesTotal ?? 0) === 0 && cambiosValores.some(c => c.montoPagado !== undefined);
+    const correcciones = confirmaRecibos ? evaluadas.map(({fila,correccion}) => ({
+      cuotaId:fila.edicion.id,
+      montoCapital:correccion?.montoCapital ?? fila.edicion.registrado.capital,
+      montoInteres:correccion?.montoInteres ?? fila.edicion.registrado.interes,
+      montoPagado:parseCOPInputToNumber(fila.edicion.valores.pagado),
+    })) : cambiosValores;
     if (correcciones.length > 200) {
       showNotification('warning',
         'La expansión del capital supera el máximo de 200 correcciones por lote: reduzca el alcance o corrija en varias tandas.',

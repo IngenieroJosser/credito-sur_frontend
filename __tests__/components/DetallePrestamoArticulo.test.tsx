@@ -51,6 +51,26 @@ test('identifica precio, inicial, total a financiar y el abonado con la inicial 
   ])
 })
 
+test('presenta el recibo histórico íntegro solo en su cuota de origen y no duplica el abono', () => {
+  render(<DetallePrestamo prestamo={{ ...credito, montoPrestamo: 440000, montoTotal: 440000,
+    precioVentaArticulo: 810000, cuotaInicial: 370000, totalPagado: 400000, saldoPendiente: 40000,
+    cuotas: [
+      { numero: 1, id: 'c1', fecha: '2026-10-01', monto: 220000, montoCapital: 220000, montoPagado: 220000,
+        estado: 'PAGADA', excedenteEnviado: 180000, excedentesEnviados: [{numeroCuotaDestino:2,monto:180000,tratamiento:'RECIBO_HISTORICO'}] },
+      { numero: 2, id: 'c2', fecha: '2026-10-15', monto: 220000, montoCapital: 220000, montoPagado: 180000,
+        estado: 'PARCIAL', excedenteRecibido: 180000, excedentesRecibidos: [{numeroCuotaOrigen:1,monto:180000,tratamiento:'RECIBO_HISTORICO'}] },
+    ] }} />)
+  const filas = screen.getAllByRole('row')
+  const abono1 = within(filas[1]).getAllByRole('cell')[4]
+  const abono2 = within(filas[2]).getAllByRole('cell')[4]
+  expect(abono1.textContent?.trim()).toMatch(/^\$\s*400\.000/)
+  expect(abono2.textContent?.trim()).toMatch(/^\$\s*0/)
+  expect(abono2).toHaveTextContent(/Cubierta con.*180\.000/)
+  const valores = within(screen.getByRole('region',{name:'Resumen de la Cuenta'})).getAllByRole('definition')
+  expect(valores[5]).toHaveTextContent('770.000')
+  expect(valores[6]).toHaveTextContent('40.000')
+})
+
 test('no usa un capital histórico discrepante para reconstruir el precio pactado', () => {
   render(<DetallePrestamo prestamo={{ ...credito, montoPrestamo: 1680000 }} />)
   const resumen = within(screen.getByRole('region', { name: 'Resumen de la Cuenta' }))
