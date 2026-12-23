@@ -2479,7 +2479,7 @@ const VistaCobrador = () => {
 
           rutaId: esCierrePendiente ? contextoRegularizacionSnapshot?.rutaId : undefined,
 
-          cuotaId: tipoRegistro === 'PAGO' ? cuotaIdFinal : undefined,
+          cuotaId: cuotaIdFinal || undefined,
 
           cuotaNumeroEsperada: cuotaNumeroFinal,
 

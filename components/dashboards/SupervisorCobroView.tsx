@@ -1690,7 +1690,7 @@ const handleRegistrarPago = useCallback(async (
 
         rutaId: rutaIdFinal,
 
-        cuotaId: tipoRegistro === 'PAGO' ? cuotaIdFinal : undefined,
+        cuotaId: cuotaIdFinal || undefined,
 
         cuotaNumeroEsperada: cuotaNumeroFinal,
 
