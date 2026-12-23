@@ -2321,7 +2321,17 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
         'Corrección de cuotas');
       return;
     }
-    const correcciones = evaluadas.map((e) => e.correccion).filter((c): c is CorreccionCuotaObligacion => c !== null);
+    const cambiosValores = evaluadas.map((e) => e.correccion).filter((c): c is CorreccionCuotaObligacion => c !== null);
+    // En una conciliación de recibos del artículo histórico también deben
+    // viajar los valores confirmados de las filas seleccionadas sin cambios.
+    const confirmaRecibos = esHistorica && prestamo.tipoPrestamo?.toUpperCase() === 'ARTICULO' &&
+      Number(prestamo.interesTotal ?? 0) === 0 && cambiosValores.some(c => c.montoPagado !== undefined);
+    const correcciones = confirmaRecibos ? evaluadas.map(({fila,correccion}) => ({
+      cuotaId:fila.edicion.id,
+      montoCapital:correccion?.montoCapital ?? fila.edicion.registrado.capital,
+      montoInteres:correccion?.montoInteres ?? fila.edicion.registrado.interes,
+      montoPagado:parseCOPInputToNumber(fila.edicion.valores.pagado),
+    })) : cambiosValores;
     if (correcciones.length > 200) {
       showNotification('warning',
         'La expansión del capital supera el máximo de 200 correcciones por lote: reduzca el alcance o corrija en varias tandas.',
