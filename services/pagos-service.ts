@@ -16,6 +16,7 @@ export interface DetallePago {
   montoCapital: number;
   montoInteres: number;
   montoInteresMora: number;
+  montoExcedente?: number;
   /**
    * La cuota a la que se aplico este detalle.
    *

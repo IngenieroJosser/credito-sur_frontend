@@ -25,8 +25,7 @@ import { BARRA_DE_ARRASTRE, CUERPO_HOJA_MODAL, FONDO_HOJA_MODAL, PANEL_HOJA_MODA
 import { cn, formatCOPInputValue, formatCurrency, parseCOPInputToNumber } from '@/lib/utils'
 import { articulosService, type Articulo, type OpcionCuotas } from '@/services/articulos-service'
 import { prestamosService, type CambiosPlanAdministrativo, type CondicionesArticuloHistorico,
-  type SimulacionEdicionPrestamo, type TipoCambioPlan,
-  type TratamientoExcedente } from '@/services/prestamos-service'
+  type SimulacionEdicionPrestamo, type TipoCambioPlan } from '@/services/prestamos-service'
 import type { Cuota, Prestamo } from '@/types/domain'
 import { TipoAmortizacion } from '@/types/enums'
 
@@ -101,13 +100,6 @@ type Borrador = {
   /** Fecha registrada de la cuota móvil al abrir: la propuesta autollenada. */
   primeraFuturaBase: string
 }
-
-const tratamientosExcedente: { value: TratamientoExcedente; label: string; ayuda: string }[] = [
-  { value: 'VENCIDAS', label: 'Cuotas vencidas', ayuda: 'Abona primero las obligaciones vencidas, de la más antigua a la más reciente.' },
-  { value: 'CAPITAL', label: 'Capital', ayuda: 'Como un abono extraordinario: cubre lo exigible y luego prepaga capital desde la siguiente cuota en adelante, condonando el interés no corrido.' },
-  { value: 'SALDO_FAVOR', label: 'Saldo a favor', ayuda: 'Reconoce el dinero a favor del cliente sin aplicarlo a ninguna cuota.' },
-  { value: 'DEVOLUCION', label: 'Devolución', ayuda: 'Registra la salida del dinero por caja cuando efectivamente se devuelve.' },
-]
 
 /** La cuota tiene historial que la hace "protegida": pagos, mora, prórroga o ya no está pendiente. */
 function cuotaCorregible(cuota: Partial<Cuota>, hoy: string) {
@@ -1204,30 +1196,11 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     </h3>
                     <div className="space-y-3 p-4 text-sm">
                       <p className="text-slate-700">
-                        Tratamiento: <span className="font-semibold">
-                          {tratamientosExcedente.find((t) => t.value === plan.excedente!.tratamiento)?.label ?? plan.excedente.tratamiento ?? '—'}
-                        </span>
-                        {plan.excedente.interesCondonadoAdicional > 0 &&
-                          ` · Interés condonado por prepago: ${formatoNumero(plan.excedente.interesCondonadoAdicional)}`}
+                        Queda como saldo a favor del cliente desde cada cuota de origen.
                       </p>
-                      {plan.excedente.aplicaciones.length > 0 && (
-                        <div>
-                          <p className="text-xs font-semibold text-slate-600">Se aplica a obligaciones del mismo crédito</p>
-                          <ul className="mt-1 space-y-1">
-                            {plan.excedente.aplicaciones.map((a) => (
-                              <li key={`${a.numeroCuota}-${a.tratamiento}`} className="flex flex-wrap justify-between gap-x-3 text-slate-800">
-                                <span>Cuota {a.numeroCuota} ({a.tratamiento === 'CAPITAL' ? 'capital' : 'vencidas'})</span>
-                                <span className="font-semibold tabular-nums">{formatoNumero(a.monto)}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
                       {plan.excedente.remanentes.length > 0 && (
                         <div>
-                          <p className="text-xs font-semibold text-slate-600">
-                            {plan.excedente.tratamiento === 'DEVOLUCION' ? 'Se devuelve por caja' : 'Queda como saldo a favor'}
-                          </p>
+                          <p className="text-xs font-semibold text-slate-600">Saldo a favor por cuota</p>
                           <ul className="mt-1 space-y-1">
                             {plan.excedente.remanentes.map((r) => (
                               <li key={r.numeroCuota} className="flex flex-wrap justify-between gap-x-3 text-slate-800">
@@ -1339,7 +1312,6 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                     </div>}
                     {requiereAutorizacion && <div className="space-y-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
                       {ajusteCartera && <p className="font-semibold">Ajuste de cartera: {ajusteCartera.diferenciaCapital > 0 ? 'aumenta' : 'disminuye'} {formatoNumero(Math.abs(ajusteCartera.diferenciaCapital))}</p>}
-                      {plan?.devolucion && <p className="font-semibold">Caja de devolución: {plan.devolucion.nombre}</p>}
                       {ajusteVenta && <p className="font-semibold">Ajuste de la venta: precio {formatoNumero(ajusteVenta.precioAnterior)} → {formatoNumero(ajusteVenta.precioNuevo)} · inicial {formatoNumero(ajusteVenta.inicialAnterior)} → {formatoNumero(ajusteVenta.inicialNueva)}</p>}
                       {cambioArticulo && <p className="font-semibold">Cambio de artículo: {cambioArticulo.nombreAnterior ?? '—'} → {cambioArticulo.nombreNuevo} ({cambioArticulo.unidades} und)</p>}
                       <p>El movimiento original se conserva y el ajuste queda auditado. No se entrega ni devuelve mercancía física.</p>

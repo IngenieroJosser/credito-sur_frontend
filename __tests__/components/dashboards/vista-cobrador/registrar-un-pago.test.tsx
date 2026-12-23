@@ -108,7 +108,7 @@ describe('VistaCobrador: registrar un pago', () => {
     })
   })
 
-  it('un abono se manda con el monto tecleado y sin forzarlo sobre una sola cuota', async () => {
+  it('un abono se manda con el monto tecleado y atado a la cuota de origen', async () => {
     montar()
     await conJornadaLista()
     fireEvent.click(screen.getByText('Abono'))
@@ -119,9 +119,12 @@ describe('VistaCobrador: registrar un pago', () => {
     await waitFor(() => expect(servicios.pagos.registrarPago).toHaveBeenCalledTimes(1))
     expect(servicios.pagos.registrarPago.mock.calls[0][0]).toMatchObject({
       tipoRegistro: 'ABONO',
+      // El monto es el tecleado, no el de la cuota: el abono puede ser menor.
       montoTotal: 20000,
       prestamoId: 'p-1',
-      cuotaId: undefined,
+      // El abono viaja atado a la cuota de origen (la que el cobrador tiene
+      // en la mano); el reparto del sobrante como excedente lo hace el backend.
+      cuotaId: 'q-1',
     })
   })
 

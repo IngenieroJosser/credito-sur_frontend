@@ -192,7 +192,6 @@ export type CuotaSimuladaEdicion = Pick<Cuota, 'numeroCuota' | 'fechaVencimiento
   & Partial<Pick<Cuota, 'montoPagado' | 'fechaVencimientoProrroga'>>
 
 export interface SimulacionEdicionPrestamo {
-  devolucion?: { cajaId: string; nombre: string } | null
   interesTotal: number
   totalFinal: number
   cuotaProyectada: number | null
@@ -235,16 +234,6 @@ export interface SimulacionEdicionPrestamo {
   }>
   excedente?: {
     total: number
-    tratamiento: 'VENCIDAS' | 'CAPITAL' | 'SALDO_FAVOR' | 'DEVOLUCION' | null
-    aplicaciones: Array<{
-      origenCuotaId: string
-      numeroCuota: number
-      monto: number
-      montoCapital: number
-      montoInteres: number
-      montoInteresMora: number
-      tratamiento: string
-    }>
     remanentes: Array<{
       origenCuotaId: string
       numeroCuota: number
@@ -253,7 +242,6 @@ export interface SimulacionEdicionPrestamo {
       montoInteres: number
       montoInteresMora: number
     }>
-    interesCondonadoAdicional: number
     saldoAFavor: number
   } | null
 }
@@ -270,15 +258,12 @@ export interface CorreccionCuotaObligacion {
   montoPagado?: number
 }
 
-export type TratamientoExcedente = 'VENCIDAS' | 'CAPITAL' | 'SALDO_FAVOR' | 'DEVOLUCION'
-
 export interface CambiosPlanAdministrativo extends CambiosPrestamo {
   precioPactado?: string
   productoId?: string
   fechaPrimerCobro?: string
   fechaSiguienteCuota?: string
   correccionesCuotas?: CorreccionCuotaObligacion[]
-  tratamientoExcedente?: TratamientoExcedente
   /** Solo créditos de carga histórica: reescribe únicamente los vencimientos. */
   soloCalendario?: boolean
   /** Solo cartera histórica sin pagos reales: reemplaza el plan completo de cuotas. */
