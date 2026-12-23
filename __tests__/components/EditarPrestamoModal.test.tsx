@@ -169,6 +169,39 @@ it('pide autorización expresa para el ajuste contable de capital', async () => 
   }))
 })
 
+it('permite reconstruir el plan de un efectivo histórico fijando el capital importado', async () => {
+  rol = 'ADMIN'
+  obtener.mockResolvedValue({ ...credito, cargaHistoricaEn: '2026-10-10', motivoBloqueoPlan: 'El crédito ya tiene pagos.', totalPagado: 240000 })
+  const plan = {
+    huella: 'c'.repeat(64), interesTotal: 120000, totalFinal: 720000, saldoPendiente: 480000,
+    cuotaProyectada: 144000, plazoInteresMeses: 1, cuotasConservadas: 0,
+    cuotas: [{ numeroCuota: 1, fechaVencimiento: '2026-08-08', monto: 144000, montoCapital: 120000, montoInteres: 24000 }],
+  }
+  const simularPlan = jest.mocked(prestamosService.simularPlanAdministrativo)
+  const confirmarPlan = jest.mocked(prestamosService.confirmarPlanAdministrativo)
+  simularPlan.mockResolvedValue(plan)
+  confirmarPlan.mockResolvedValue(plan)
+  render(<EditarPrestamoModal id={credito.id} onClose={jest.fn()} />)
+  // Corregir el capital importado no deshabilita la reconstrucción del plan.
+  fireEvent.change(await screen.findByLabelText('Capital (COP)'), { target: { value: '600000' } })
+  const reconstruir = await screen.findByRole('checkbox', { name: /Reconstruir el plan completo/ })
+  expect(reconstruir).toBeEnabled()
+  fireEvent.click(reconstruir)
+  // El capital real viaja en la petición de reconstrucción.
+  await waitFor(() => expect(simularPlan).toHaveBeenCalledWith(credito.id, expect.objectContaining({
+    monto: 600000, reconstruirPlan: true,
+  })))
+  const confirmacion = await screen.findByRole('checkbox', { name: /soportes justifican/ })
+  fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Capital tomado de la tarjeta física' } })
+  fireEvent.click(confirmacion)
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(confirmarPlan).toHaveBeenCalledWith(credito.id, expect.objectContaining({
+    monto: 600000, reconstruirPlan: true, version: 4, huella: plan.huella,
+    motivo: 'Capital tomado de la tarjeta física', tipoCambio: 'CORRECCION', autorizaAjusteCartera: true,
+  })))
+  expect(guardar).not.toHaveBeenCalled()
+})
+
 it('muestra primero los importes registrados y conserva la mora al simular y guardar', async () => {
   simular.mockResolvedValue({
     interesTotal: 243000, totalFinal: 1143000, cuotaProyectada: 190500, plazoInteresMeses: 1.5,

@@ -374,6 +374,11 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   const corrigeLiquidado = admin && credito?.estado === 'PAGADO'
   const bloqueado = estadoCerrado || Boolean(bloqueo && !admin)
   const articuloHistorico = admin && esArticulo && Boolean(credito?.cargaHistoricaEn)
+  // EFECTIVO de carga histórica: el capital importado puede estar mal y la
+  // edición normal no lo admite (las cuotas vencidas quedan protegidas y la
+  // propuesta no puede bajarles el importe). La reconstrucción sí rehace el
+  // plan completo con el capital real.
+  const efectivoHistorico = admin && !esArticulo && Boolean(credito?.cargaHistoricaEn)
   const cambios = useMemo(() => borrador && original && !bloqueado
     ? condicionesEditadas(borrador, original, esArticulo, admin) : {}, [borrador, original, bloqueado, esArticulo, admin])
   const cuotasRegistradas = credito?.cuotas ?? cuotasVacias
@@ -389,7 +394,11 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
   // calculado. Disponible para créditos históricos o recientes cuando no hay
   // pagos reales/prórrogas. Si además cambian importes de artículo histórico,
   // la reconstrucción se ejecuta dentro del flujo `articulo`.
-  const CLAVES_RECONSTRUCCION = new Set(['cantidadCuotas', 'frecuenciaPago', 'fechaPrimerCobro', 'plazoMeses', 'tasaInteres'])
+  const CLAVES_RECONSTRUCCION = new Set([
+    'cantidadCuotas', 'frecuenciaPago', 'fechaPrimerCobro', 'plazoMeses', 'tasaInteres',
+    // EFECTIVO histórico: la reconstrucción también fija el capital importado.
+    ...(efectivoHistorico ? ['monto'] : []),
+  ])
   const clavesParaReconstruir = Object.keys(cambios).filter(
     (k) => !(esArticulo && k === 'cuotaInicial' && nuevaInicial === 0),
   )
@@ -446,6 +455,7 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
       peticion = { modo: 'administrativo', datos: {
         version: credito?.version,
         cantidadCuotas: Number(borrador!.cuotas),
+        ...(efectivoHistorico && cambios.monto !== undefined ? { monto: cambios.monto } : {}),
         ...(cambios.plazoMeses !== undefined ? { plazoMeses: cambios.plazoMeses } : {}),
         ...(cambios.frecuenciaPago !== undefined ? { frecuenciaPago: cambios.frecuenciaPago } : {}),
         ...(cambios.fechaPrimerCobro !== undefined ? { fechaPrimerCobro: cambios.fechaPrimerCobro } : {}),
@@ -1079,9 +1089,9 @@ export default function EditarPrestamoModal({ id, onClose, onSuccess }: Props) {
                           <span className="font-semibold">Reconstruir el plan completo
                             <span id={`${titulo}-reconstruir-ayuda`} className="mt-0.5 block text-xs font-normal text-slate-600">
                               Reemplaza todas las cuotas por el plan del número indicado y reparte el abonado
-                              en cascada. Para planes importados ficticios o tasas por corregir.
+                              en cascada. Para planes importados ficticios{efectivoHistorico ? ', capital por corregir' : ''} o tasas por corregir.
                               <AyudaContextual tamano="pequeno" de="reconstruir el plan completo"
-                                texto="Reemplaza todas las cuotas por el plan del número indicado y reparte el dinero abonado en cascada, igual que en la importación. Úselo cuando el plan importado tiene cuotas ficticias o hay que recalcular el interés con una tasa nueva. Conserva capital, precio, inicial, abonado y saldo; si cambia la tasa, el interés total se recalcula y el saldo se ajusta. Las cuotas abonadas conservan su fecha de pago (repartida por el dinero cubierto) y los valores cuota a cuota quedan en auditoría. Solo aplica si ninguna cuota tiene pagos reales, prórrogas, mora ni ajustes. No se combina con cambios de capital, precio, inicial, método ni corrección de cuotas; el plazo y la tasa sí pueden corregirse." />
+                                texto={`Reemplaza todas las cuotas por el plan del número indicado y reparte el dinero abonado en cascada, igual que en la importación. Úselo cuando el plan importado tiene cuotas ficticias o hay que recalcular el interés con una tasa nueva. Conserva precio, inicial, abonado y saldo${efectivoHistorico ? ' (y también admite corregir el capital importado de este préstamo de efectivo histórico)' : ' y capital'}; si cambia la tasa, el interés total se recalcula y el saldo se ajusta. Las cuotas abonadas conservan su fecha de pago (repartida por el dinero cubierto) y los valores cuota a cuota quedan en auditoría. Solo aplica si ninguna cuota tiene pagos reales, prórrogas, mora ni ajustes. No se combina con cambios de precio, inicial, método ni corrección de cuotas${efectivoHistorico ? '' : ', ni de capital'}; el plazo y la tasa sí pueden corregirse.`} />
                             </span>
                           </span>
                         </label>
