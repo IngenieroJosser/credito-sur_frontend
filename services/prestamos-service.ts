@@ -232,6 +232,7 @@ export interface SimulacionEdicionPrestamo {
     antes: { monto: number; montoCapital: number; montoInteres: number; montoInteresMora: number; montoPagado: number }
     despues: { monto: number; montoCapital: number; montoInteres: number; montoInteresMora: number; montoPagado: number }
   }>
+  recibosHistoricosConciliados?: number
   excedente?: {
     total: number
     remanentes: Array<{
