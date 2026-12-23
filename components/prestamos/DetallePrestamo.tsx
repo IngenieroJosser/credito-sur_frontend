@@ -1586,7 +1586,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
               )}
               {lote.revision.simulacion.recibosHistoricosConciliados != null && (
                 <p className="mt-2 text-xs font-semibold text-emerald-950">
-                  Recibos históricos conciliados: {formatCurrency(lote.revision.simulacion.recibosHistoricosConciliados)}. Se conserva el saldo y no se registra dinero adicional.
+                  Recibos históricos conciliados: {formatCurrency(lote.revision.simulacion.recibosHistoricosConciliados)}. Comprueba el saldo resultante; esta corrección no registra movimientos de caja.
                 </p>
               )}
               {excedenteLote && excedenteLote.total > 0 && (
