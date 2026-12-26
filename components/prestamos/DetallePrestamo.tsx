@@ -270,18 +270,23 @@ function recibosHistoricos(cuota: CuotaUI) {
 function datosCuota(cuota: CuotaUI) {
   const montoPagado = cuota?.montoPagado != null ? Number(cuota.montoPagado) : null;
   /*
-   * El abonado que se muestra es el RECONOCIDO por la cuota (montoPagado,
-   * topado a la obligación): es el único valor que cuadra con Pendiente
-   * (Abonado + Pendiente = Cuota) y con el total del crédito. El bruto que
-   * el cliente entregó en la visita —incluido el excedente reenviado— ya
-   * se detalla en DesgloseAbonoCuota ("Dio $X · +exc. → #N"); sumarlo aquí
-   * duplicaba el excedente: la cuota origen lo mostraba bruto y la destino
-   * lo llevaba dentro de su abono.
+   * El abonado que se muestra es lo que el cliente entregó en la visita,
+   * como en la tarjeta física: lo reconocido por la cuota (montoPagado) más
+   * el excedente que quedó A FAVOR en esta cuota —el de pagos nuevos
+   * (`excedentePago`) y el de correcciones (`SALDO_FAVOR`, que no se movió
+   * a ninguna otra cuota). Los excedentes que la cuota reenvió a OTRAS
+   * cuotas (VENCIDAS/CAPITAL/RECIBO_HISTORICO) no se suman: ya están
+   * dentro del abono de la cuota destino y sumarlos duplicaría el dinero.
    */
+  const favorEnCuota =
+    Math.max(0, Number(cuota.excedentePago ?? 0)) +
+    (cuota.excedentesEnviados ?? [])
+      .filter((e) => e.tratamiento === 'SALDO_FAVOR')
+      .reduce((s, e) => s + Number(e.monto || 0), 0);
   const abonoConocido =
     montoPagado == null
       ? null
-      : montoPagado + Math.max(0, Number(cuota.excedentePago ?? 0)) +
+      : montoPagado + favorEnCuota +
         recibosHistoricos(cuota).origen - recibosHistoricos(cuota).destino -
         (cuota.excedentesRecibidos ?? []).filter(a => a.tratamiento === 'EXCEDENTE')
           .reduce((s, a) => s + Number(a.monto), 0);
@@ -2545,30 +2550,23 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
       ),
     }));
     /*
-     * Última cuota pendiente: como los excedentes de pagos anteriores ya
-     * bajaron el saldo del crédito, aquí solo se cobra el remanente —la
-     * tarjeta física anota lo mismo. Se calcula como saldo menos lo que
-     * deben las cuotas anteriores; si no hay excedente, no cambia nada.
+     * Cuotas pendientes: como los excedentes de pagos anteriores ya bajaron
+     * el saldo del crédito, cada cuota cobra lo que quede del saldo en
+     * orden —la última cobra el remanente, como en la tarjeta física—. Se
+     * anota `pendienteEfectivo` solo donde el saldo se agota antes del
+     * valor de la cuota; si no hay excedente, no cambia nada.
      */
     const saldo = Number(prestamo.saldoPendiente ?? 0);
     if (saldo > 0) {
-      const esPendiente = (c: (typeof base)[number]) => {
+      let restante = saldo;
+      for (const c of base) {
         const { pendienteCuota } = datosCuota(c);
-        return (pendienteCuota ?? 0) > 0;
-      };
-      let ultimaIdx = -1;
-      for (let i = base.length - 1; i >= 0; i--) {
-        if (esPendiente(base[i])) { ultimaIdx = i; break; }
-      }
-      if (ultimaIdx >= 0) {
-        const previas = base
-          .slice(0, ultimaIdx)
-          .filter(esPendiente)
-          .reduce((s, c) => s + (datosCuota(c).pendienteCuota ?? 0), 0);
-        const { pendienteCuota } = datosCuota(base[ultimaIdx]);
-        const efectivo = Math.round((saldo - previas) * 100) / 100;
-        if (efectivo > 0 && efectivo < (pendienteCuota ?? 0)) {
-          base[ultimaIdx] = { ...base[ultimaIdx], pendienteEfectivo: efectivo };
+        const pendiente = pendienteCuota ?? 0;
+        if (pendiente <= 0) continue;
+        const efectivo = Math.round(Math.min(pendiente, Math.max(0, restante)) * 100) / 100;
+        restante = Math.round((restante - efectivo) * 100) / 100;
+        if (efectivo > 0 && efectivo < pendiente) {
+          Object.assign(c, { pendienteEfectivo: efectivo });
         }
       }
     }
