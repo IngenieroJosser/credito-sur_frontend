@@ -137,6 +137,10 @@ const detallesDeFallo = (fallo: unknown) => {
  */
 const MAX_RETRIES = 3
 
+export function esReintentable(item: Pick<OfflineQueueItem, 'retries'>) {
+  return item.retries < MAX_RETRIES
+}
+
 /**
  * Id del usuario sacado del propio token, sin llamar al servidor.
  *
@@ -367,9 +371,7 @@ export function mapearPrestamoDescargado(p: FilaPrestamoDescargable): OfflinePre
 // falso para que alguien lo revisara. En una ruta de 40 cobros al dia son 40
 // conflictos inventados.
 //
-// La causa: `processQueue` no tenia guarda de reentrada y tiene tres
-// llamadores independientes -el efecto de reconexion y el sondeo periodico de
-// `use-auto-sync`, mas `useOffline`-. Al volver la senal coinciden dos, leen
+// Sin guarda de reentrada, la subida inmediata y el chequeo de red pueden leer
 // el mismo item en `pending` antes de que ninguno escriba `syncing`, y lo
 // envian los dos. Marcar el item no basta: la carrera esta ANTES de la marca.
 //
@@ -494,7 +496,7 @@ export const syncManager = {
       )
 
       // Reintentar fallidos con menos de MAX_RETRIES
-      const retryable = failed.filter((item) => item.retries < MAX_RETRIES)
+      const retryable = failed.filter(esReintentable)
       // Orden CRONOLÓGICO (por fecha de creación): garantiza que una entidad se
       // cree antes que las operaciones que la referencian (no puedes referenciar
       // algo antes de crearlo). Esto hace que el remapeo temp→real funcione:

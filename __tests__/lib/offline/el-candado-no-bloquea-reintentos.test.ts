@@ -1,4 +1,7 @@
 import { syncManager } from '@/lib/offline/syncManager'
+import { act, renderHook } from '@testing-library/react'
+import { useOffline } from '@/hooks/useOffline'
+import { checkRealConnectivity, checkRealConnectivityForce } from '@/lib/offline/connectivity'
 import { offlineQueue } from '@/lib/offline/offlineQueue'
 import { apiClient } from '@/lib/api/apiClient'
 import type { OfflineQueueItem } from '@/lib/offline/offlineDb'
@@ -28,6 +31,12 @@ import type { OfflineQueueItem } from '@/lib/offline/offlineDb'
  * efecto financiero por operacion logica».
  */
 
+jest.mock('@/lib/offline/connectivity', () => ({
+  checkRealConnectivity: jest.fn(),
+  checkRealConnectivityForce: jest.fn(),
+  setConnectivityResult: jest.fn(),
+}))
+
 jest.mock('@/lib/api/apiClient', () => ({
   apiClient: { request: jest.fn() },
 }))
@@ -40,6 +49,8 @@ jest.mock('@/lib/offline/offlineQueue', () => ({
     remove: jest.fn(),
     countPending: jest.fn(async () => 0),
     countFailed: jest.fn(async () => 0),
+    countSyncing: jest.fn(async () => 0),
+    countCompleted: jest.fn(async () => 0),
   },
 }))
 
@@ -102,6 +113,56 @@ describe('el candado de subida no bloquea reintentos legitimos', () => {
     cola.getFailed.mockResolvedValue([])
     cola.updateStatus.mockResolvedValue(undefined)
     cola.remove.mockResolvedValue(undefined)
+  })
+
+  it('recupera un cliente sin evento online y reintenta solo hasta que se confirma', async () => {
+    jest.useFakeTimers()
+    const cliente = pagoEnCola({
+      type: 'cliente_create', endpoint: '/clients', tempId: 'temp-1',
+      data: { nombres: 'Ana', idempotencyKey: CLAVE },
+    })
+    jest.mocked(checkRealConnectivity).mockResolvedValueOnce(false).mockResolvedValue(true)
+    jest.mocked(offlineQueue.countPending).mockResolvedValueOnce(1).mockResolvedValueOnce(1).mockResolvedValue(0)
+    cola.getPending.mockResolvedValueOnce([cliente]).mockResolvedValue([])
+    pedir.mockRejectedValueOnce(new Error('Sin conexión')).mockResolvedValueOnce({ data: { id: 'cliente-real' } })
+    const vista = renderHook(() => useOffline())
+    const avanzar = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+    try {
+      await avanzar(0)
+      expect(pedir).not.toHaveBeenCalled()
+      await avanzar(30000)
+      expect(cola.updateStatus).toHaveBeenCalledWith(cliente.id, 'failed', 'Sin conexión', 1)
+      cola.getFailed.mockResolvedValue([{ ...cliente, status: 'failed', retries: 1 }])
+      await avanzar(30000)
+      expect(cola.updateStatus).toHaveBeenCalledWith(cliente.id, 'completed')
+      cola.getFailed.mockResolvedValue([])
+      await avanzar(30000)
+      expect(clavesEnviadas()).toEqual([CLAVE, CLAVE])
+      expect(pedir.mock.calls.map(([args]) => args.url)).toEqual(['/clients', '/clients'])
+    } finally {
+      vista.unmount()
+      jest.useRealTimers()
+    }
+  })
+
+  it('al volver la red comprueba la conexión sin caché y respeta el límite de reintentos', async () => {
+    jest.mocked(checkRealConnectivity).mockResolvedValue(false)
+    jest.mocked(checkRealConnectivityForce).mockResolvedValue(true)
+    cola.getFailed.mockResolvedValue([pagoEnCola({ status: 'failed', retries: 3 })])
+    const vista = renderHook(() => useOffline())
+    try {
+      await act(async () => { window.dispatchEvent(new Event('offline')) })
+      await act(async () => { window.dispatchEvent(new Event('online')) })
+      expect(checkRealConnectivityForce).toHaveBeenCalledTimes(1)
+      expect(pedir).not.toHaveBeenCalled()
+      expect(vista.result.current.failedOps).toBe(1)
+      cola.getFailed.mockResolvedValue([pagoEnCola({ status: 'failed', retries: 1 })])
+      pedir.mockResolvedValue({ data: { id: 'pago-real' } })
+      await act(async () => { window.dispatchEvent(new Event('online')) })
+      expect(pedir).toHaveBeenCalledTimes(1)
+    } finally {
+      vista.unmount()
+    }
   })
 
   it('dos llamadas simultaneas mandan UNA sola peticion', async () => {

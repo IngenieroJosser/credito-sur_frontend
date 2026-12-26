@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { syncManager, SyncResult } from '@/lib/offline/syncManager'
-import { checkRealConnectivity, setConnectivityResult } from '@/lib/offline/connectivity'
+import { esReintentable, syncManager, SyncResult } from '@/lib/offline/syncManager'
+import { checkRealConnectivity, checkRealConnectivityForce, setConnectivityResult } from '@/lib/offline/connectivity'
 import { anotarChequeo } from '@/lib/offline/aviso-de-backend'
 
 export interface OfflineState {
@@ -17,7 +17,7 @@ export interface OfflineState {
   lastSyncResult: SyncResult | null
 }
 
-export function useOffline() {
+export function useOffline(automatico = true) {
   // Estado inicial: browserOnline usa navigator.onLine, backendReachable inicia en true
   const [state, setState] = useState<OfflineState>({
     isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -59,19 +59,21 @@ export function useOffline() {
       const db = (await import('@/lib/offline/offlineQueue')).offlineQueue
       const [pending, failed, syncing, completed] = await Promise.all([
         db.countPending(),
-        db.countFailed(),
+        db.getFailed(),
         db.countSyncing(),
         db.countCompleted(),
       ])
       setState((prev) => ({
         ...prev,
         pendingOps: pending,
-        failedOps: failed,
+        failedOps: failed.length,
         syncingOps: syncing,
         completedOps: completed,
       }))
+      return pending > 0 || failed.some(esReintentable)
     } catch {
       // IndexedDB puede no estar disponible en SSR
+      return false
     }
   }, [])
 
@@ -118,8 +120,20 @@ export function useOffline() {
     }
   }, [])
 
-  // Escuchar cambios de conectividad
+  // La red puede volver sin que el navegador emita "online" (p. ej. al
+  // recuperarse el servidor). El mismo chequeo de salud impulsa la cola.
   useEffect(() => {
+    let vigente = true
+    const comprobar = async (reconexion = false) => {
+      if (!browserOnlineRef.current) return
+      const backendOk = await (reconexion ? checkRealConnectivityForce() : checkRealConnectivity())
+      if (!vigente || !browserOnlineRef.current) return
+      const disponible = pasarPorLaRegla(backendOk)
+      setState(prev => ({ ...prev, backendReachable: disponible }))
+      const hayTrabajo = await refreshCounts()
+      if (vigente && automatico && backendOk && hayTrabajo) await syncNow()
+    }
+
     const handleOnline = () => {
       // Actualizar el ref inmediatamente antes del setState
       browserOnlineRef.current = true
@@ -127,20 +141,7 @@ export function useOffline() {
       // Marcar que el navegador está online, pero NO asumir que el backend está disponible
       setState((prev) => ({ ...prev, browserOnline: true, isOnline: true }))
 
-      // Validar conectividad real del backend antes de sincronizar
-      void checkRealConnectivity().then((backendOk) => {
-        setState((prev) => ({
-          ...prev,
-          backendReachable: pasarPorLaRegla(backendOk),
-        }))
-
-        setConnectivityResult(backendOk)
-
-        // Solo sincronizar si el backend responde
-        if (backendOk) {
-          void syncNow()
-        }
-      })
+      void comprobar(true)
     }
 
     const handleOffline = () => {
@@ -168,63 +169,18 @@ export function useOffline() {
     window.addEventListener('offline', handleOffline)
     window.addEventListener('offline-queue-changed', refreshCounts)
 
-    // Verificar conectividad real del backend al montar
-    checkRealConnectivity().then((backendOk) => {
-      setState((prev) => ({
-        ...prev,
-        backendReachable: pasarPorLaRegla(backendOk),
-      }))
-      setConnectivityResult(backendOk)
-    })
-
-    // Cargar contadores iniciales
-    refreshCounts()
+    if (browserOnlineRef.current) void comprobar()
+    else handleOffline()
+    const interval = setInterval(() => void comprobar(), 30_000)
 
     return () => {
+      vigente = false
+      clearInterval(interval)
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
       window.removeEventListener('offline-queue-changed', refreshCounts)
     }
-  }, [syncNow, refreshCounts])
-
-  // Polling cada 30s: verificar conectividad del backend + actualizar contadores
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      // Si el navegador está offline, no hacer ping al backend
-      if (!browserOnlineRef.current) {
-        setState((prev) => {
-          if (!prev.backendReachable) return prev
-
-          setConnectivityResult(false)
-          return {
-            ...prev,
-            backendReachable: false,
-          }
-        })
-
-        await refreshCounts()
-        return
-      }
-
-      // Si el navegador está online, verificar conectividad del backend
-      const backendOk = await checkRealConnectivity()
-
-      const aMostrar = pasarPorLaRegla(backendOk)
-
-      setState((prev) => {
-        if (prev.backendReachable !== aMostrar) {
-          setConnectivityResult(backendOk)
-          return { ...prev, backendReachable: aMostrar }
-        }
-
-        return prev
-      })
-
-      await refreshCounts()
-    }, 30_000)
-
-    return () => clearInterval(interval)
-  }, [refreshCounts])
+  }, [syncNow, refreshCounts, pasarPorLaRegla, automatico])
 
   return {
     ...state,

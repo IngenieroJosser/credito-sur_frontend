@@ -93,7 +93,7 @@ export default function ServiceWorkerRegister() {
       setTimeout(syncPush, 5000);
     }
 
-    // Auto-sync cuando vuelve la conexión (confirmado con ping real)
+    // useOffline coordina la subida al reconectar. Aquí solo se renueva la sesión.
     const handleOnline = async () => {
       const reallyOnline = await checkRealConnectivity();
       if (!reallyOnline) return; // WiFi sin internet real
@@ -105,7 +105,6 @@ export default function ServiceWorkerRegister() {
         renewOfflineSession();
       }
 
-      syncManager.processQueue().catch(() => {});
     };
 
     // Track tiempo offline

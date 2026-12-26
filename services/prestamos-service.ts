@@ -106,6 +106,7 @@ export interface Cuota {
    * no la tienen y la fecha del abono sí se puede corregir aquí.
    */
   tienePagoReal?: boolean
+  montoCobrosVigentes?: number
   creadoEn: string
   actualizadoEn: string
 }
@@ -192,6 +193,12 @@ export type CuotaSimuladaEdicion = Pick<Cuota, 'numeroCuota' | 'fechaVencimiento
   & Partial<Pick<Cuota, 'montoPagado' | 'fechaVencimientoProrroga'>>
 
 export interface SimulacionEdicionPrestamo {
+  fechasCuotas?: {
+    cuotaId: string
+    numeroCuota: number
+    antes: { vencimiento: string; abono: string | null }
+    despues: { vencimiento: string; abono: string | null }
+  }[]
   interesTotal: number
   totalFinal: number
   cuotaProyectada: number | null
@@ -265,6 +272,7 @@ export interface CambiosPlanAdministrativo extends CambiosPrestamo {
   fechaPrimerCobro?: string
   fechaSiguienteCuota?: string
   correccionesCuotas?: CorreccionCuotaObligacion[]
+  fechasCuotas?: { cuotaId: string; nuevaFechaPago?: string; nuevaFechaVencimiento?: string }[]
   /** Solo créditos de carga histórica: reescribe únicamente los vencimientos. */
   soloCalendario?: boolean
   /** Solo cartera histórica sin pagos reales: reemplaza el plan completo de cuotas. */
