@@ -278,6 +278,7 @@ export default function DetallePrestamoModal({ id, onClose, onUpdated, includeAr
             // administrativa; sin él (respaldo offline) se conserva la
             // lectura conservadora por _count.
             tienePagoReal: c.tienePagoReal ?? (c._count?.detallesPago ?? 0) > 0,
+            montoCobrosVigentes: c.montoCobrosVigentes,
           })),
         });
       } catch (err) {

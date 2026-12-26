@@ -16,7 +16,6 @@ import {
 import { Modal } from '@/components/ui/Modal';
 import { syncManager } from '@/lib/offline/syncManager';
 import { useOffline } from '@/hooks/useOffline';
-import { useAutoSync } from '@/hooks/use-auto-sync';
 import { offlineQueue } from '@/lib/offline/offlineQueue';
 import { OfflineQueueItem } from '@/lib/offline/offlineDb';
 
@@ -51,8 +50,6 @@ export default function OfflineIndicator() {
     lastSyncResult,
   } = useOffline();
   
-  // Activar sincronización automática y polling cada 5 minutos
-  useAutoSync(300000); 
 
   const [expanded, setExpanded] = useState(false);
   const [queueItems, setQueueItems] = useState<Array<OfflineQueueItem | ActividadManual>>([]);

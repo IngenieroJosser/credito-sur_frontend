@@ -46,7 +46,7 @@ type TrabajoDeCola = {
 }
 
 const SyncStatusPage = () => {
-  const { isOnline, pendingOps, failedOps, isSyncing, syncNow, downloadForOffline } = useOffline()
+  const { isOnline, pendingOps, failedOps, isSyncing, syncNow, downloadForOffline } = useOffline(false)
   const { rol } = usePermission()
   const [clientTime, setClientTime] = useState<string>('')
   const [queueItems, setQueueItems] = useState<OfflineQueueItem[]>([])

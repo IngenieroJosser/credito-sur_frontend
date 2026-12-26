@@ -188,6 +188,7 @@ export interface PrestamoDetalle {
     /** La cuota tiene DetallePago real detrás: su fecha de pago se corrige
      *  desde el historial de pagos, no desde «Corregir cuota». */
     tienePagoReal?: boolean;
+    montoCobrosVigentes?: number;
   }[];
 }
 
@@ -210,6 +211,7 @@ interface EdicionCuota {
   fecha: string; fechaOriginal: string;
   fechaAbono: string; fechaAbonoOriginal: string; tieneAbono: boolean;
   tienePagoReal: boolean;
+  montoCobrosVigentes?: number;
   motivo: string;
   /** Borrador de la corrección: la obligación total de la cuota (capital +
    *  interés + mora) y el abonado en cartera histórica, en pesos con miles. */
@@ -327,6 +329,7 @@ function datosEdicionCuota(cuota: CuotaUI, cargaHistoricaEn: boolean): EdicionCu
     fecha: claveVenc, fechaOriginal: claveVenc,
     fechaAbono: claveAbono, fechaAbonoOriginal: claveAbono,
     tieneAbono, tienePagoReal: Boolean(cuota.tienePagoReal), motivo: '',
+    montoCobrosVigentes: cuota.montoCobrosVigentes,
     valores: {
       obligacion: formatMilesCOP(capital + interes + mora), pagado: formatMilesCOP(pagado),
     },
@@ -375,17 +378,14 @@ function edicionCuotaVacia(): EdicionCuota {
 /**
  * La fecha del abono se corrige cuando la cuota ya tiene abonado registrado
  * (`tieneAbono`) o cuando el borrador histórico le está asignando uno en la
- * misma corrección: los valores se confirman primero y la fecha después, así
- * que al llegar al endpoint el `montoPagado` ya quedó guardado.
+ * misma corrección: la simulación valida los valores y las fechas juntos.
  */
 function permiteCorregirAbonado(editando: EdicionCuota, esHistorica: boolean): boolean {
-  // En cartera histórica o en cuotas sin pago real registrado, el abonado
-  // y su fecha se pueden corregir/asignar administrativamente aquí.
-  return esHistorica || !editando.tienePagoReal;
+  return esHistorica || (!editando.tienePagoReal && editando.tieneAbono);
 }
 
 function permiteCorregirFechaAbono(editando: EdicionCuota, esHistorica: boolean): boolean {
-  return permiteCorregirAbonado(editando, esHistorica);
+  return !editando.tienePagoReal && permiteCorregirAbonado(editando, esHistorica);
 }
 
 /** ¿La fila tiene algún cambio de fecha pendiente de aplicar? */
@@ -1365,7 +1365,7 @@ type LoteCorreccionProps = {
   motivo: string;
   onMotivo: (v: string) => void;
   enRevision: boolean;
-  revision: { correcciones: CorreccionCuotaObligacion[]; simulacion: SimulacionEdicionPrestamo } | null;
+  revision: { datos: CambiosPlanAdministrativo; simulacion: SimulacionEdicionPrestamo } | null;
   autorizo: boolean;
   onAutorizo: (v: boolean) => void;
   onElegirCuota: (clave: string, cuotaId: string) => void;
@@ -1418,6 +1418,18 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   const enRevision = vistaLote ? Boolean(lote?.enRevision) : Boolean(revisionCuota);
   const motivoListo = (editandoCuota?.motivo.trim().length ?? 0) >= 10;
   const puedeConfirmar = !vistaLote && motivoListo && valido && (!enRevision || autorizoCuota);
+  const fechasRevision = (vistaLote ? lote?.revision : revisionCuota)?.simulacion.fechasCuotas;
+  const resumenFechas = fechasRevision?.map(({ cuotaId, numeroCuota, antes, despues }) => (
+    <div key={cuotaId} className="mt-2 text-xs text-emerald-950">
+      <strong>Cuota {numeroCuota}</strong>
+      {antes.vencimiento !== despues.vencimiento && (
+        <p>Vencimiento: {formatDate(antes.vencimiento)} → {formatDate(despues.vencimiento)}</p>
+      )}
+      {antes.abono !== despues.abono && (
+        <p>Abono: {antes.abono ? formatDate(antes.abono) : 'Sin fecha'} → {despues.abono && formatDate(despues.abono)}</p>
+      )}
+    </div>
+  ));
   const resumenCuota = editandoCuota
     ? revisionCuota?.simulacion.correccionesCuotas?.find((c) => c.cuotaId === editandoCuota.id)
     : undefined;
@@ -1458,12 +1470,6 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
   const idsLote = filasLote.map((f) => f.edicion.id).filter(Boolean);
   const hayCuotaVacia = filasLote.some((f) => !f.edicion.id);
   const hayRepetidaLote = new Set(idsLote).size !== idsLote.length;
-  // Las cuotas se corrigen en orden y sin saltos: el lote solo puede cubrir
-  // las primeras N cuotas pendientes (N = filas). Así no se puede tomar una
-  // cuota futura dejando sin corregir la actual.
-  const idsPermitidosLote = new Set(
-    (lote?.cuotas ?? []).slice(0, Math.max(filasLote.length, 1)).map((c) => c.id as string));
-  const haySaltoLote = filasLote.some((f) => f.edicion.id && !idsPermitidosLote.has(f.edicion.id));
   const algunaInvalidaLote = filasLote.some((f) => {
     if (!f.edicion.id) return false;
     const r = correccionDeValores(f.edicion, esHistorica);
@@ -1474,7 +1480,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
     return r.cambio || tieneCambioFechasCuota(f.edicion, esHistorica);
   });
   const puedeConfirmarLote = Boolean(lote) && motivoLoteListo && !hayCuotaVacia &&
-    !hayRepetidaLote && !haySaltoLote && !algunaInvalidaLote && hayCambiosLote && (!enRevision || Boolean(lote?.autorizo));
+    !hayRepetidaLote && !algunaInvalidaLote && hayCambiosLote && (!enRevision || Boolean(lote?.autorizo));
   const idsOcupados = new Set(idsLote);
   const corregidasLote = lote?.revision?.simulacion.correccionesCuotas?.filter((c) =>
     c.antes.monto !== c.despues.monto || c.antes.montoPagado !== c.despues.montoPagado ||
@@ -1527,12 +1533,11 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
         <div className="mt-4 space-y-4">
           <p className="text-xs text-slate-600">
             Corrija las fechas y la obligación de varias cuotas del mismo crédito; el cambio queda auditado.
-            Las obligaciones se revisan y confirman una sola vez para todo el lote.
-            Las cuotas se eligen en orden, sin saltos. En cartera histórica revise también los abonos de las cuotas posteriores: registre cero únicamente cuando no exista un recibo independiente.
+            Elija las cuotas que necesite. Fechas e importes se guardan juntos. En cartera histórica registre cero solo si no hubo un recibo independiente.
           </p>
           {lote.filas.map((fila, indice) => (
             <FilaCorreccionLoteUI key={fila.clave} fila={fila} indice={indice}
-              cuotas={lote.cuotas.slice(0, Math.max(filasLote.length, 1))}
+              cuotas={lote.cuotas}
               idsOcupados={idsOcupados} esHistorica={esHistorica} guardando={guardando}
               onElegirCuota={lote.onElegirCuota} onActualizar={lote.onActualizarFila}
               onQuitar={lote.onQuitarFila} />
@@ -1544,12 +1549,6 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
           {hayRepetidaLote && (
             <p role="alert" className="text-xs font-medium text-rose-700">
               Hay cuotas repetidas: cada cuota solo puede corregirse una vez en el lote.
-            </p>
-          )}
-          {haySaltoLote && (
-            <p role="alert" className="text-xs font-medium text-rose-700">
-              Las cuotas se corrigen en orden, sin saltos: el lote debe cubrir las primeras
-              cuotas pendientes del plan, empezando por la actual.
             </p>
           )}
           {!hayCambiosLote && filasLote.length > 0 && (
@@ -1583,6 +1582,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                 ))}
               </div>
               )}
+              {resumenFechas}
               {lote.revision.simulacion.saldoPendiente != null && (
                 <p className="mt-2 text-xs text-emerald-950">
                   Saldo pendiente del crédito después del cambio:{' '}
@@ -1613,7 +1613,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                 <input type="checkbox" checked={lote.autorizo} disabled={guardando}
                   onChange={(e) => lote.onAutorizo(e.target.checked)}
                   className="mt-0.5 h-4 w-4 rounded border-slate-300" />
-                Confirmo que los soportes justifican corregir la obligación de estas cuotas.
+                Confirmo que los soportes justifican los cambios de estas cuotas.
               </label>
             </section>
           )}
@@ -1722,7 +1722,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                   <div>
                     <label htmlFor={`correccion-cuota-${editandoCuota.id}-pagado`}
                       className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
-                      Abonado real
+                      Abonado total
                     </label>
                     <input id={`correccion-cuota-${editandoCuota.id}-pagado`}
                       className={cn('mt-0.5 min-h-11 w-full rounded-lg border px-3 py-2 text-sm tabular-nums',
@@ -1731,7 +1731,11 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
                       value={editandoCuota.valores.pagado}
                       onChange={actualizarValores('pagado')} />
                     <p className="mt-1 text-[11px] font-medium text-slate-500">
-                      Cuánto entregó realmente el cliente; la carga lo había asumido.
+                      {editandoCuota.tienePagoReal
+                        ? editandoCuota.montoCobrosVigentes != null
+                          ? `Incluye ${formatCurrency(editandoCuota.montoCobrosVigentes)} en recibos vigentes. Solo se ajusta la parte histórica.`
+                          : 'Los recibos vigentes se conservan. Solo se ajusta la parte histórica.'
+                        : 'Cuánto entregó realmente el cliente; la carga lo había asumido.'}
                     </p>
                   </div>
                 ) : (
@@ -1812,6 +1816,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
               </tbody>
             </table>
             )}
+            {resumenFechas}
             {revisionCuota?.simulacion.saldoPendiente != null && (
               <p className="mt-2 text-xs text-emerald-950">
                 Saldo pendiente del crédito después del cambio:{' '}
@@ -1828,7 +1833,7 @@ function DialogoCorregirCuota({ editandoCuota, onEditandoCuotaChange, guardando,
               <input type="checkbox" checked={autorizoCuota} disabled={guardando}
                 onChange={(e) => onAutorizoCuota(e.target.checked)}
                 className="mt-0.5 h-4 w-4 rounded border-slate-300" />
-              Confirmo que los soportes justifican corregir la obligación de esta cuota.
+              Confirmo que los soportes justifican los cambios de esta cuota.
             </label>
           </section>
         )}
@@ -1928,11 +1933,16 @@ function FilaCorreccionLoteUI({ fila, indice, cuotas, idsOcupados, esHistorica, 
           {editaAbonoLote ? (
             <>
               <label htmlFor={`${fila.clave}-pagado`} className="block min-h-9 text-[11px] font-semibold leading-tight text-slate-600">
-                Abonado real
+                Abonado total
               </label>
               <input id={`${fila.clave}-pagado`} inputMode="numeric" disabled={guardando || !e.id}
                 className="mt-0.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums"
                 value={e.valores.pagado} onChange={cambiarValor('pagado')} />
+              {e.tienePagoReal && e.montoCobrosVigentes != null && (
+                <p className="mt-1 text-[11px] text-slate-600">
+                  Incluye {formatCurrency(e.montoCobrosVigentes)} en recibos vigentes. Solo se ajusta la parte histórica.
+                </p>
+              )}
             </>
           ) : (
             <p className="text-xs text-slate-600">
@@ -2064,7 +2074,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
   // administrativo (misma regla que EditarPrestamoModal) y solo con el
   // resultado a la vista se confirma con motivo y autorización.
   const [revisionCuota, setRevisionCuota] = useState<{
-    correcciones: CorreccionCuotaObligacion[]
+    datos: CambiosPlanAdministrativo
     simulacion: SimulacionEdicionPrestamo
   } | null>(null);
   const [autorizoCuota, setAutorizoCuota] = useState(false);
@@ -2073,15 +2083,11 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     setAutorizoCuota(false);
   }, [editandoCuota?.id]);
 
-  /* Corrección en lote: el mismo diálogo pero con varias cuotas a la vez,
-     como el registro de pagos en lote de oficina. Cada fila corrige su
-     cuota (fechas, capital y —en histórica— el abonado); la obligación de
-     todas viaja en UNA simulación y UNA confirmación del plan
-     administrativo, y las fechas se aplican después por cuota. */
+  /* Corrección en lote: los importes y las fechas se confirman juntos. */
   const [editandoLote, setEditandoLote] = useState<FilaCorreccionLote[] | null>(null);
   const [motivoLote, setMotivoLote] = useState('');
   const [revisionLote, setRevisionLote] = useState<{
-    correcciones: CorreccionCuotaObligacion[]
+    datos: CambiosPlanAdministrativo
     simulacion: SimulacionEdicionPrestamo
   } | null>(null);
   const [autorizoLote, setAutorizoLote] = useState(false);
@@ -2115,28 +2121,21 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     }
   }
 
-  /** Aplica los cambios de fecha pendientes por el endpoint documental. */
-  async function guardarFechasCuota(e: EdicionCuota, motivo: string): Promise<boolean> {
-    const esHistorica = Boolean(prestamo.cargaHistoricaEn);
-    const cambioVencimiento =
-      e.fecha !== e.fechaOriginal ? e.fecha : undefined;
-    const cambioAbono = permiteCorregirFechaAbono(e, esHistorica) &&
-      e.fechaAbono !== e.fechaAbonoOriginal
-      ? e.fechaAbono
-      : undefined;
-    if (!cambioVencimiento && !cambioAbono) return true;
-    await prestamosService.corregirFechaCuota(prestamo.id, e.id, {
-      ...(cambioVencimiento ? { nuevaFechaVencimiento: cambioVencimiento } : {}),
-      ...(cambioAbono ? { nuevaFechaPago: cambioAbono } : {}),
-      motivo,
-    });
-    return true;
+  function fechasDeCorreccion(e: EdicionCuota) {
+    const cambioAbono = permiteCorregirFechaAbono(e, Boolean(prestamo.cargaHistoricaEn)) &&
+      e.fechaAbono !== e.fechaAbonoOriginal;
+    return {
+      cuotaId: e.id,
+      ...(e.fecha !== e.fechaOriginal ? { nuevaFechaVencimiento: e.fecha } : {}),
+      ...(cambioAbono ? { nuevaFechaPago: e.fechaAbono } : {}),
+    };
   }
 
-  /** ¿La fila tiene algún cambio de fecha pendiente? */
-  function fechasPendientesCuota(e: EdicionCuota): boolean {
-    return tieneCambioFechasCuota(e, Boolean(prestamo.cargaHistoricaEn));
-  }
+  const confirmarCorreccion = (datos: CambiosPlanAdministrativo, simulacion: SimulacionEdicionPrestamo, motivo: string) =>
+    prestamosService.confirmarPlanAdministrativo(prestamo.id, {
+      ...datos, motivo: motivo.trim(), huella: simulacion.huella ?? '',
+      tipoCambio: 'CORRECCION', autorizaAjusteCartera: true,
+    });
 
   async function guardarCorreccionCuota() {
     if (!editandoCuota || guardandoCuota) return;
@@ -2152,64 +2151,26 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
         'Corrección de cuota');
       return;
     }
-    const cambioVencimiento = editandoCuota.fecha !== editandoCuota.fechaOriginal;
-    const cambioAbono = permiteCorregirFechaAbono(editandoCuota, esHistorica) &&
-      editandoCuota.fechaAbono !== editandoCuota.fechaAbonoOriginal;
-
-    // Paso 1 — si hay valores por corregir y todavía no se revisó la
-    // simulación, se simula primero.
-    if (cambio && !revisionCuota) {
-      setGuardandoCuota(true);
-      try {
-        const datos: CambiosPlanAdministrativo = {
-          version: prestamo.version,
-          correccionesCuotas: [correccion!],
-        };
-        const simulacion = await prestamosService.simularPlanAdministrativo(prestamo.id, datos);
-        setRevisionCuota({ correcciones: [correccion!], simulacion });
-        setAutorizoCuota(false);
-      } catch (error) {
-        showNotification('error', mensajeDeError(error, 'No se pudo simular la corrección.', { operacionFinanciera: true }), 'Corrección de cuota');
-      } finally {
-        setGuardandoCuota(false);
-      }
+    const fechas = tieneCambioFechasCuota(editandoCuota, esHistorica) ? [fechasDeCorreccion(editandoCuota)] : [];
+    if (!cambio && !fechas.length) {
+      showNotification('warning', 'No hay cambios que guardar.', 'Corrección de cuota');
       return;
     }
-
+    const datos: CambiosPlanAdministrativo = {
+      version: prestamo.version,
+      ...(correccion ? { correccionesCuotas: [correccion] } : {}),
+      ...(fechas.length ? { fechasCuotas: fechas } : {}),
+    };
     setGuardandoCuota(true);
     try {
-      if (revisionCuota) {
-        // Paso 2 — confirmar la corrección de la obligación con la huella
-        // simulada. Toda corrección de valores exige autorización: el dinero
-        // ya se movió una vez y esto reescribe la obligación, no un pago.
-        await prestamosService.confirmarPlanAdministrativo(prestamo.id, {
-          version: prestamo.version,
-          correccionesCuotas: revisionCuota.correcciones,
-          motivo: editandoCuota.motivo.trim(),
-          huella: revisionCuota.simulacion.huella ?? '',
-          tipoCambio: 'CORRECCION',
-          autorizaAjusteCartera: true,
-        });
-        // Las fechas pendientes se aplican después: son corrección
-        // documental y no entran en la huella del plan.
-        if (cambioVencimiento || cambioAbono) {
-          try {
-            await guardarFechasCuota(editandoCuota, editandoCuota.motivo.trim());
-          } catch (fechaError) {
-            showNotification('warning',
-              `La cuota quedó corregida, pero la fecha no: ${mensajeDeError(fechaError, 'intente de nuevo.', { operacionFinanciera: true })}`,
-              'Corrección de cuota');
-          }
-        }
-        showNotification('success', `La obligación de la cuota ${editandoCuota.numero} fue corregida.`, 'Cuota actualizada');
-      } else {
-        if (!cambioVencimiento && !cambioAbono) {
-          showNotification('warning', 'No hay cambios que guardar.', 'Corrección de cuota');
-          return;
-        }
-        await guardarFechasCuota(editandoCuota, editandoCuota.motivo.trim());
-        showNotification('success', `La fecha de la cuota ${editandoCuota.numero} fue corregida.`, 'Cuota actualizada');
+      if (!revisionCuota) {
+        const simulacion = await prestamosService.simularPlanAdministrativo(prestamo.id, datos);
+        setRevisionCuota({ datos, simulacion });
+        setAutorizoCuota(false);
+        return;
       }
+      await confirmarCorreccion(revisionCuota.datos, revisionCuota.simulacion, editandoCuota.motivo);
+      showNotification('success', `Se corrigió la cuota ${editandoCuota.numero}.`, 'Cuota actualizada');
       setEditandoCuota(null);
       setRevisionCuota(null);
       onCorregirCuota?.();
@@ -2223,14 +2184,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
     }
   }
 
-  /* ── Corrección en lote ────────────────────────────────────────────────
-   * Una fila por cuota. Las obligaciones de todas las filas viajan en UNA
-   * simulación y UNA confirmación (el backend acepta `correccionesCuotas`
-   * con hasta 200 entradas y calcula el excedente agregado); las fechas se
-   * aplican después, una a una, porque son corrección documental fuera de
-   * la huella del plan. Si una fecha falla, las obligaciones ya quedaron
-   * corregidas y se avisa cuáles fechas faltaron por aplicar.
-   */
+  // El lote comparte la simulación y la confirmación de fechas e importes.
 
   const filaLoteVacia = (): FilaCorreccionLote => ({
     clave: `fila-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -2239,14 +2193,7 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
 
   const abrirLoteCuotas = () => {
     if (editandoLote?.length) return;
-    // Si se llega desde la corrección de una cuota, esa fila conserva lo ya
-    // digitado (fechas, valores y motivo) siempre que esté dentro del tramo
-    // que el lote puede cubrir (las primeras cuotas pendientes, sin saltos);
-    // si no, arranca con la primera cuota corregible: el caso más común es
-    // corregir cuotas seguidas.
-    const primerasDelLote = new Set(
-      cuotasParaLote.slice(0, 2).map((c) => c.id as string));
-    const primera = editandoCuota && editandoCuota.id && primerasDelLote.has(editandoCuota.id)
+    const primera = editandoCuota?.id
       ? editandoCuota
       : (cuotasParaLote[0]
         ? datosEdicionCuota(cuotasParaLote[0], Boolean(prestamo.cargaHistoricaEn))
@@ -2335,7 +2282,8 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
       cuotaId:fila.edicion.id,
       montoCapital:correccion?.montoCapital ?? fila.edicion.registrado.capital,
       montoInteres:correccion?.montoInteres ?? fila.edicion.registrado.interes,
-      montoPagado:parseCOPInputToNumber(fila.edicion.valores.pagado),
+      ...(fila.edicion.tienePagoReal && correccion?.montoPagado === undefined
+        ? {} : { montoPagado: parseCOPInputToNumber(fila.edicion.valores.pagado) }),
     })) : cambiosValores;
     if (correcciones.length > 200) {
       showNotification('warning',
@@ -2344,66 +2292,29 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
       return;
     }
 
-    const filasConFechas = evaluadas.filter(({ fila }) => fechasPendientesCuota(fila.edicion));
-    if (!correcciones.length && !filasConFechas.length) {
+    const fechas = evaluadas
+      .filter(({ fila }) => tieneCambioFechasCuota(fila.edicion, esHistorica))
+      .map(({ fila }) => fechasDeCorreccion(fila.edicion));
+    if (!correcciones.length && !fechas.length) {
       showNotification('warning', 'No hay cambios que guardar en el lote.', 'Corrección de cuotas');
       return;
     }
-
-    // Paso 1 — simulación única de todas las obligaciones del lote.
-    if (correcciones.length && !revisionLote) {
-      setGuardandoCuota(true);
-      try {
-        const datos: CambiosPlanAdministrativo = {
-          version: prestamo.version,
-          correccionesCuotas: correcciones,
-        };
-        const simulacion = await prestamosService.simularPlanAdministrativo(prestamo.id, datos);
-        setRevisionLote({ correcciones, simulacion });
-        setAutorizoLote(false);
-      } catch (error) {
-        showNotification('error', mensajeDeError(error, 'No se pudo simular la corrección.', { operacionFinanciera: true }), 'Corrección de cuotas');
-      } finally {
-        setGuardandoCuota(false);
-      }
-      return;
-    }
-
+    const datos: CambiosPlanAdministrativo = {
+      version: prestamo.version,
+      ...(correcciones.length ? { correccionesCuotas: correcciones } : {}),
+      ...(fechas.length ? { fechasCuotas: fechas } : {}),
+    };
     setGuardandoCuota(true);
     try {
-      if (revisionLote) {
-        // Paso 2 — confirmación única con la huella simulada.
-        await prestamosService.confirmarPlanAdministrativo(prestamo.id, {
-          version: prestamo.version,
-          correccionesCuotas: revisionLote.correcciones,
-          motivo: motivoLote.trim(),
-          huella: revisionLote.simulacion.huella ?? '',
-          tipoCambio: 'CORRECCION',
-          autorizaAjusteCartera: true,
-        });
+      if (!revisionLote) {
+        const simulacion = await prestamosService.simularPlanAdministrativo(prestamo.id, datos);
+        setRevisionLote({ datos, simulacion });
+        setAutorizoLote(false);
+        return;
       }
-      // Las fechas van después, una a una: son documentales y no entran en
-      // la huella. Si una falla se reporta y las demás siguen.
-      const fallidas: number[] = [];
-      for (const { fila } of filasConFechas) {
-        try {
-          await guardarFechasCuota(fila.edicion, motivoLote.trim());
-        } catch {
-          fallidas.push(fila.edicion.numero);
-        }
-      }
-      const hechas = filasConFechas.length - fallidas.length;
-      if (fallidas.length) {
-        showNotification('warning',
-          `Obligaciones corregidas, pero la fecha no se aplicó en la(s) cuota(s) ${fallidas.join(', ')}: ${fallidas.length === hechas + fallidas.length ? 'revise y reintente' : 'las demás sí quedaron'}.`,
-          'Corrección de cuotas');
-      } else {
-        showNotification('success',
-          correcciones.length
-            ? `Se corrigieron ${correcciones.length} cuota(s) del plan${hechas ? ` y ${hechas} fecha(s)` : ''}.`
-            : `Se corrigieron ${hechas} fecha(s) de cuota.`,
-          'Cuotas actualizadas');
-      }
+      await confirmarCorreccion(revisionLote.datos, revisionLote.simulacion, motivoLote);
+      const cantidad = new Set([...correcciones, ...fechas].map(c => c.cuotaId)).size;
+      showNotification('success', `Se corrigieron ${cantidad} cuota(s) del plan.`, 'Cuotas actualizadas');
       setEditandoLote(null);
       setRevisionLote(null);
       onCorregirCuota?.();
@@ -2970,7 +2881,11 @@ export default function DetallePrestamo({ prestamo, onCorregirCuota, onReprogram
         */}
       <DialogoCorregirCuota
         editandoCuota={editandoCuota}
-        onEditandoCuotaChange={setEditandoCuota}
+        onEditandoCuotaChange={edicion => {
+          setEditandoCuota(edicion);
+          setRevisionCuota(null);
+          setAutorizoCuota(false);
+        }}
         guardando={guardandoCuota}
         onGuardarCorreccion={guardarCorreccionCuota}
         revisionCuota={revisionCuota}

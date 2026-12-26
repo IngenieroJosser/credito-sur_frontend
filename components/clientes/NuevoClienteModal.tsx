@@ -451,14 +451,22 @@ export default function NuevoClienteModal({
        * es pensar que no se guardó y crearlo otra vez. Esto lo dice antes de
        * que pase.
        */
-      showNotification(
-        'success',
-        esEdicion
-          ? 'El cliente ha sido actualizado exitosamente'
-          : 'Solicitud enviada. El cliente entra a tu ruta cuando se le cree ' +
-            'el crédito: hasta entonces no sale en tu lista.',
-        esEdicion ? 'Cliente Actualizado' : 'Solicitud Enviada',
-      )
+      if (!resultado || resultado.id.startsWith('temp-')) {
+        showNotification(
+          'info',
+          'Los datos se guardaron en este dispositivo. Se enviarán automáticamente cuando vuelva la conexión.',
+          'Pendiente de sincronización',
+        )
+      } else {
+        showNotification(
+          'success',
+          esEdicion
+            ? 'El cliente ha sido actualizado exitosamente'
+            : 'Solicitud enviada. El cliente entra a tu ruta cuando se le cree ' +
+              'el crédito: hasta entonces no sale en tu lista.',
+          esEdicion ? 'Cliente Actualizado' : 'Solicitud Enviada',
+        )
+      }
 
       // Al EDITAR se parte del cliente que ya se tenia, asi el objeto sale completo
       // aunque `actualizar` haya devuelto `null` (su rama offline lo hace). Al CREAR,

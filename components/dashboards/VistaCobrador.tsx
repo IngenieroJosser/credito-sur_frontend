@@ -2953,7 +2953,8 @@ const VistaCobrador = () => {
         <div className="absolute inset-0 bg-[radial-gradient(circle_800px_at_100%_200px,#08557f_0,transparent_100%)] opacity-20"></div>
       </div>
 
-      <div className="relative w-full space-y-8 p-8">
+      {/* Reserva espacio para que el menú flotante no tape la última visita. */}
+      <div className="relative w-full space-y-8 p-8 pb-[calc(12rem+env(safe-area-inset-bottom,0px))] lg:pb-24">
         {coordinadorToast && (
           <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800">
             {coordinadorToast}
