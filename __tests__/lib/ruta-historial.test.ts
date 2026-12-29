@@ -88,6 +88,29 @@ describe('buildHistorialDiaFromBackend', () => {
     })
   })
 
+  it('suma las cuotas de un mismo pago sin mezclar dos préstamos del cliente', () => {
+    const resultado = buildHistorialDiaFromBackend({
+      fechaClave: '2026-05-09',
+      visitasResp: { visitas: [] },
+      saldo: null,
+      pagosDelDia: [
+        {
+          id: 'uno', clienteId: 'cliente', prestamoId: 'prestamo-a', montoTotal: 50000,
+          detalles: [
+            { id: 'a-1', cuotaId: 'cuota-1', monto: 30000 },
+            { id: 'a-2', cuotaId: 'cuota-2', monto: 20000 },
+          ],
+        },
+        { id: 'dos', clienteId: 'cliente', prestamoId: 'prestamo-b', montoTotal: 10000 },
+      ],
+    })
+    expect(resultado.visitas).toHaveLength(2)
+    expect(resultado.visitas.map(v => [v.prestamoId, v.recaudadoDelDia])).toEqual([
+      ['prestamo-a', 50000], ['prestamo-b', 10000],
+    ])
+    expect(resultado.resumen.recaudo).toBe(60000)
+  })
+
   it('agrupa pagos sinteticos del mismo prestamo en una sola tarjeta de historial', () => {
     const result = buildHistorialDiaFromBackend({
       fechaClave: '2026-05-09',
