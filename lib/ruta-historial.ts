@@ -4,15 +4,32 @@ import {
   type ClienteDeObligacion,
   type PrestamoDeObligacion,
 } from '@/types/obligacion-jornada'
-import { isPagoCierrePendiente, isPagoConfirmadoParaRecaudo } from '@/lib/ruta-recaudos'
+import { indexarPagosDelDia, visitasPorPagosSinTarjeta } from './rutas/pagos-del-historial'
+import { resumirHistorial } from './rutas/resumen-del-historial'
 import type { SaldoDisponibleRuta } from '@/services/contabilidad-service'
 import { logger } from '@/lib/logger'
-import { eficienciaDeLaJornada } from '@/lib/eficiencia-de-recaudo'
+import { frecuenciaToPeriodoRuta } from '@/lib/rutas-core'
 import {
-  frecuenciaToPeriodoRuta,
-  getPagoBogotaDateKey,
-  shouldExcludeVisitaFromOperationalMeta,
-} from '@/lib/rutas-core'
+  estadoVisitaDeHistorial,
+  hasGestionHistorial,
+  normalizeNivelRiesgo,
+  normalizeVisitaHistorial,
+  resolveEstadoHistorialFromGestion,
+} from './rutas/visitas-del-historial'
+export {
+  applyPagosDelDiaToHistorialVisitas,
+  computeHistorialResumenCompartido,
+  estadoVisitaDeHistorial,
+  getHistorialJornadaBadge,
+  hasGestionHistorial,
+  isEstadoVisitaGestionadoHistorial,
+  isGestionHistorial,
+  isPagoForHistorialFecha,
+  isReprogramadoHistorial,
+  isVisitadoHistorial,
+  normalizeEstadoVisitaHistorial,
+  normalizeVisitaHistorial,
+} from './rutas/visitas-del-historial'
 import {
   mapNivelRiesgo,
   type EstadoVisita,
@@ -21,7 +38,7 @@ import {
 } from '@/lib/types/cobranza'
 import { resolveRiesgoObligacion } from '@/lib/rutas/riesgo-obligacion'
 import { normalizarTipoCredito } from '@/lib/creditos/tipo-credito'
-import type { Cliente, PagoParcial, PrestamoParcial } from '@/types/domain'
+import type { PagoParcial } from '@/types/domain'
 import type { DailyVisitsResponse } from '@/services/rutas-service'
 
 /** Las cifras del resumen del dia, tal como las nombra el backend. */
@@ -37,386 +54,6 @@ type RespuestaVisitasDelDia = Omit<Partial<DailyVisitsResponse>, 'resumen'> & {
   resumen?: Partial<ResumenDelDia>
 }
 
-type Resumen = {
-  recaudo: number
-  recaudoOperativo?: number
-  recaudoRegularizado?: number
-  recaudoContable?: number
-  recaudoEfectivo?: number
-  recaudoTransferencia?: number
-  recaudoContableEfectivo?: number
-  recaudoContableTransferencia?: number
-  recaudoRegularizadoEfectivo?: number
-  recaudoRegularizadoTransferencia?: number
-  meta?: number
-  gastos: number
-  netoEfectivoRuta?: number
-  efectividad: number
-  visitados: number
-  total: number
-  jornadaId?: string | null
-  jornadaEstado?: string | null
-  jornadaCerradaEn?: string | null
-  jornadaRegularizadaEn?: string | null
-  jornadaEtiqueta?: string
-  jornadaEtiquetaColor?: string
-}
-
-export const getHistorialJornadaBadge = (resumen: Partial<Resumen> | undefined) => {
-  const estado = String(resumen?.jornadaEstado || '').toUpperCase()
-  const visitados = Number(resumen?.visitados || 0)
-  const total = Number(resumen?.total || 0)
-  const todosGestionados = total > 0 && visitados >= total
-
-  if (estado === 'CERRADA') {
-    return { label: 'Completada', color: 'bg-emerald-100 text-emerald-700 border-emerald-200' }
-  }
-  if (estado === 'REGULARIZADA') {
-    return { label: 'Regularizada', color: 'bg-blue-100 text-blue-700 border-blue-200' }
-  }
-  if (estado === 'PENDIENTE_CIERRE') {
-    return todosGestionados
-      ? { label: 'Lista para cerrar', color: 'bg-amber-100 text-amber-700 border-amber-200' }
-      : { label: 'Pendiente de gestión', color: 'bg-orange-100 text-orange-700 border-orange-200' }
-  }
-  return null
-}
-
-export const isPagoForHistorialFecha = (
-  pago: PagoParcial | null | undefined,
-  fechaClave: string,
-) => {
-  if (!isPagoConfirmadoParaRecaudo(pago)) return false
-  if (isPagoCierrePendiente(pago)) {
-    return String(pago?.fechaOperativaRuta || '').slice(0, 10) === fechaClave
-  }
-
-  const raw = pago?.fechaPago || pago?.creadoEn
-  if (!raw) return false
-  return getPagoBogotaDateKey(String(raw)) === fechaClave
-}
-
-/**
- * El estado de visita, ya dentro de la union cerrada.
- *
- * `normalizeEstadoVisitaHistorial` (justo debajo) normaliza el TEXTO —minusculas, sin
- * tildes— pero no garantiza que el resultado sea uno de los siete estados. Esta si, y lo
- * que no reconozca cae en 'pendiente', que es lo que hacia el `|| 'pendiente'` de antes.
- */
-const ESTADOS_DE_VISITA: readonly EstadoVisita[] = [
-  'pendiente',
-  'pagado',
-  'en_mora',
-  'ausente',
-  'reprogramado',
-  'en_prorroga',
-  'gestionado',
-]
-
-export const estadoVisitaDeHistorial = (raw: unknown): EstadoVisita => {
-  const estado = normalizeEstadoVisitaHistorial(raw)
-  return (ESTADOS_DE_VISITA as readonly string[]).includes(estado)
-    ? (estado as EstadoVisita)
-    : 'pendiente'
-}
-
-export const normalizeEstadoVisitaHistorial = (raw: unknown) =>
-  String(raw || '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-
-export const isEstadoVisitaGestionadoHistorial = (raw: unknown) => {
-  const estado = normalizeEstadoVisitaHistorial(raw)
-  return (
-    estado === 'ausente' ||
-    estado === 'pagado' ||
-    estado === 'pago' ||
-    estado === 'pago_registrado' ||
-    estado === 'reprogramado' ||
-    estado === 'reprogramada' ||
-    estado === 'reprogramacion'
-  )
-}
-
-export const hasGestionHistorial = (visita: VisitaParcial) => {
-  return (
-    Number(visita?.recaudadoDelDia || 0) > 0 ||
-    Number(visita?.recaudadoRegularizadoDespues || 0) > 0 ||
-    isEstadoVisitaGestionadoHistorial(visita?.estadoVisita)
-  )
-}
-
-export const isReprogramadoHistorial = (v: VisitaParcial): boolean => {
-  const estado = String(
-    v?.estado || v?.estadoVisita || v?.estadoGestion || v?.tipoGestion || '',
-  ).toUpperCase()
-
-  return (
-    estado.includes('REPROGRAM') ||
-    Boolean(v?.fechaReprogramada) ||
-    Boolean(v?.nuevaFechaPago) ||
-    Boolean(v?.aprobacionReprogramacionId)
-  )
-}
-
-/**
- * OJO con la precedencia: esta cadena arranca por `v.estado`, que es el estado
- * del CRÉDITO (ACTIVO, EN_MORA, pagado), no el de la visita. Como casi siempre
- * viene con valor, los `estado.includes('PAGADO' | 'AUSENTE' | 'REPROGRAM')` de
- * abajo no llegan a mirar `estadoVisita` ni `estadoGestion`: en una visita
- * ausente con el crédito ACTIVO esta función devuelve false, y en un crédito
- * saldado devuelve true aunque nadie lo haya visitado.
- *
- * Por eso lo que decide de verdad aquí son los dos montos y
- * `isReprogramadoHistorial`. Para preguntar si una visita tuvo gestión, usar
- * `hasGestionHistorial`, que mira el estado de la visita.
- *
- * `computeHistorialResumenCompartido` y el mapeo de daily-visits usan el orden
- * contrario (`estadoGestion || estadoVisita || estado`), que es el correcto.
- */
-export const isGestionHistorial = (v: VisitaParcial): boolean => {
-  const estado = String(v?.estado || v?.estadoVisita || v?.estadoGestion || '').toUpperCase()
-
-  return (
-    Number(v?.recaudadoDelDia || 0) > 0 ||
-    Number(v?.montoPagado || 0) > 0 ||
-    estado.includes('PAGADO') ||
-    estado.includes('ABONO') ||
-    estado.includes('AUSENTE') ||
-    estado.includes('REPROGRAM') ||
-    isReprogramadoHistorial(v)
-  )
-}
-
-/**
- * Generico y no `any`: esta funcion NO quita campos, solo cambia tres, asi que devuelve la
- * misma forma que recibe. Con `VisitaParcial` fijo de retorno, una pantalla que le pasa
- * visitas completas recibia parciales y dejaba de compilar; con `any`, nadie comprobaba
- * nada. Los tres literales van `as const` porque `estado` es una union cerrada y sin eso se
- * ensanchan a `string`.
- */
-export const normalizeVisitaHistorial = <T extends VisitaParcial>(v: T): T => {
-  if (isReprogramadoHistorial(v)) {
-    return {
-      ...v,
-      estado: 'reprogramado' as const,
-      estadoVisita: 'reprogramado' as const,
-      estadoGestion: 'REPROGRAMADO' as const,
-    }
-  }
-
-  return v
-}
-
-// Aqui vivia `buildResumenHistorialCompartido`, la version anterior de
-// `computeHistorialResumenCompartido` (justo debajo). Se quedo exportada sin ningun
-// consumidor cuando se escribio la nueva, y cualquiera que eligiera por el nombre
-// se llevaba tres cosas corregidas:
-//   - contaba TODAS las visitas en `total`, sin sacar ausentes ni reprogramadas de
-//     la meta operativa;
-//   - contaba los visitados con `isGestionHistorial`, que arranca su cadena por el
-//     estado del CREDITO y por eso no ve el de la visita;
-//   - usaba `montoCuotaPendiente` como meta en vez de `montoCuotaNormal`.
-// Usar `computeHistorialResumenCompartido`.
-
-export function computeHistorialResumenCompartido(
-  visitas: VisitaParcial[],
-  resumenBase?: Partial<Resumen>,
-): Partial<Resumen> & Pick<Resumen, 'recaudo' | 'total' | 'visitados' | 'efectividad'> {
-  const normalizadas = (visitas || []).map(normalizeVisitaHistorial)
-
-  // Filtrar visitas que deben excluirse de la meta operativa (ausentes, etc.)
-  const visitasOperativas = normalizadas.filter((v: VisitaParcial) => {
-    try {
-      return !shouldExcludeVisitaFromOperationalMeta(v)
-    } catch {
-      return true
-    }
-  })
-
-  const total = visitasOperativas.length
-
-  const visitados = visitasOperativas.filter((v: VisitaParcial) => {
-    const estado = String(v?.estadoGestion || v?.estadoVisita || v?.estado || '').toLowerCase()
-
-    const aprobacionEstado = String(
-      v?.aprobacionEstado || v?.estadoAprobacion || v?.efectoProvisionalEstado || '',
-    ).toLowerCase()
-
-    if (estado.includes('reprogram')) {
-      return !aprobacionEstado.includes('rechaz')
-    }
-
-    return hasGestionHistorial(v)
-  }).length
-
-  // El `|| v?.montoTotal` que habia aqui era un respaldo MUERTO: `montoTotal` es un campo
-  // de un PAGO, no de una visita, y `VisitaRuta` no lo declara. Con `any` la lectura
-  // compilaba y valia `undefined` siempre, asi que el respaldo nunca entraba. Se quita.
-  const recaudo = visitasOperativas.reduce(
-    (sum, v) => sum + Number(v?.recaudadoDelDia || 0),
-    0,
-  )
-
-  // Usar montoCuotaNormal (meta operativa) en lugar de montoCuotaPendiente
-  const esperado = visitasOperativas.reduce(
-    (sum, v) => sum + Number(v?.montoCuotaNormal ?? v?.montoCuota ?? 0),
-    0,
-  )
-
-  return {
-    ...(resumenBase || {}),
-    total,
-    visitados,
-    recaudo,
-    efectividad: Number(
-      (eficienciaDeLaJornada({ recaudo, meta: esperado }) ?? 0).toFixed(2),
-    ),
-  }
-}
-
-export const isVisitadoHistorial = (visita: VisitaParcial) => {
-  return (
-    hasGestionHistorial(visita) ||
-    isGestionHistorial(visita) ||
-    String(visita?.estado || '').toLowerCase() === 'pagado'
-  )
-}
-
-// El tipo sale de `mapNivelRiesgo`, que ya declara lo que recibe y lo que devuelve.
-const normalizeNivelRiesgo = (
-  raw: Parameters<typeof mapNivelRiesgo>[0],
-): ReturnType<typeof mapNivelRiesgo> => {
-  return mapNivelRiesgo(raw)
-}
-
-const resolveEstadoHistorialFromGestion = (
-  estadoGestion: string | null | undefined,
-  cuotaObjetivo: CuotaOperativa | null | undefined,
-  recaudado: number,
-) => {
-  const estado = String(estadoGestion || '').toUpperCase()
-  if (estado === 'PAGO_REGISTRADO') return 'pagado'
-  if (estado === 'AUSENTE') return 'ausente'
-  if (estado === 'REPROGRAMADO') return 'reprogramado'
-
-  const cuotaEstado = String(
-    cuotaObjetivo?.estadoActual || cuotaObjetivo?.estado || '',
-  ).toUpperCase()
-  if (cuotaEstado === 'VENCIDA' || cuotaEstado === 'ATRASADA') return 'en_mora'
-  if (recaudado > 0) return 'pagado'
-  return 'pendiente'
-}
-
-export const applyPagosDelDiaToHistorialVisitas = (params: {
-  fechaClave: string
-  /**
-   * `VisitaParcial` y no `VisitaRuta`: por dentro este mapeo YA las recorre como
-   * `VisitaParcial` (linea 339) y se defiende de lo que falte, asi que pedir la visita
-   * entera prometia mas de lo que usa. Era lo que obligaba a `as any` en las pruebas.
-   */
-  visitas: VisitaParcial[]
-  pagosDelDia: PagoParcial[]
-}) => {
-  const { fechaClave, visitas, pagosDelDia } = params
-  const pagosOperativos = (Array.isArray(pagosDelDia) ? pagosDelDia : []).filter(
-    (p: PagoParcial) => isPagoConfirmadoParaRecaudo(p) && !isPagoCierrePendiente(p),
-  )
-  const recaudadoPorPrestamo: Record<string, number> = {}
-  const pagosPorKey = new Map<string, { pago: PagoParcial; total: number; index: number }>()
-
-  pagosOperativos.forEach((p, index: number) => {
-    const monto = Number(p?.montoTotal ?? p?.monto ?? p?.valor ?? 0)
-    if (!(monto > 0)) return
-
-    const pid = String(p?.prestamoId || p?.prestamo?.id || '')
-    if (pid) recaudadoPorPrestamo[pid] = (recaudadoPorPrestamo[pid] || 0) + monto
-
-    const key = pid ? `loan-${pid}` : ''
-    if (!key) return
-    const prev = pagosPorKey.get(key)
-    if (prev) {
-      prev.total += monto
-    } else {
-      pagosPorKey.set(key, { pago: p, total: monto, index })
-    }
-  })
-
-  const existentes = new Set<string>()
-  const visitasActualizadas = (Array.isArray(visitas) ? visitas : []).map((v: VisitaParcial) => {
-    const pid = String(v?.prestamoId || '')
-    if (pid) existentes.add(`loan-${pid}`)
-
-    const recPago = pid ? Number(recaudadoPorPrestamo[pid] || 0) : 0
-    const recActual = Number(v?.recaudadoDelDia || 0)
-    const recaudadoDelDia = Math.max(recActual, recPago)
-
-    return {
-      ...v,
-      recaudadoDelDia,
-      estado:
-        recaudadoDelDia > 0 && String(v?.estado || '').toLowerCase() !== 'en_mora'
-          ? 'pagado'
-          : v?.estado,
-    } as VisitaRuta
-  })
-
-  const sinteticos: VisitaRuta[] = Array.from(pagosPorKey.entries()).flatMap(([key, item]) => {
-    if (existentes.has(key)) return []
-    const p = item.pago
-    const cid = p?.clienteId || p?.cliente?.id
-    // Sin cliente la visita sintetica no se puede cruzar con nada, asi que no se
-    // agrega. Hoy no pasa nunca: `model Pago.clienteId` no es nulable y el backend
-    // siempre lo manda; el `undefined` que veia tsc venia solo del `?.`. La guarda
-    // esta para que el objeto cumpla `VisitaRuta` sin castearlo.
-    if (!cid) return []
-    const pid = String(p?.prestamoId || p?.prestamo?.id || '')
-    return [
-      {
-        id: `pago-${p?.id || item.index}-${fechaClave}`,
-        cliente: p?.cliente
-          ? `${p.cliente.nombres || ''} ${p.cliente.apellidos || ''}`.trim()
-          : 'Cliente',
-        direccion: p?.cliente?.direccion || '',
-        telefono: p?.cliente?.telefono || '',
-        horaSugerida: '08:00 AM',
-        montoCuota: item.total,
-        saldoTotal: 0,
-        estado: 'pagado',
-        proximaVisita: fechaClave,
-        ordenVisita: visitasActualizadas.length + item.index + 1,
-        prioridad: 'media',
-        nivelRiesgo: normalizeNivelRiesgo(p?.cliente?.nivelRiesgo),
-        cobradorId: p?.cobradorId || '',
-        periodoRuta: 'DIA',
-        clienteId: cid,
-        prestamoId: pid,
-        cuotaActual: p?.detalle?.cuota?.numeroCuota || p?.detalles?.[0]?.cuota?.numeroCuota,
-        cuotasTotales: p?.prestamo?.cantidadCuotas,
-        recaudadoDelDia: item.total,
-      },
-    ]
-  })
-
-  const finalVisitas = [...visitasActualizadas, ...sinteticos]
-
-  // Ocultar saldados (pagado y saldo <= 0) que NO tuvieron gestión real en este día.
-  const filteredVisitas = finalVisitas.filter((v: VisitaParcial) => {
-    const isSaldado =
-      String(v.estado || '').toLowerCase() === 'pagado' && Number(v.saldoTotal || 0) <= 0
-    return !(isSaldado && !hasGestionHistorial(v))
-  })
-
-  const recaudo = filteredVisitas.reduce(
-    (sum: number, v) => sum + Number(v?.recaudadoDelDia || 0),
-    0,
-  )
-  const visitados = filteredVisitas.filter(isVisitadoHistorial).length
-
-  return { visitas: filteredVisitas, recaudo, visitados }
-}
 
 // Construye la información de un día del historial (visitas + resumen) a partir de:
 // - `visitasResp`: respuesta del backend de `rutasService.obtenerVisitasDelDia(rutaId, fechaClave)`
@@ -451,79 +88,10 @@ export const buildHistorialDiaFromBackend = (params: {
   saldo: Partial<SaldoDisponibleRuta> | null
   pagosDelDia: PagoParcial[]
 }) => {
-  const { fechaClave, visitasResp, saldo, pagosDelDia } = params
-  const pagos = (Array.isArray(pagosDelDia) ? pagosDelDia : []).filter(
-    isPagoConfirmadoParaRecaudo,
-  )
-  const pagosOperativos = pagos.filter((p: PagoParcial) => !isPagoCierrePendiente(p))
-  const pagosRegularizados = pagos.filter(
-    (p: PagoParcial) =>
-      isPagoCierrePendiente(p) && String(p?.fechaOperativaRuta || '').slice(0, 10) === fechaClave,
-  )
-
-  // 1) Índice de pagos por obligación (prestamoId + cuotaId) para evitar contaminación entre créditos del mismo cliente.
-  // El recaudo histórico debe salir ÚNICAMENTE de pagosDelDia, indexado por prestamoId y opcionalmente prestamoId:cuotaId.
-  const getPagoPrestamoId = (p: PagoParcial) => String(p?.prestamoId || p?.prestamo?.id || '').trim()
-  // Esto devuelve SIEMPRE cadena vacia, y esta bien que lo haga.
-  //
-  // Un Pago no tiene `cuotaId` ni relacion `cuota`: el vinculo pago->cuota vive
-  // en DetallePago y el listado lo manda en `p.detalles[].cuotaId`. Asi que
-  // `pagosByPrestamoCuota` nunca se llena y el cruce de mas abajo cae siempre
-  // al total por prestamo.
-  //
-  // Parece un reparto perdido y no lo es. El historial tiene UNA FILA POR
-  // PRESTAMO, no por cuota: el backend arma las obligaciones con
-  // `visitas.flatMap(v => v.prestamos.map(...))` y aqui se deduplica con
-  // `loan-${prestamoId}`. Como la fila abarca el prestamo entero, lo que le
-  // corresponde mostrar es TODO lo cobrado de ese prestamo en el dia, que es
-  // justo lo que da `pagosByPrestamo`.
-  //
-  // Activar el cruce por cuota enseñaria SOLO la parte imputada a la cuota
-  // objetivo: si un cliente se pone al dia pagando dos cuotas del mismo
-  // prestamo, la fila mostraria de menos. Seria un retroceso, no un arreglo.
-  //
-  // Se deja como esta. Si algun dia el historial pasa a una fila por cuota,
-  // entonces si hara falta, y el dato esta en `p.detalles[]`.
-  //
-  // Devuelve '' de forma explicita en vez de intentar leer `p.cuotaId` y `p.cuota.id`
-  // con un cast: ninguno de los dos existe (`model Pago` no tiene esa columna ni esa
-  // relacion, y el listado no las agrega), asi que el codigo de antes hacia lo mismo
-  // pero pareciendo una lectura que falla. La nota de arriba explica por que conviene
-  // que sea vacio; si algun dia el historial pasa a una fila por cuota, el dato esta
-  // en `p.detalles[].cuotaId`.
-  const getPagoCuotaId = (_p: PagoParcial) => ''
-
-  const pagosByPrestamo = new Map<string, number>()
-  const pagosByPrestamoCuota = new Map<string, number>()
-
-  for (const p of pagosOperativos) {
-    const prestamoId = getPagoPrestamoId(p)
-    const cuotaId = getPagoCuotaId(p)
-    const monto = Number(p?.montoTotal ?? p?.monto ?? p?.valor ?? 0)
-
-    if (!prestamoId || monto <= 0) continue
-
-    pagosByPrestamo.set(prestamoId, (pagosByPrestamo.get(prestamoId) || 0) + monto)
-
-    if (cuotaId) {
-      pagosByPrestamoCuota.set(
-        `${prestamoId}:${cuotaId}`,
-        (pagosByPrestamoCuota.get(`${prestamoId}:${cuotaId}`) || 0) + monto,
-      )
-    }
-  }
-
-  const regularizadoPorCliente: Record<string, number> = {}
-  const regularizadoPorPrestamo: Record<string, number> = {}
-  for (const p of pagosRegularizados) {
-    const monto = Number(p?.montoTotal || 0)
-    if (!(monto > 0)) continue
-    const cid = String(p?.clienteId || p?.cliente?.id || '')
-    const pid = String(p?.prestamoId || p?.prestamo?.id || '')
-    if (cid) regularizadoPorCliente[cid] = (regularizadoPorCliente[cid] || 0) + monto
-    if (pid) regularizadoPorPrestamo[pid] = (regularizadoPorPrestamo[pid] || 0) + monto
-  }
-
+  const { fechaClave, visitasResp, pagosDelDia } = params
+  const {
+    pagosOperativos, pagosRegularizados, pagosByPrestamo, regularizadoPorCliente, regularizadoPorPrestamo,
+  } = indexarPagosDelDia(pagosDelDia, fechaClave)
   // 2) Mantener track de "visitas" ya creadas para evitar sintéticos duplicados.
   //    Usamos llave por préstamo cuando exista; si no, por cliente.
   const existentes = new Set<string>()
@@ -570,25 +138,11 @@ export const buildHistorialDiaFromBackend = (params: {
     const cuotaObjetivo = item?.cuotaObjetivo || prestamo?.cuotaObjetivo || null
     const prestamoId = String(item?.prestamoId || prestamo?.id || '')
     const clienteId = String(cliente?.id || item?.clienteId || '')
-    const cuotaId = String(cuotaObjetivo?.id || item?.cuotaId || '')
-
-    // Cruzar pagos por obligación (prestamoId + cuotaId) o por prestamoId
-    const exactKey = cuotaId ? `${prestamoId}:${cuotaId}` : ''
-    const recaudadoDelDia =
-      // Se prefiere lo que digan los pagos, indexados por obligación para no
-      // mezclar créditos del mismo cliente. Pero si para esta obligación no
-      // hay ninguno, se conserva lo que el backend ya le atribuyó: cuando la
-      // lista de pagos llega vacía, poner cero borraba un recaudo real y la
-      // tarjeta aparecía sin cobrar. Es el mayor de los dos, nunca la suma,
-      // para no contar dos veces el mismo pago.
-      Math.max(
-        exactKey && pagosByPrestamoCuota.has(exactKey)
-          ? Number(pagosByPrestamoCuota.get(exactKey) || 0)
-          : prestamoId
-            ? Number(pagosByPrestamo.get(prestamoId) || 0)
-            : 0,
-        Number(item?.recaudadoDelDia || 0),
-      )
+    // El servidor y la lista pueden incluir el mismo pago: no sumar ambos.
+    const recaudadoDelDia = Math.max(
+      pagosByPrestamo.get(prestamoId) || 0,
+      Number(item?.recaudadoDelDia || 0),
+    )
     const regularizadoDespues = prestamoId ? Number(regularizadoPorPrestamo[prestamoId] || 0) : 0
     const montoMetaPendiente = Number(
       item?.montoMetaOperativaPendiente ??
@@ -840,18 +394,7 @@ export const buildHistorialDiaFromBackend = (params: {
 
           return lista.map((p: PrestamoDeObligacion, loanIdx: number) => {
             const prestamoId = String(p?.id || prestamoPreferidoId || '')
-            // El `|| p?.cuota?.id` tambien era un respaldo muerto: el prestamo trae `cuotas`
-            // (plural) y `cuotaObjetivo`, no `cuota` ni `cuotaId`. Se lee la que si existe.
-            const cuotaId = String(p?.cuotaObjetivo?.id || '')
-
-            // Cruzar pagos por obligación (prestamoId + cuotaId) o por prestamoId
-            const exactKey = cuotaId ? `${prestamoId}:${cuotaId}` : ''
-            const recaudadoDelDia =
-              exactKey && pagosByPrestamoCuota.has(exactKey)
-                ? Number(pagosByPrestamoCuota.get(exactKey) || 0)
-                : prestamoId
-                  ? Number(pagosByPrestamo.get(prestamoId) || 0)
-                  : 0
+            const recaudadoDelDia = pagosByPrestamo.get(prestamoId) || 0
             const regularizadoDespues = prestamoId
               ? Number(regularizadoPorPrestamo[prestamoId] || 0)
               : cliente?.id
@@ -986,99 +529,8 @@ export const buildHistorialDiaFromBackend = (params: {
           })
         })
 
-  // 4) Visitas sintéticas:
-  // Si hubo un pago en el día para un cliente que no aparece en `visitasResp.visitas`,
-  // lo agregamos al historial para que el recaudo y el "visitados" cuadre con la realidad.
-  const pagosSinteticosPorKey = new Map<
-    string,
-    { pago: PagoParcial; total: number; index: number }
-  >()
-  for (const [i, p] of pagosOperativos.entries()) {
-    const cid = p?.clienteId || p?.cliente?.id
-    const pid = String(p?.prestamoId || p?.prestamo?.id || '')
-    const keyExist = pid ? `loan-${pid}` : cid ? `client-${cid}` : ''
-    if (!cid || !keyExist || existentes.has(keyExist)) continue
-
-    const actual = pagosSinteticosPorKey.get(keyExist)
-    if (actual) {
-      actual.total += Number(p?.montoTotal || 0)
-    } else {
-      pagosSinteticosPorKey.set(keyExist, {
-        pago: p,
-        total: Number(p?.montoTotal || 0),
-        index: i,
-      })
-    }
-  }
-
-  for (const [i, p] of pagosRegularizados.entries()) {
-    const cid = p?.clienteId || p?.cliente?.id
-    const pid = String(p?.prestamoId || p?.prestamo?.id || '')
-    const keyExist = pid ? `loan-${pid}` : cid ? `client-${cid}` : ''
-    if (!cid || !keyExist || existentes.has(keyExist)) continue
-
-    const actual = pagosSinteticosPorKey.get(keyExist)
-    if (actual) {
-      actual.total += Number(p?.montoTotal || 0)
-    } else {
-      pagosSinteticosPorKey.set(keyExist, {
-        pago: p,
-        total: Number(p?.montoTotal || 0),
-        index: pagosOperativos.length + i,
-      })
-    }
-  }
-
-  const sinteticos: VisitaRuta[] = Array.from(pagosSinteticosPorKey.entries()).map(
-    ([keyExist, item], offset) => {
-      const p = item.pago
-      // `|| ''` en vez de una guarda: esto es un `.map`, no un `flatMap`, asi que no se
-      // puede omitir la fila. Da igual: ni '' ni `undefined` cruzan con un id real, y
-      // hoy no ocurre porque `model Pago.clienteId` no es nulable.
-      const cid = p?.clienteId || p?.cliente?.id || ''
-      const pid = String(p?.prestamoId || p?.prestamo?.id || '')
-      const primerDetalle = Array.isArray(p?.detalles) ? p.detalles[0] : undefined
-      const cuotaDetalle = primerDetalle?.cuota || p?.cuota || undefined
-      const prestamo: PrestamoParcial = p?.prestamo || {}
-      const cliente: Partial<Cliente> = p?.cliente || {}
-      const nombreCliente = cliente
-        ? `${cliente.nombres || ''} ${cliente.apellidos || ''}`.trim()
-        : ''
-      const saldoPendiente = Number(prestamo?.saldoPendiente ?? 0)
-      const cuotaMonto = Number(cuotaDetalle?.monto ?? primerDetalle?.monto ?? item.total ?? 0)
-      existentes.add(keyExist)
-
-      return {
-        id: `pago-${p?.id || item.index}-${fechaClave}`,
-        cliente: nombreCliente || 'Cliente',
-        clienteDni: cliente?.dni || '',
-        direccion: cliente?.direccion || '',
-        telefono: cliente?.telefono || '',
-        horaSugerida: '08:00 AM',
-        montoCuota: cuotaMonto > 0 ? cuotaMonto : item.total,
-        saldoTotal: saldoPendiente,
-        estado: 'pagado',
-        proximaVisita: fechaClave,
-        ordenVisita: visitas.length + offset + 1,
-        prioridad: cliente?.nivelRiesgo === 'ROJO' ? 'alta' : 'media',
-        nivelRiesgo: normalizeNivelRiesgo(cliente?.nivelRiesgo),
-        cobradorId: '',
-        periodoRuta: frecuenciaToPeriodoRuta(
-          prestamo?.frecuenciaRuta || prestamo?.frecuenciaPago || prestamo?.frecuencia || 'DIA',
-        ),
-        clienteId: cid,
-        prestamoId: pid,
-        cuotaActual: cuotaDetalle?.numeroCuota,
-        cuotasTotales: prestamo?.cantidadCuotas,
-        tipoPrestamo: normalizarTipoCredito(prestamo?.tipoPrestamo, prestamo?.tipo),
-        articuloNombre:
-          normalizarTipoCredito(prestamo?.tipoPrestamo, prestamo?.tipo) === 'ARTICULO'
-            ? prestamo?.articulo || prestamo?.descripcionArticulo || 'Artículo'
-            : 'Préstamo',
-        recaudadoDelDia: isPagoCierrePendiente(p) ? 0 : item.total,
-        recaudadoRegularizadoDespues: isPagoCierrePendiente(p) ? item.total : 0,
-      }
-    },
+  const sinteticos = visitasPorPagosSinTarjeta(
+    fechaClave, existentes, visitas.length, pagosOperativos, pagosRegularizados,
   )
 
   const todasVisitas = [...visitas, ...sinteticos].map(normalizeVisitaHistorial)
@@ -1160,148 +612,14 @@ export const buildHistorialDiaFromBackend = (params: {
     )
   }
 
-  // Ocultar saldados (pagado y saldo <= 0) que NO tuvieron gestión real en este día.
-  //
-  // Antes esta condición usaba `isGestionHistorial`, y con eso no ocultaba NADA.
-  // `isGestionHistorial` arranca su cadena por `v.estado`, que aquí vale
-  // 'pagado' justamente porque el crédito está saldado; su `estado.includes('PAGADO')`
-  // daba true para todos, y `!(isSaldado && !true)` deja pasar la visita entera.
-  // El filtro gemelo de `buildHistorialDiaFromBackend` siempre usó
-  // `hasGestionHistorial`, que mira el estado de la VISITA y no el del crédito,
-  // y ese sí oculta. Se usa el mismo aquí para que los dos digan lo mismo, y
-  // para que `total` no cuente tarjetas que `visitados` nunca va a contar.
+  // El estado del crédito por sí solo no demuestra que hubo gestión en esta jornada.
   const filteredVisitas = todasVisitas.filter((v: VisitaParcial) => {
     const isSaldado =
       String(v.estado || '').toLowerCase() === 'pagado' && Number(v.saldoTotal || 0) <= 0
     return !(isSaldado && !hasGestionHistorial(v))
   })
 
-  // 5) Resumen: calcular desde visitas finales, no desde backend viejo
-  const visitasOperativas = filteredVisitas.filter(
-    (v: VisitaParcial) => !shouldExcludeVisitaFromOperationalMeta(v),
-  )
-
-  const meta = visitasOperativas.reduce((sum: number, v) => {
-    return sum + Number(v?.montoCuotaNormal ?? v?.montoCuota ?? 0)
-  }, 0)
-
-  const recaudo = visitasOperativas.reduce((sum: number, v) => {
-    return sum + Number(v?.recaudadoDelDia || 0)
-  }, 0)
-
-  // Los conteos van sobre todas las tarjetas del día, no solo las operativas.
-  //
-  // `visitasOperativas` deja fuera lo reprogramado y lo ausente, que es lo
-  // correcto para la meta: son plata que ya no se espera cobrar hoy. Pero el
-  // historial cuenta otra cosa —a cuántos clientes se les hizo algo— y una
-  // visita reprogramada es justamente una gestión. Contándolas sobre las
-  // operativas, un día entero de reprogramaciones salía como cero visitados,
-  // como si el cobrador no hubiera salido.
-  const visitados = filteredVisitas.filter((v: VisitaParcial) => {
-    return Number(v?.recaudadoDelDia || 0) > 0 || hasGestionHistorial(v)
-  }).length
-
-  const total = filteredVisitas.length
-
-  // El resumen sale del backend; lo local solo puede sumar lo que él no vio.
-  //
-  // Se calculaba de cero desde las tarjetas visibles, con el recaudo contable,
-  // el regularizado y el estado de jornada fijados en cero y null. Eso borraba
-  // cifras que el frontend no puede calcular: el contable depende de la fecha
-  // real de cada pago y el regularizado de a qué jornada pertenece, y las dos
-  // solo las sabe el backend, que ve todos los pagos y no solo los de las
-  // tarjetas que quedaron a la vista.
-  //
-  // Pero el backend tampoco basta solo: su resumen es una foto, y entre esa
-  // foto y la lista de pagos que el frontend acaba de traer puede haber pagos
-  // nuevos. Pasó en el caso de tres pagos regularizados de una jornada donde el
-  // resumen traía dos: 1.767.334 contra 1.894.000 reales.
-  //
-  // Así que se toma el mayor de los dos por cada cifra: nunca se muestra menos
-  // que lo que el backend reportó, y nunca se cuenta dos veces un pago que él
-  // ya había contado.
-  const resumenBackend: Partial<ResumenDelDia> = visitasResp?.resumen ?? {}
-  // `clave` se tipa con las claves reales del resumen: si alguna se escribe mal,
-  // tsc lo dice, en vez de que `resumenBackend[clave]` de `undefined` en silencio y
-  // el maximo se quede con el valor local sin que nadie lo note.
-  const mayorQueElBackend = (clave: keyof ResumenDelDia, local: number) =>
-    Math.max(Number(resumenBackend?.[clave] ?? 0), Number(local || 0))
-
-  const regularizadoLocal = pagosRegularizados.reduce(
-    (sum: number, p) => sum + Number(p?.montoTotal || 0),
-    0,
-  )
-
-  const contableFinal = Number(resumenBackend?.recaudoContable ?? 0)
-  const regularizadoFinal = mayorQueElBackend('recaudoRegularizado', regularizadoLocal)
-
-  // Al total del backend se le suma solo lo que el frontend puede demostrar
-  // que a él le faltó: los pagos regularizados que ve de más.
-  //
-  // No se rehace el total sumando contable más regularizado. Parece que
-  // debería dar lo mismo —el backend lo arma así— pero el contable puede traer
-  // pagos registrados hoy que pertenecen a otra jornada, y esos no son parte
-  // del total operativo de este día. Rehacer la suma los metería y el día
-  // aparecería con más plata de la que se recaudó.
-  const regularizadoQueFaltaba = Math.max(
-    0,
-    regularizadoFinal - Number(resumenBackend?.recaudoRegularizado ?? 0),
-  )
-
-  const recaudoFinal = Math.max(
-    Number(resumenBackend?.recaudo ?? 0) + regularizadoQueFaltaba,
-    Number(recaudo || 0),
-  )
-  const operativoFinal = Math.max(
-    Number(resumenBackend?.recaudoOperativo ?? 0) + regularizadoQueFaltaba,
-    Number(recaudo || 0),
-  )
-  const metaFinal = mayorQueElBackend('meta', meta)
-
-  // La efectividad se recalcula: la del backend corresponde a su foto, y si
-  // aquí el recaudo subió, esa cifra queda vieja.
-  const efectividadFinal =
-    metaFinal > 0
-      ? Number(((recaudoFinal / metaFinal) * 100).toFixed(1))
-      : recaudoFinal > 0
-        ? 100
-        : 0
-
-  const resumenFinal: Resumen = {
-    recaudo: recaudoFinal,
-    meta: metaFinal,
-    efectividad: efectividadFinal,
-    // Los conteos mandan desde el backend, que sabe cuántas obligaciones
-    // tenía la jornada. Aquí solo se ven las tarjetas que sobrevivieron al
-    // filtrado, que son menos, y quedarse con el mayor de los dos inflaría el
-    // día con visitas que el backend no reconoce.
-    visitados: resumenBackend?.visitados != null ? Number(resumenBackend.visitados) : visitados,
-    total: resumenBackend?.total != null ? Number(resumenBackend.total) : total,
-    recaudoOperativo: operativoFinal,
-    recaudoRegularizado: regularizadoFinal,
-    // Este el frontend no lo puede calcular: depende de la fecha real de cada
-    // pago, que el backend ya resolvió.
-    recaudoContable: contableFinal,
-    recaudoEfectivo: Number(resumenBackend?.recaudoEfectivo ?? 0),
-    recaudoTransferencia: Number(resumenBackend?.recaudoTransferencia ?? 0),
-    recaudoContableEfectivo: Number(resumenBackend?.recaudoContableEfectivo ?? 0),
-    recaudoContableTransferencia: Number(resumenBackend?.recaudoContableTransferencia ?? 0),
-    recaudoRegularizadoEfectivo: Number(resumenBackend?.recaudoRegularizadoEfectivo ?? 0),
-    recaudoRegularizadoTransferencia: Number(resumenBackend?.recaudoRegularizadoTransferencia ?? 0),
-    gastos: Number(resumenBackend?.gastos ?? 0),
-    netoEfectivoRuta: Number(resumenBackend?.netoEfectivoRuta ?? 0),
-    jornadaId: resumenBackend?.jornadaId ?? null,
-    jornadaEstado: resumenBackend?.jornadaEstado ?? null,
-    jornadaCerradaEn: resumenBackend?.jornadaCerradaEn ?? null,
-    jornadaRegularizadaEn: resumenBackend?.jornadaRegularizadaEn ?? null,
-  }
-
-  const badge = getHistorialJornadaBadge(resumenFinal)
-  if (badge) {
-    resumenFinal.jornadaEtiqueta = badge.label
-    resumenFinal.jornadaEtiquetaColor = badge.color
-  }
-
+  const resumenFinal = resumirHistorial(filteredVisitas, pagosRegularizados, visitasResp?.resumen ?? {})
   // Logs de validación para historial final
   if (process.env.NODE_ENV !== 'production') {
     console.table(
