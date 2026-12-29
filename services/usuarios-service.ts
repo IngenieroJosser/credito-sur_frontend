@@ -17,6 +17,7 @@ export interface Usuario {
   rol: RolUsuario;
   estado: EstadoUsuario;
   ultimoIngreso: string | null;
+  ultimaActividad?: string | null;
   intentosFallidos: number;
   debeCambiarContrasena: boolean;
   creadoEn: string;
@@ -107,6 +108,10 @@ export interface UsuarioDetalleOperativo {
 }
 
 export const usuariosService = {
+  obtenerActividad() {
+    return apiRequest<Array<{ id: string; ultimaActividad: string | null }>>('GET', '/usuarios/actividad');
+  },
+
   /**
    * Obtener todos los usuarios
    */

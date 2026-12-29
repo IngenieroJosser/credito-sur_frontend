@@ -41,7 +41,7 @@ export type UsuarioDelDetalle = {
   telefono: string
   rol: string
   estado: string
-  ultimoAcceso: string
+  ultimaActividad: string
 }
 
 
@@ -573,9 +573,9 @@ export function DetalleUsuarioModal({
             </Dato>
             <Dato
               icono={<Clock className="h-3.5 w-3.5" />}
-              etiqueta="Último acceso"
+              etiqueta="Última actividad"
             >
-              {usuario.ultimoAcceso || 'Nunca'}
+              {usuario.ultimaActividad || 'Sin registro'}
             </Dato>
           </div>
 
