@@ -16,7 +16,8 @@ import { permisosPorRol, type ModuloPermiso } from '@/lib/permissions'
 import { refreshSesion } from '@/services/autenticacion-service'
 import { usuariosService } from "@/services/usuarios-service";
 import { RolUsuario, EstadoUsuario } from "@/types/enums";
-import { formatShortDateTime, formatShortDate } from "@/lib/utils/format";
+import { formatShortDate } from "@/lib/utils/format";
+import { formatearActividad, useUltimaActividad } from './useUltimaActividad'
 import BotonAccion from '@/components/ui/BotonAccion'
 import { SkeletonTabla } from '@/components/ui/Skeleton';
 import { Selector } from '@/components/ui/Selector'
@@ -67,7 +68,7 @@ interface User {
   rol: RolUsuario;
   estado: EstadoUsuario;
   fechaCreacion: string;
-  ultimoAcceso: string;
+  ultimaActividad: string;
   permisos: string[];
 }
 
@@ -182,11 +183,7 @@ const GLOBAL_MODULE_CATALOG = (() => {
 })()
 
 /**
- * Partir «8 de sept, 07:47 PM» en sus dos mitades.
- *
- * No se cambia `formatShortDateTime`: lo usan otras pantallas y ahi el texto
- * de una linea esta bien. Lo que cambia es como lo pinta ESTA tabla, que es la
- * que no tiene ancho. Si no hay coma -«Nunca»- devuelve una sola parte.
+ * La tabla separa fecha y hora. «Sin registro» ocupa una sola línea.
  */
 function partirFechaYHora(valor: string): string[] {
   const corte = valor.indexOf(', ')
@@ -211,6 +208,7 @@ const UserManagementPage = () => {
 
   // --- ESTADO DE USUARIOS ---
   const [users, setUsers] = useState<User[]>([]);
+  useUltimaActividad(!authLoading && puedeGestionarPermisos, setUsers)
 
   const [loading, setLoading] = useState(true);
   const [errorListado, setErrorListado] = useState<string | null>(null);
@@ -229,7 +227,7 @@ const UserManagementPage = () => {
         rol: u.rol as RolUsuario,
         estado: u.estado as EstadoUsuario,
         fechaCreacion: formatShortDate(u.creadoEn),
-        ultimoAcceso: formatShortDateTime(u.ultimoIngreso),
+        ultimaActividad: formatearActividad(u.ultimaActividad),
         // `Usuario.permisos` es `string[]`: el backend manda las acciones ya
         // deduplicadas (`uniquePermisos` = `p.accion`), no objetos. El `.map` que leia
         // `p.codigo || p.id` era de una forma que no llega; el `|| p` de su final es lo
@@ -1309,7 +1307,7 @@ const UserManagementPage = () => {
                         Estado
                       </th>
                       <th className="px-4 py-5 font-bold tracking-wider">
-                        Último Acceso
+                        Última actividad
                       </th>
                       <th className="px-5 py-5 font-bold tracking-wider text-right">
                         Acciones
@@ -1383,9 +1381,9 @@ const UserManagementPage = () => {
                               tocara. Forzar una linea devolveria el corte de
                               la columna de Acciones, asi que se parte donde
                               toca y la hora queda como dato secundario, que es
-                              lo que es en un ultimo acceso de hace dias.
+                              lo que es en una actividad de hace días.
                             */}
-                            {partirFechaYHora(user.ultimoAcceso).map(
+                            {partirFechaYHora(user.ultimaActividad).map(
                               (parte, i) => (
                                 <div
                                   key={parte}
@@ -1621,10 +1619,10 @@ const UserManagementPage = () => {
                         </div>
                         <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
                           <span className="text-slate-400 font-medium block mb-0.5">
-                            Último acceso
+                            Última actividad
                           </span>
                           <span className="font-bold text-slate-700">
-                            {user.ultimoAcceso}
+                            {user.ultimaActividad}
                           </span>
                         </div>
                       </div>
@@ -2363,7 +2361,7 @@ const UserManagementPage = () => {
             {isDetailModalOpen && selectedUser && (
               <DetalleUsuarioModal
                 key={selectedUser.id}
-                usuario={selectedUser}
+                usuario={users.find(u => u.id === selectedUser.id) ?? selectedUser}
                 rolNombre={
                   roles.find((r) => r.id === selectedUser.rol)?.nombre ??
                   selectedUser.rol
