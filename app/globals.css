@@ -14,6 +14,7 @@
   --texto-autofill: #0f172a;
   --anillo-autofill-foco: #3b82f6;
   --secondary: #fb851b;
+  --naranja-titulo: #d26300;
   --success: #10b981;
   --danger: #ef4444;
   --warning: #f59e0b;
@@ -56,6 +57,12 @@
   --color-danger: var(--danger);
   --color-warning: var(--warning);
   --color-info: var(--info);
+}
+
+/* Los títulos bicolores usan el naranja de marca con contraste para texto grande.
+   Los avisos y estados conservan su escala de color. */
+:is(h1, h2, h3) > .text-blue-600 + .text-orange-500 {
+  color: var(--naranja-titulo);
 }
 
 /* La app es exclusivamente de tema claro: no hay ni una sola variante `dark:`

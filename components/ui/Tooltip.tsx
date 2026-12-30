@@ -24,10 +24,8 @@ import { usePunteroGrueso } from '@/hooks/use-puntero-grueso'
  *
  * Tres cosas que este componente hace y el `title` no:
  *
- *  - **Funciona con el dedo.** El cobrador trabaja en el móvil, donde no hay
- *    «pasar el ratón por encima». Aquí un toque largo lo muestra, y tocar
- *    fuera lo cierra. En un puntero fino sale al pasar por encima, como se
- *    espera.
+ *  - **No interrumpe el toque.** Los botones ejecutan su acción al tocar.
+ *    Solo la ayuda explícita se abre al pulsar.
  *  - **Se lee con el teclado.** Aparece al enfocar el control y se cierra con
  *    Escape, y va enlazado con `aria-describedby` para que un lector de
  *    pantalla lo anuncie junto al nombre del botón.
@@ -191,6 +189,7 @@ export default function Tooltip({
            */
           onPointerDown: (evento: React.PointerEvent<HTMLElement>) => {
             propio<React.PointerEvent>('onPointerDown')?.(evento)
+            ocultar()
             // eslint-disable-next-line react-hooks/purity -- manejador de evento
             ultimoPunteroRef.current = Date.now()
           },
@@ -212,7 +211,7 @@ export default function Tooltip({
             // El foco que llega pegado a una pulsación es el de
             // compatibilidad del tap o el programático del modal que abre:
             // no abre la ayuda.
-            if (punteroReciente()) return
+            if (punteroReciente() || !evento.currentTarget.matches(':focus-visible')) return
             mostrar(evento.currentTarget)
           },
           onBlur: (evento: React.FocusEvent) => {
