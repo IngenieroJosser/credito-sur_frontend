@@ -14,7 +14,6 @@
   --texto-autofill: #0f172a;
   --anillo-autofill-foco: #3b82f6;
   --secondary: #fb851b;
-  --naranja-titulo: #d26300;
   --success: #10b981;
   --danger: #ef4444;
   --warning: #f59e0b;
@@ -59,10 +58,13 @@
   --color-info: var(--info);
 }
 
-/* Los títulos bicolores usan el naranja de marca con contraste para texto grande.
-   Los avisos y estados conservan su escala de color. */
-:is(h1, h2, h3) > .text-blue-600 + .text-orange-500 {
-  color: var(--naranja-titulo);
+/* El par de marca también aparece en modales y nombres, fuera de los encabezados. */
+span.text-blue-600:has(+ span.text-orange-500) {
+  color: var(--primary);
+}
+
+span.text-blue-600 + span.text-orange-500 {
+  color: var(--secondary);
 }
 
 /* La app es exclusivamente de tema claro: no hay ni una sola variante `dark:`
