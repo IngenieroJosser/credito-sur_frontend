@@ -808,18 +808,22 @@ export default function ArmazonAdmin({ children }: { children: React.ReactNode }
                   className="w-12 h-12 rounded-xl flex items-center justify-center shadow-lg shadow-blue-600/10 overflow-hidden bg-white border border-gray-100 p-1.5 transition-transform hover:scale-105 relative"
                   style={{ width: '48px', height: '48px', flexShrink: 0, position: 'relative' }}
                 >
-                  <Image
-                    src="/favicon.ico"
-                    alt="Logo"
-                    width={48}
-                    height={48}
-                    className="object-contain w-full h-full"
-                    priority
-                  />
+                  {/* En la barra solo cabe el monograma, sin el eslogan del icono PWA. */}
+                  <span className="relative h-[27px] w-9 shrink-0 overflow-hidden">
+                    <Image
+                      src="/icon-512.png"
+                      unoptimized
+                      alt=""
+                      width={512}
+                      height={512}
+                      className="absolute left-1/2 top-[84%] w-[205%] max-w-none -translate-x-1/2 -translate-y-1/2"
+                      priority
+                    />
+                  </span>
                 </div>
                 <h1 className="ml-3 text-xl font-bold tracking-tight">
-                  <span className="text-blue-600">Credi</span>
-                  <span className="text-orange-500">Sur</span>
+                  <span className="text-primary">Credi</span>
+                  <span className="text-secondary">Sur</span>
                 </h1>
               </div>
 

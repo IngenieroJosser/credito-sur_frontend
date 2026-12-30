@@ -80,18 +80,19 @@ export default function RecuperarContrasenaPage() {
           <div className="flex items-center justify-center mb-6">
             <div className="w-20 h-20 bg-white border border-gray-200 rounded-2xl flex items-center justify-center p-3 shadow-xl shadow-blue-900/10 overflow-hidden">
               <Image
-                src="/favicon.ico"
+                src="/icon-512.png"
+                unoptimized
                 alt="Logo CrediSur"
                 width={80}
                 height={80}
-                className="object-contain p-2 w-full h-full"
+                className="object-contain w-full h-full scale-[1.2]"
                 priority
               />
             </div>
           </div>
           <h1 className="text-3xl font-light text-gray-800 mb-2">
             <span className="font-normal text-primary">Credi</span>
-            <span className="font-normal text-[#fb851b]">Sur</span>
+            <span className="font-normal text-secondary">Sur</span>
           </h1>
           <p className="text-xs text-gray-400 uppercase tracking-wider mt-1">
             {paso === 'correo' && 'Recuperación de contraseña'}

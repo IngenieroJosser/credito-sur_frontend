@@ -55,7 +55,7 @@ describe('Tooltip', () => {
         <button>ojo</button>
       </Tooltip>,
     )
-    fireEvent.focus(screen.getByRole('button'))
+    act(() => screen.getByRole('button').focus())
     expect(screen.getByRole('tooltip')).toHaveTextContent('Ver detalle')
   })
 
@@ -65,7 +65,7 @@ describe('Tooltip', () => {
         <button>refrescar</button>
       </Tooltip>,
     )
-    fireEvent.focus(screen.getByRole('button'))
+    act(() => screen.getByRole('button').focus())
     expect(screen.getByRole('tooltip')).not.toBeNull()
 
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -117,14 +117,14 @@ describe('Tooltip', () => {
       const boton = screen.getByRole('button')
 
       dispararPuntero(boton, 'pointerdown', pointerType)
-      fireEvent.focus(boton)
+      act(() => boton.focus())
       expect(screen.queryByRole('tooltip')).toBeNull()
-      fireEvent.blur(boton)
+      act(() => boton.blur())
 
       act(() => {
         jest.advanceTimersByTime(1200)
       })
-      fireEvent.focus(boton)
+      act(() => boton.focus())
       expect(screen.getByRole('tooltip')).toHaveTextContent(texto)
     } finally {
       jest.useRealTimers()
@@ -168,11 +168,20 @@ describe('Tooltip', () => {
       expect(screen.queryByRole('tooltip')).toBeNull()
 
       // El teclado sigue funcionando: el Tab no es un puntero.
-      fireEvent.focus(boton)
+      act(() => boton.focus())
       expect(screen.getByRole('tooltip')).toHaveTextContent('Cerrar')
     } finally {
       window.matchMedia = original
     }
+  })
+
+  it('oculta la ayuda al pulsar un control que ya tenía el puntero encima', () => {
+    render(<Tooltip texto="Ver detalle"><button>Ver</button></Tooltip>)
+    const boton = screen.getByRole('button')
+    dispararPuntero(boton, 'pointerover', 'mouse')
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+    dispararPuntero(boton, 'pointerdown', 'mouse')
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   it('queda enlazado con el control para el lector de pantalla', () => {
@@ -184,7 +193,7 @@ describe('Tooltip', () => {
     const boton = screen.getByRole('button')
     expect(boton).not.toHaveAttribute('aria-describedby')
 
-    fireEvent.focus(boton)
+    act(() => boton.focus())
     const tooltip = screen.getByRole('tooltip')
     expect(boton.getAttribute('aria-describedby')).toBe(tooltip.id)
   })

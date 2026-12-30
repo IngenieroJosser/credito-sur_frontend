@@ -544,11 +544,12 @@ const LoginPage = () => {
             <div className="relative">
               <div className="w-20 h-20 bg-white border border-gray-200 rounded-2xl flex items-center justify-center p-3 shadow-xl shadow-blue-900/10 transition-transform hover:scale-105 hover:rotate-2 overflow-hidden relative">
                 <Image
-                  src="/favicon.ico"
+                  src="/icon-512.png"
+                  unoptimized
                   alt="Logo Oficial - Credisur"
                   width={80}
                   height={80}
-                  className="object-contain p-2 w-full h-full"
+                  className="object-contain w-full h-full scale-[1.2]"
                   priority
                 />
               </div>
@@ -556,7 +557,7 @@ const LoginPage = () => {
           </div>
           <h1 className="text-3xl font-light text-gray-800 mb-2">
             <span className="font-normal text-primary">Credi</span>
-            <span className="font-normal text-[#fb851b]">Sur</span>
+            <span className="font-normal text-secondary">Sur</span>
           </h1>
           <p className="text-xs text-gray-400 uppercase tracking-wider mt-4">Plataforma Financiera</p>
         </div>
@@ -808,7 +809,7 @@ const LoginPage = () => {
                 >
                    {/* Usamos img tag simple para evitar dependencias de Next/Image si JS falla */}
                    <img 
-                      src="/favicon.ico" 
+                      src="/icon-512.png"
                       alt="CrediSur" 
                       width="64" 
                       height="64" 
@@ -818,7 +819,7 @@ const LoginPage = () => {
             </div>
 
             <h2 className="text-2xl font-bold text-slate-800 mb-2 tracking-tight" style={{ fontFamily: 'sans-serif' }}>
-                <span style={{ color: '#08557f' }}>Credi</span><span style={{ color: '#fb851b' }}>Sur</span>
+                <span className="text-primary">Credi</span><span className="text-secondary">Sur</span>
             </h2>
             <p className="text-slate-400 font-medium text-sm mb-10 tracking-widest uppercase text-xs" style={{ fontFamily: 'sans-serif', color: '#94a3b8' }}>Accediendo al sistema seguro</p>
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useModalDialog } from '@/hooks/use-modal-dialog'
+import { BARRA_DE_ARRASTRE, CUERPO_HOJA_MODAL, FONDO_HOJA_MODAL, PANEL_HOJA_MODAL } from '@/lib/ui/hoja-modal'
 import {
   usuariosService,
   type ClaveDeCifra,
@@ -371,7 +372,7 @@ export function DetalleUsuarioModal({
 
   return (
     <div
-      className="fixed inset-0 capa-modal bg-slate-900/50 md:backdrop-blur-sm flex items-center justify-center p-4"
+      className={FONDO_HOJA_MODAL}
       style={{ zIndex: capa }}
       onClick={onCerrar}
       role="presentation"
@@ -396,7 +397,7 @@ export function DetalleUsuarioModal({
           }
         }}
         aria-label={`Detalle de ${usuario.nombres} ${usuario.apellidos}`}
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[980px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5"
+        className={`${PANEL_HOJA_MODAL} max-w-[980px] ring-1 ring-slate-900/5`}
         onClick={(e) => e.stopPropagation()}
       >
         {/*
@@ -413,16 +414,18 @@ export function DetalleUsuarioModal({
           Un color que ya significa algo no puede reutilizarse para no
           significar nada.
         */}
+        <div aria-hidden="true" className={BARRA_DE_ARRASTRE} />
         <div className="relative shrink-0 border-b border-slate-200 bg-white">
-          <div className="flex items-start gap-4 p-5 sm:p-6">
+          <div className="flex items-start gap-3 p-4 sm:gap-4 sm:p-6">
+            <BotonCerrarModal onClose={onCerrar} className="order-last" />
             <div
-              className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-xl font-bold ring-1 ring-slate-900/5 ${rolFondo} ${rolColor}`}
+              className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-base font-bold ring-1 ring-slate-900/5 sm:size-16 sm:text-xl ${rolFondo} ${rolColor}`}
             >
               {iniciales}
             </div>
 
             <div className="min-w-0 flex-1">
-              <h2 className="break-words text-xl font-bold leading-tight text-slate-900">
+              <h2 className="break-words text-lg font-bold leading-tight text-slate-900 sm:text-xl">
                 {usuario.nombres} {usuario.apellidos}
               </h2>
               <p
@@ -539,11 +542,10 @@ export function DetalleUsuarioModal({
               )}
             </div>
 
-            <BotonCerrarModal onClose={onCerrar} />
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/60 p-5 sm:p-6">
+        <div className={`${CUERPO_HOJA_MODAL} overscroll-contain bg-slate-50/60 p-4 sm:p-6`}>
           {/*
             ── Datos de contacto ──
 
@@ -565,7 +567,7 @@ export function DetalleUsuarioModal({
             */}
             <Dato icono={<Mail className="h-3.5 w-3.5" />} etiqueta="Correo">
               <Tooltip texto={usuario.correo || ''}>
-                <span className="block truncate">{usuario.correo}</span>
+                <span className="block break-all sm:truncate">{usuario.correo}</span>
               </Tooltip>
             </Dato>
             <Dato icono={<Phone className="h-3.5 w-3.5" />} etiqueta="Teléfono">
@@ -716,7 +718,7 @@ export function DetalleUsuarioModal({
                       riel y el punto dicen que lo de arriba pasó después, que
                       es la única pregunta que se le hace a esta sección.
                     */}
-                    <ul className="mt-3 max-h-[22rem] overflow-y-auto rounded-xl bg-white ring-1 ring-slate-200">
+                    <ul className="mt-3 rounded-xl bg-white ring-1 ring-slate-200 sm:max-h-[22rem] sm:overflow-y-auto">
                       {visibles.map((item, i) => (
                         <li
                           key={`${item.time}-${i}`}
